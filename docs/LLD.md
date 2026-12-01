@@ -152,7 +152,8 @@ Every route imports `NextResponse`/`NextRequest` from `next/server`. The **Auth*
 |---|---|---|---|
 | `app/api/health/route.ts` | GET | none | Liveness/DB-connectivity + per-brand snapshot freshness check |
 | `app/api/auth/tour/route.ts` | POST | `resolveSessionFromIdToken` (session only, not `requireSuperAdminSession` — any logged-in user marks their own tour seen) | Issue #185: sets `SsoUserAccessRecord.tourSeenAt` via `lib/sso-access.ts`'s `markTourSeen` |
-| `app/api/admin/clients/route.ts` | GET, POST | `requireSuperAdminSession` | Issue #196: the "add a client" UI on top of #195's Mongo-backed `brands` registry — `getAllBrandConfigs`/`createBrand` (`app/lib/brand.ts`) |
+| `app/api/admin/clients/route.ts` | GET, POST | `requireSuperAdminSession` | Issue #196: the "add a client" UI on top of #195's Mongo-backed `brands` registry — `getAllBrandRecords`/`createBrand` (`app/lib/brand.ts`); GET returns persisted records with timestamps plus a `persisted` flag (issue #363) |
+| `app/api/admin/clients/[slug]/route.ts` | PATCH, DELETE | `requireSuperAdminSession` | Issue #363: edit a client (slug and collection immutable, alias-collision `409`) and delete it (refused while the lead collection has leads or when it is the last client) |
 
 ### Lead ownership, teams, and bulk actions v2 (issues #198, #199, #203, #206)
 

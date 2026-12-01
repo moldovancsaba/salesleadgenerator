@@ -1,0 +1,117 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireSuperAdminSession } from '@/lib/session';
+import { isMongoConfigured } from '@/lib/mongodb';
+import {
+  getAllBrandRecords, updateBrand, deleteBrand, countBrandLeads,
+  type BrandUpdate, type ForecastModel,
+} from '@/app/lib/brand';
+import {
+  CLIENT_FORECAST_MODELS, sanitizeStringArray, parseCurrency, parseSalesVocabulary,
+} from '@/lib/admin-client-input';
+
+// Issue #363 — update and delete for the client registry. Super-admin only.
+// The slug and lead collection name are immutable: renaming either would
+// orphan the client's lead data.
+
+export const dynamic = 'force-dynamic';
+
+type Ctx = { params: Promise<{ slug: string }> };
+
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const claimsOrResponse = await requireSuperAdminSession(request);
+  if (claimsOrResponse instanceof NextResponse) return claimsOrResponse;
+  if (!isMongoConfigured()) {
+    return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
+  }
+
+  const { slug: rawSlug } = await params;
+  const slug = decodeURIComponent(rawSlug).trim().toLowerCase();
+  const records = await getAllBrandRecords();
+  const current = records.find((r) => r.slug === slug);
+  if (!current) {
+    return NextResponse.json({ error: `Client "${slug}" not found` }, { status: 404 });
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const update: BrandUpdate = {};
+
+  if (body.label !== undefined) {
+    const label = typeof body.label === 'string' ? body.label.trim() : '';
+    if (!label) return NextResponse.json({ error: 'label is required' }, { status: 400 });
+    update.label = label;
+  }
+  if (body.currency !== undefined) {
+    const currency = parseCurrency(body.currency);
+    if (!currency) return NextResponse.json({ error: 'currency is not a supported code' }, { status: 400 });
+    update.currency = currency;
+  }
+  if (body.forecastModel !== undefined) {
+    if (!CLIENT_FORECAST_MODELS.includes(body.forecastModel)) {
+      return NextResponse.json({ error: 'forecastModel must be dealSizeBand or custom' }, { status: 400 });
+    }
+    update.forecastModel = body.forecastModel as ForecastModel;
+  }
+  if (body.aliases !== undefined) {
+    const aliases = Array.from(new Set([slug, ...sanitizeStringArray(body.aliases)]));
+    for (const other of records) {
+      if (other.slug === slug) continue;
+      const collision = other.aliases.find((a) => aliases.includes(a)) || (aliases.includes(other.slug) ? other.slug : undefined);
+      if (collision) {
+        return NextResponse.json({ error: `Alias "${collision}" already belongs to client "${other.slug}"` }, { status: 409 });
+      }
+    }
+    update.aliases = aliases;
+  }
+  if (body.ownNameTerms !== undefined) {
+    update.ownNameTerms = Array.from(new Set([slug, ...sanitizeStringArray(body.ownNameTerms)]));
+  }
+  if (body.salesVocabulary !== undefined) {
+    update.salesVocabulary = parseSalesVocabulary(body.salesVocabulary);
+  }
+  if (body.fromEmail !== undefined) {
+    update.fromEmail = typeof body.fromEmail === 'string' && body.fromEmail.trim() ? body.fromEmail.trim() : undefined;
+  }
+
+  try {
+    await updateBrand(slug, update);
+  } catch (err: any) {
+    if (err?.code === 11000 || /E11000/.test(String(err?.message))) {
+      return NextResponse.json({ error: 'Alias already in use by another client' }, { status: 409 });
+    }
+    console.error('[API:admin/clients/[slug]] PATCH error:', err);
+    return NextResponse.json({ error: 'Failed to update client' }, { status: 500 });
+  }
+
+  const refreshed = (await getAllBrandRecords()).find((r) => r.slug === slug);
+  return NextResponse.json({ brand: refreshed });
+}
+
+export async function DELETE(request: NextRequest, { params }: Ctx) {
+  const claimsOrResponse = await requireSuperAdminSession(request);
+  if (claimsOrResponse instanceof NextResponse) return claimsOrResponse;
+  if (!isMongoConfigured()) {
+    return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
+  }
+
+  const { slug: rawSlug } = await params;
+  const slug = decodeURIComponent(rawSlug).trim().toLowerCase();
+  const records = await getAllBrandRecords();
+  const current = records.find((r) => r.slug === slug);
+  if (!current) {
+    return NextResponse.json({ error: `Client "${slug}" not found` }, { status: 404 });
+  }
+  // An empty registry silently falls back to the built-in client list, so the
+  // last client can never be removed from here.
+  if (records.length <= 1) {
+    return NextResponse.json({ error: 'The last remaining client cannot be deleted' }, { status: 409 });
+  }
+  if ((await countBrandLeads(current.dbCollection)) > 0) {
+    return NextResponse.json(
+      { error: `Client "${slug}" still has leads in ${current.dbCollection}; move or remove them first` },
+      { status: 409 }
+    );
+  }
+
+  await deleteBrand(slug);
+  return NextResponse.json({ ok: true });
+}

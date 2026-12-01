@@ -20,12 +20,17 @@ vi.mock('@/lib/session', () => ({
 let mongod: MongoMemoryServer;
 let GET: typeof import('../../app/api/admin/clients/route').GET;
 let POST: typeof import('../../app/api/admin/clients/route').POST;
+let PATCH: typeof import('../../app/api/admin/clients/[slug]/route').PATCH;
+let DELETE: typeof import('../../app/api/admin/clients/[slug]/route').DELETE;
 
 beforeAll(async () => {
   mongod = await startTestMongo();
   const mod = await import('../../app/api/admin/clients/route');
   GET = mod.GET;
   POST = mod.POST;
+  const slugMod = await import('../../app/api/admin/clients/[slug]/route');
+  PATCH = slugMod.PATCH;
+  DELETE = slugMod.DELETE;
 }, 60000);
 
 afterAll(async () => {
@@ -167,5 +172,109 @@ describe('POST /api/admin/clients — uniqueness', () => {
     await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD', aliases: ['testcosales'] }));
     const res = await POST(postBody({ slug: 'other', label: 'Other', currency: 'USD', aliases: ['testcosales'] }));
     expect(res.status).toBe(409);
+  });
+});
+
+const slugCtx = (slug: string) => ({ params: Promise.resolve({ slug }) });
+function patchBody(slug: string, body: Record<string, unknown>) {
+  return PATCH(req(`/api/admin/clients/${slug}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  }), slugCtx(slug));
+}
+function del(slug: string) {
+  return DELETE(req(`/api/admin/clients/${slug}`, { method: 'DELETE' }), slugCtx(slug));
+}
+
+describe('GET /api/admin/clients — persisted records (issue 363)', () => {
+  it('flags the built-in list as not persisted and returns createdAt for stored clients', async () => {
+    const empty = await (await GET(req('/api/admin/clients'))).json();
+    expect(empty.persisted).toBe(false);
+
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    const body = await (await GET(req('/api/admin/clients'))).json();
+    expect(body.persisted).toBe(true);
+    expect(Number.isNaN(new Date(body.brands[0].createdAt).getTime())).toBe(false);
+    expect(body.brands[0].createdBy).toBe('admin@test.example.com');
+  });
+});
+
+describe('PATCH /api/admin/clients/[slug] — update (issue 363)', () => {
+  it('rejects non-super-admin sessions', async () => {
+    requireSuperAdminSessionMock.mockResolvedValueOnce(NextResponse.json({ error: 'Forbidden' }, { status: 403 }));
+    const res = await patchBody('testco', { label: 'X' });
+    expect(res.status).toBe(403);
+  });
+
+  it('404s for an unknown client', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    const res = await patchBody('ghost', { label: 'X' });
+    expect(res.status).toBe(404);
+  });
+
+  it('updates label/currency/aliases, keeps slug in aliases, and bumps updatedAt', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    const res = await patchBody('testco', { label: 'TestCo Renamed', currency: 'EUR', aliases: ['testcosales'], fromEmail: 'Sales <s@testco.example>' });
+    expect(res.status).toBe(200);
+    const { brand } = await res.json();
+    expect(brand.label).toBe('TestCo Renamed');
+    expect(brand.currency).toBe('EUR');
+    expect(brand.aliases.sort()).toEqual(['testco', 'testcosales']);
+    expect(brand.dbCollection).toBe('testco_leads');
+    expect(brand.fromEmail).toBe('Sales <s@testco.example>');
+
+    const cleared = await (await patchBody('testco', { fromEmail: '' })).json();
+    expect(cleared.brand.fromEmail).toBeUndefined();
+  });
+
+  it('rejects an empty label, bad currency, and an alias owned by another client', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    await POST(postBody({ slug: 'other', label: 'Other', currency: 'USD', aliases: ['othersales'] }));
+    expect((await patchBody('testco', { label: ' ' })).status).toBe(400);
+    expect((await patchBody('testco', { currency: 'GBP' })).status).toBe(400);
+    expect((await patchBody('testco', { aliases: ['othersales'] })).status).toBe(409);
+    expect((await patchBody('testco', { aliases: ['other'] })).status).toBe(409);
+  });
+
+  it('never changes slug or collection even if sent', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    const { brand } = await (await patchBody('testco', { slug: 'hijack', dbCollection: 'leads', label: 'Same' })).json();
+    expect(brand.slug).toBe('testco');
+    expect(brand.dbCollection).toBe('testco_leads');
+  });
+});
+
+describe('DELETE /api/admin/clients/[slug] — guarded delete (issue 363)', () => {
+  it('rejects non-super-admin sessions', async () => {
+    requireSuperAdminSessionMock.mockResolvedValueOnce(NextResponse.json({ error: 'Not authenticated' }, { status: 401 }));
+    expect((await del('testco')).status).toBe(401);
+  });
+
+  it('refuses to delete the last remaining client', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    expect((await del('testco')).status).toBe(409);
+  });
+
+  it('refuses to delete a client that still has leads, then deletes once empty', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    await POST(postBody({ slug: 'other', label: 'Other', currency: 'USD' }));
+    const clientPromise = (await import('../../lib/mongodb')).default;
+    const db = (await clientPromise).db();
+    await db.collection('testco_leads').insertOne({ entity_name: 'Acme FC' });
+
+    const blocked = await del('testco');
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()).error).toMatch(/leads/i);
+
+    await db.collection('testco_leads').deleteMany({});
+    expect((await del('testco')).status).toBe(200);
+    const body = await (await GET(req('/api/admin/clients'))).json();
+    expect(body.brands.map((b: any) => b.slug)).toEqual(['other']);
+  });
+
+  it('404s for an unknown client', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    expect((await del('ghost')).status).toBe(404);
   });
 });

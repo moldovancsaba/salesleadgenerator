@@ -112,3 +112,49 @@ export async function createBrand(record: BrandRecord): Promise<void> {
   const db = client.db();
   await db.collection<BrandRecord>(BRANDS_COLLECTION).insertOne(record);
 }
+
+// Persisted registry records including audit timestamps (issue #363). Unlike
+// getAllBrandConfigs() this never falls back to the built-in list: an empty
+// result means the `brands` collection itself is empty/unavailable.
+export async function getAllBrandRecords(): Promise<BrandRecord[]> {
+  const docs = await loadAllBrandDocs();
+  return (docs ?? []).map(({ _id, ...rest }: any) => rest as BrandRecord);
+}
+
+export type BrandUpdate = Partial<Pick<
+  BrandConfig,
+  'label' | 'currency' | 'aliases' | 'ownNameTerms' | 'forecastModel' | 'salesVocabulary' | 'fromEmail'
+>>;
+
+export async function updateBrand(slug: string, update: BrandUpdate, now: string = new Date().toISOString()): Promise<boolean> {
+  await ensureBrandIndexes();
+  const client = await clientPromise;
+  const db = client.db();
+  const $set: Record<string, unknown> = { updatedAt: now };
+  const $unset: Record<string, ''> = {};
+  for (const [key, value] of Object.entries(update)) {
+    if (value === undefined) {
+      $unset[key] = '';
+    } else {
+      $set[key] = value;
+    }
+  }
+  const res = await db.collection(BRANDS_COLLECTION).updateOne(
+    { slug },
+    Object.keys($unset).length > 0 ? { $set, $unset } : { $set }
+  );
+  return res.matchedCount > 0;
+}
+
+export async function deleteBrand(slug: string): Promise<boolean> {
+  const client = await clientPromise;
+  const db = client.db();
+  const res = await db.collection(BRANDS_COLLECTION).deleteOne({ slug });
+  return res.deletedCount > 0;
+}
+
+export async function countBrandLeads(dbCollection: string): Promise<number> {
+  const client = await clientPromise;
+  const db = client.db();
+  return db.collection(dbCollection).countDocuments({}, { limit: 1 });
+}

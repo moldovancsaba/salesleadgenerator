@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.399
+
+### Admin Clients: Full CRUD and Created Date Fix (Issue #363)
+
+- **Create, edit and delete clients (`app/admin/clients/admin-clients-client.tsx`, `app/api/admin/clients/route.ts`, `app/api/admin/clients/[slug]/route.ts`, `app/lib/brand.ts`, `lib/admin-client-input.ts`):**
+  - The page had only create and read, and Create was a disabled button at the bottom of a blank form with no explanation. It now has an always-enabled **New client** button that opens a dialog, shows what is still missing before **Create client** enables, and every row has **Edit** and **Delete**.
+  - `PATCH /api/admin/clients/[slug]` edits name, currency, aliases, own-name terms, forecast model, vocabulary and from-address; the slug and lead collection are fixed after creation. Alias collisions with other clients return `409`.
+  - `DELETE /api/admin/clients/[slug]` needs a typed-slug confirmation in the UI and is refused (`409`) while the client's lead collection holds any lead, and for the last remaining client. All methods stay super-admin only.
+  - When the registry collection is empty the built-in client list is shown read-only with an explanatory notice (`persisted: false`).
+- **"Invalid Date" in the Created column:** the list API dropped `createdAt`; it now returns persisted records with their timestamps, and missing/unparseable dates render as an em dash instead of "Invalid Date".
+- Added tests in `tests/integration/admin-clients.integration.test.ts` and `tests/lib/admin-client-input.test.ts`.
+
 ## 2.4.398
 
 ### Meeting-Assistant Draft Sync Webhook & Automated WhatsApp Cloud / Twilio Channel (Issues #352, #353)

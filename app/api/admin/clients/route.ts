@@ -2,28 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperAdminSession } from '@/lib/session';
 import { isMongoConfigured } from '@/lib/mongodb';
 import {
-  getAllBrandConfigs, createBrand, CURRENCY_CODES,
-  type BrandRecord, type CurrencyCode, type ForecastModel, type BrandSalesVocabulary,
+  getAllBrandConfigs, getAllBrandRecords, createBrand, CURRENCY_CODES,
+  type BrandRecord, type ForecastModel, type BrandSalesVocabulary,
 } from '@/app/lib/brand';
+import { CLIENT_SLUG_RE, CLIENT_FORECAST_MODELS, sanitizeStringArray, parseCurrency, parseSalesVocabulary } from '@/lib/admin-client-input';
 
 // Issue #196 — the actual "add a client" surface on top of issue #195's
 // Mongo-backed brand registry. Super-admin-only, session-based (a human
 // clicking around /admin/clients), same requireSuperAdminSession gate as
 // every other /api/admin/* route a human uses.
 
-// 2-32 chars, lowercase letters/digits/hyphens, must start with a letter —
-// short enough to read comfortably in a URL segment and a Mongo collection
-// name (`${slug}_leads`), permissive enough for a real company name
-// ("rmbd", "acme-fc").
-const SLUG_RE = /^[a-z][a-z0-9-]{1,31}$/;
-const FORECAST_MODELS: ForecastModel[] = ['dealSizeBand', 'custom'];
-
-function sanitizeStringArray(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  return Array.from(new Set(
-    value.filter((v): v is string => typeof v === 'string').map((v) => v.trim().toLowerCase()).filter(Boolean)
-  ));
-}
+const SLUG_RE = CLIENT_SLUG_RE;
+const FORECAST_MODELS: ForecastModel[] = CLIENT_FORECAST_MODELS;
 
 export async function GET(request: NextRequest) {
   const claimsOrResponse = await requireSuperAdminSession(request);
@@ -33,12 +23,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Database not configured' }, { status: 503 });
   }
 
+  // Persisted records carry createdAt/createdBy/updatedAt. When the registry
+  // collection is empty the built-in fallback list is shown read-only
+  // (`persisted: false`) because there is nothing to edit or delete yet.
+  const records = await getAllBrandRecords();
+  if (records.length > 0) {
+    const brands = records.sort((a, b) => a.slug.localeCompare(b.slug));
+    return NextResponse.json({ brands, persisted: true });
+  }
   const all = await getAllBrandConfigs();
   const brands = Object.entries(all)
     .map(([slug, config]) => ({ slug, ...config }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
-
-  return NextResponse.json({ brands });
+  return NextResponse.json({ brands, persisted: false });
 }
 
 export async function POST(request: NextRequest) {
@@ -61,9 +58,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'label is required' }, { status: 400 });
   }
 
-  const currency = typeof body.currency === 'string' && (CURRENCY_CODES as string[]).includes(body.currency)
-    ? (body.currency as CurrencyCode)
-    : null;
+  const currency = parseCurrency(body.currency);
   if (!currency) {
     return NextResponse.json({ error: `currency must be one of: ${CURRENCY_CODES.join(', ')}` }, { status: 400 });
   }
@@ -80,13 +75,7 @@ export async function POST(request: NextRequest) {
 
   const fromEmail = typeof body.fromEmail === 'string' && body.fromEmail.trim() ? body.fromEmail.trim() : undefined;
 
-  let salesVocabulary: BrandSalesVocabulary | undefined;
-  if (body.salesVocabulary && typeof body.salesVocabulary === 'object') {
-    salesVocabulary = {
-      customerTypes: sanitizeStringArray(body.salesVocabulary.customerTypes),
-      buyerRoles: sanitizeStringArray(body.salesVocabulary.buyerRoles),
-    };
-  }
+  const salesVocabulary: BrandSalesVocabulary | undefined = parseSalesVocabulary(body.salesVocabulary);
 
   // Fast, friendly pre-check — the unique index below is the real
   // correctness guarantee under concurrent submissions (TOCTOU), this just
