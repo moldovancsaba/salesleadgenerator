@@ -54,6 +54,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
   const [connectError, setConnectError] = useState<string | null>(null)
 
   const [disconnectTarget, setDisconnectTarget] = useState<ConnectionRow | null>(null)
+  const [syncingPipedrive, setSyncingPipedrive] = useState(false)
 
   useEffect(() => {
     try {
@@ -185,7 +186,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
               />
             </Group>
             <Text size="xs" c="dimmed" mt={2}>
-              Connect this brand to Google Calendar, Gmail, Google Contacts, Calendly, and Apollo.io.
+              Connect this brand to Google Calendar, Gmail, Google Contacts, Calendly, Apollo.io, and Pipedrive CRM.
             </Text>
           </div>
         </Group>
@@ -290,6 +291,48 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
           <AvailabilitySettings brand={brand} />
         )}
 
+        {connections.find((c) => c.provider === 'pipedrive')?.status === 'active' && (
+          <Box p="md" style={{ border: '1px solid var(--gds-border-card)', borderRadius: '8px', background: 'var(--gds-bg-card)' }}>
+            <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+              <div>
+                <Title order={3} size="h4">Pipedrive CRM Synchronization</Title>
+                <Text size="xs" c="dimmed">
+                  Maps organizations, primary contacts, deal status/values, and outreach activities idempotently to Pipedrive.
+                </Text>
+              </div>
+              <Button
+                size="xs"
+                variant="light"
+                color="teal"
+                loading={syncingPipedrive}
+                onClick={async () => {
+                  setSyncingPipedrive(true)
+                  setBanner(null)
+                  try {
+                    const res = await fetch('/api/integrations/pipedrive/sync', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ brand, tenantId }),
+                    })
+                    const json = await res.json().catch(() => ({}))
+                    if (!res.ok) throw new Error(json?.error || 'Pipedrive batch sync failed')
+                    setBanner({
+                      type: 'success',
+                      message: `Pipedrive sync finished: ${json.synced ?? 0} lead(s) synced${json.failed ? `, ${json.failed} failed (retryable in Lead Detail)` : ''}.`,
+                    })
+                  } catch (err: any) {
+                    setBanner({ type: 'error', message: err?.message || 'Pipedrive batch sync failed' })
+                  } finally {
+                    setSyncingPipedrive(false)
+                  }
+                }}
+              >
+                Sync Pipeline Leads to Pipedrive
+              </Button>
+            </Group>
+          </Box>
+        )}
+
         <Box p="md" style={{ border: '1px solid var(--gds-border-card, #e2e8f0)', borderRadius: '8px', background: 'var(--gds-bg-card, #ffffff)' }}>
           <Stack gap="xs">
             <Title order={3} size="h4">LinkedIn Prospect Capture (Browser Extension)</Title>
@@ -318,6 +361,11 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
                 Generate an API key in Apollo (Settings → Integrations → API → API Keys) and paste it below.
                 Sales Haho verifies account health via <code>x-api-key</code> before saving it encrypted.
               </>
+            ) : connectModalProvider === 'pipedrive' ? (
+              <>
+                Copy your personal API token from Pipedrive (Settings → Personal preferences → API) and paste it below.
+                Sales Haho verifies workspace access via <code>x-api-token</code> against <code>/v1/users/me</code> before storing it encrypted.
+              </>
             ) : (
               <>
                 Generate a personal access token in Calendly (Integrations → API &amp; Webhooks → Generate new
@@ -328,7 +376,13 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
             )}
           </Text>
           <TextInput
-            label={connectModalProvider === 'apollo' ? 'Apollo API key' : 'Personal access token'}
+            label={
+              connectModalProvider === 'apollo'
+                ? 'Apollo API key'
+                : connectModalProvider === 'pipedrive'
+                ? 'Pipedrive API token'
+                : 'Personal access token'
+            }
             type="password"
             value={apiKeyValue}
             onChange={(e) => setApiKeyValue(e.currentTarget.value)}

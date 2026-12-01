@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.397
+
+### Asana Assigned Today Tasks & Live Pipedrive CRM Integration (Issue #362)
+
+- **Personal Asana assigned to-dos on Today dashboard (`lib/asana-tasks.ts`, `app/api/user/integrations/asana/route.ts`, `app/api/user/integrations/asana/oauth/connect/route.ts`, `app/api/user/integrations/asana/oauth/callback/route.ts`, `lib/today-query.ts`, `app/today/[brand]/today-client.tsx`, `app/components/UserSettingsModal.tsx`):**
+  - Connects each user's Asana account via verified Personal Access Token (`GET /api/1.0/users/me`) or Asana OAuth2 (`/-/oauth_authorize` & `/-/oauth_token` with automatic `refresh_token` renewal), encrypted at rest in `user_asana_connections`.
+  - Queries open assigned tasks across all user Asana workspaces (`completed_since=now`), deduplicates by `gid`, reflects task completions and reassignments live on refresh, links directly to Asana (`permalink_url`), and renders clear **Connect / Reconnect Asana** actions when disconnected or expired (read-only v1).
+- **Live Pipedrive CRM synchronization, idempotency & retry UI (`lib/pipedrive-sync.ts`, `lib/pipedrive-sync-shared.ts`, `lib/integration-connections.ts`, `app/api/leads/[id]/pipedrive-sync/route.ts`, `app/api/integrations/pipedrive/sync/route.ts`, `app/salessettings/[client]/integrations/integrations-client.tsx`, `app/detail.tsx`, `docs/PIPEDRIVE_INTEGRATION.md`):**
+  - Added workspace `pipedrive` integration (`x-api-token` verified against `GET /v1/users/me`), upserting Pipedrive Organizations, Persons, Deal values/statuses (`open` / `won` / `lost`), and outreach/reply Activities idempotently via `lead.pipedriveSync.syncedActivityMap[eventKey]` so replaying an event creates at most one Pipedrive activity.
+  - Hooked automatic non-blocking Pipedrive updates into sequence task completion, approved draft sends, and customer replies, surfacing failed writes with a 1-click **Retry Pipedrive Sync** control in Lead Detail and batch pipeline sync in Integrations Settings.
+  - Added unit tests in `tests/lib/asana-pipedrive-integrations.test.ts`.
+
 ## 2.4.396
 
 ### Visual Sequence Editor, Reply/Timeout Branching, Approval Drafts & WhatsApp Fallback (Issue #360)

@@ -81,6 +81,27 @@ export type TodayInboxSummary = {
   isStale: boolean;
 };
 
+export type TodayAsanaTask = {
+  gid: string;
+  name: string;
+  dueOn: string | null;
+  dueAt: string | null;
+  isOverdue: boolean;
+  isDueToday: boolean;
+  permalinkUrl: string;
+  workspaceName: string;
+  projectNames: string[];
+};
+
+export type TodayAsanaSummary = {
+  state: 'connected' | 'disconnected' | 'expired' | 'error';
+  oauthConfigured: boolean;
+  connectedAccount?: string;
+  lastSyncedAt?: string | null;
+  lastError?: string | null;
+  tasks: TodayAsanaTask[];
+};
+
 export type TodayViewData = {
   date: string;
   timezone: string;
@@ -92,8 +113,10 @@ export type TodayViewData = {
     dueTodayFollowUps: number;
     dealsNeedingAttention: number;
     inboundQueue: number;
+    asanaTasks?: number;
   };
   inboxSummary?: TodayInboxSummary;
+  asanaSummary?: TodayAsanaSummary;
   cadenceTasks: TodayCadenceTask[];
   overdueFollowUps: TodayFollowUp[];
   dueTodayFollowUps: TodayFollowUp[];

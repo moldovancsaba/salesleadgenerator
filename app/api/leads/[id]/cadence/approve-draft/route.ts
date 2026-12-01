@@ -8,6 +8,7 @@ import { resolveSessionFromIdToken } from '@/lib/session';
 import { getUserConnection } from '@/app/lib/integration-store';
 import { isResendSendConfigured, sendManualEmail, type LeadForSend } from '@/lib/outreach-send';
 import { completeTaskStep, type ActiveCadence } from '@/lib/cadences';
+import { syncLeadWithPipedrive } from '@/lib/pipedrive-sync';
 
 export const dynamic = 'force-dynamic';
 
@@ -186,6 +187,21 @@ export async function POST(
         },
       }
     );
+
+    await syncLeadWithPipedrive(db, {
+      brand,
+      tenantId,
+      leadId: id,
+      activityEvent: {
+        eventKey: `cadence:${active.cadenceId}:step:${active.currentStepIndex}`,
+        subject: `Sent approved sequence email: ${finalSubject}`,
+        activityType: 'email',
+        dueDate: active.taskDueAt || active.stepDueAt,
+        done: true,
+        note: finalBody.slice(0, 500),
+      },
+      now,
+    }).catch(() => {});
 
     return NextResponse.json({
       ok: true,

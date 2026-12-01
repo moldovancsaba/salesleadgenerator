@@ -9,8 +9,10 @@ import {
   type TodayFollowUp,
   type TodayDealAttention,
   type TodayInboxSummary,
+  type TodayAsanaSummary,
   type TodayViewData,
 } from './today';
+import { fetchUserAssignedAsanaTasks } from './asana-tasks';
 import { listInboxThreads } from '@/app/lib/inbox-store';
 import { getGmailSyncHealth } from '@/app/lib/gmail-sync-store';
 
@@ -290,6 +292,25 @@ export async function getTodayViewData(
     }
   }
 
+  // 7. Personal Assigned Asana Tasks (#04, read-only v1)
+  let asanaSummary: TodayAsanaSummary | undefined;
+  if (options.userId) {
+    try {
+      asanaSummary = await fetchUserAssignedAsanaTasks(db, options.userId, {
+        todayDateStr: window.dateStr,
+        now,
+        limit,
+      });
+    } catch {
+      asanaSummary = {
+        state: 'disconnected',
+        oauthConfigured: false,
+        tasks: [],
+      };
+    }
+  }
+  const asanaTasksCount = asanaSummary?.tasks?.length ?? 0;
+
   return {
     date: window.dateStr,
     timezone: window.timezone,
@@ -306,8 +327,10 @@ export async function getTodayViewData(
       dueTodayFollowUps: dueTodayFollowUps.length,
       dealsNeedingAttention: limitedDeals.length,
       inboundQueue: inboundQueue.length,
+      asanaTasks: asanaTasksCount,
     },
     ...(inboxSummary ? { inboxSummary } : {}),
+    ...(asanaSummary ? { asanaSummary } : {}),
     cadenceTasks,
     overdueFollowUps,
     dueTodayFollowUps,

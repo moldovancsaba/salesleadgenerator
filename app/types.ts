@@ -6,8 +6,9 @@ import type { FieldVerification } from '../lib/field-verifications';
 import type { ForecastCategory } from '../lib/forecast-category';
 import type { Pipeline, PipelineStage } from '../lib/pipelines';
 import type { LeadConsentEntry } from '../lib/lead-consents';
+import type { PipedriveSyncState } from '../lib/pipedrive-sync-shared';
 
-export type { FieldVerification, ForecastCategory, Pipeline, PipelineStage, LeadConsentEntry };
+export type { FieldVerification, ForecastCategory, Pipeline, PipelineStage, LeadConsentEntry, PipedriveSyncState };
 
 // Kanban columns
 export type KanbanColumn =
@@ -248,6 +249,7 @@ export type Lead = {
     status: string;
     at: string;
   };
+  pipedriveSync?: PipedriveSyncState;
   // Lightweight BANT-style qualification signals, informational only — not
   // wired into lib/stage-gate.ts's required-fields gate. See issue #122.
   // authorityConfirmed is a deal-level judgment call, distinct from any

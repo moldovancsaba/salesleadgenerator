@@ -142,9 +142,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (provider === 'apollo' && (verifyBody?.healthy === false || verifyBody?.is_logged_in === false)) {
     return NextResponse.json({ error: 'Apollo API key is inactive or not authenticated to a workspace' }, { status: 422 });
   }
+  if (provider === 'pipedrive' && verifyBody?.success === false) {
+    return NextResponse.json({ error: 'Pipedrive API token was rejected by Pipedrive' }, { status: 422 });
+  }
+  const pipedriveLabel =
+    provider === 'pipedrive' && verifyBody?.data
+      ? `${verifyBody.data.name || verifyBody.data.email || 'Pipedrive User'}${
+          verifyBody.data.company_domain ? ` (${verifyBody.data.company_domain}.pipedrive.com)` : ''
+        }`
+      : undefined;
   const providerAccountLabel: string | undefined =
     verifyBody?.resource?.name ||
-    (provider === 'apollo' ? 'Apollo Workspace (API Key)' : undefined);
+    pipedriveLabel ||
+    (provider === 'apollo' ? 'Apollo Workspace (API Key)' : undefined) ||
+    (provider === 'pipedrive' ? 'Pipedrive Workspace' : undefined);
 
   const tenantId = typeof body.tenantId === 'string' && body.tenantId.trim() ? body.tenantId.trim() : 'default';
   const client = await clientPromise;

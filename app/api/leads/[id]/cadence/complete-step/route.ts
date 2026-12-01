@@ -7,6 +7,7 @@ import { getTenantId, tenantFilter } from '../../../../../../lib/tenant'
 import { completeTaskStep, type ActiveCadence } from '../../../../../../lib/cadences'
 import { ACTIVITY_LOG_COLLECTION, ensureActivityLogIndexes, truncateBody } from '../../../../../lib/activity-log-store'
 import { resolveSessionFromIdToken } from '../../../../../../lib/session'
+import { syncLeadWithPipedrive } from '../../../../../../lib/pipedrive-sync'
 
 export const dynamic = 'force-dynamic'
 
@@ -159,6 +160,23 @@ export async function POST(
           },
         }
       )
+    }
+
+    if (!isSkippingDraft) {
+      await syncLeadWithPipedrive(db, {
+        brand,
+        tenantId,
+        leadId: id,
+        activityEvent: {
+          eventKey: `cadence:${active.cadenceId}:step:${active.currentStepIndex}`,
+          subject: currentStep?.reminderNote || `Completed sequence ${stepChannel} step`,
+          activityType: stepChannel === 'call' ? 'call' : stepChannel === 'email' ? 'email' : 'task',
+          dueDate: active.taskDueAt || active.stepDueAt,
+          done: true,
+          note: typeof body?.note === 'string' ? body.note : undefined,
+        },
+        now,
+      }).catch(() => {})
     }
 
     return NextResponse.json({

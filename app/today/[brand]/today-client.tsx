@@ -18,6 +18,7 @@ import {
   Select,
   NumberInput,
   Textarea,
+  TextInput,
   SimpleGrid,
   Card,
 } from '@mantine/core';
@@ -47,6 +48,8 @@ import {
   IconBrandWhatsapp,
   IconSend,
   IconPlayerSkipForward,
+  IconExternalLink,
+  IconPlugConnected,
 } from '@tabler/icons-react';
 import type { Brand } from '@/app/lib/brand';
 import type {
@@ -54,6 +57,7 @@ import type {
   TodayFollowUp,
   TodayDealAttention,
   TodayInboundItem,
+  TodayAsanaTask,
   TodayViewData,
 } from '@/lib/today';
 
@@ -93,6 +97,10 @@ export function TodayClient({ brand, label }: Props) {
   const [calendarSyncingId, setCalendarSyncingId] = useState<string | null>(null);
   const [syncedCalendarIds, setSyncedCalendarIds] = useState<Record<string, boolean>>({});
   const [draftEdits, setDraftEdits] = useState<Record<string, { subject: string; body: string }>>({});
+  const [asanaModalOpen, setAsanaModalOpen] = useState(false);
+  const [asanaToken, setAsanaToken] = useState('');
+  const [asanaConnecting, setAsanaConnecting] = useState(false);
+  const [asanaConnectError, setAsanaConnectError] = useState<string | null>(null);
 
   const fetchTodayData = useCallback(async () => {
     try {
@@ -296,6 +304,44 @@ export function TodayClient({ brand, label }: Props) {
     }
   };
 
+  const handleConnectAsanaPat = async () => {
+    if (!asanaToken.trim()) return;
+    setAsanaConnecting(true);
+    setAsanaConnectError(null);
+    try {
+      const res = await fetch('/api/user/integrations/asana', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: asanaToken.trim() }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || 'Could not verify Asana token');
+      }
+      setAsanaToken('');
+      setAsanaModalOpen(false);
+      await fetchTodayData();
+    } catch (err: any) {
+      setAsanaConnectError(err?.message || 'Could not connect Asana');
+    } finally {
+      setAsanaConnecting(false);
+    }
+  };
+
+  const handleDisconnectAsana = async () => {
+    setAsanaConnecting(true);
+    try {
+      await fetch('/api/user/integrations/asana', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disconnect' }),
+      });
+      await fetchTodayData();
+    } finally {
+      setAsanaConnecting(false);
+    }
+  };
+
   const counts = data?.counts ?? {
     total: 0,
     cadenceTasks: 0,
@@ -303,6 +349,7 @@ export function TodayClient({ brand, label }: Props) {
     dueTodayFollowUps: 0,
     dealsNeedingAttention: 0,
     inboundQueue: 0,
+    asanaTasks: 0,
   };
 
   return (
@@ -519,9 +566,143 @@ export function TodayClient({ brand, label }: Props) {
             { label: `Due Today (${counts.dueTodayFollowUps})`, value: 'due_today' },
             { label: `Cadence Tasks (${counts.cadenceTasks})`, value: 'cadence' },
             { label: `Deals Attention (${counts.dealsNeedingAttention})`, value: 'deals' },
+            { label: `Asana (${counts.asanaTasks || 0})`, value: 'asana' },
           ]}
           fullWidth
         />
+
+        {/* Assigned Asana To-Dos (Read-only v1, #04) */}
+        {(tab === 'all' || tab === 'asana') && data?.asanaSummary && (
+          <Paper withBorder p="md" radius="md">
+            <Stack gap="xs">
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Group gap="xs" align="center">
+                  <IconListCheck size={18} color="var(--mantine-color-pink-6)" />
+                  <Text size="sm" fw={700}>
+                    My Assigned Asana To-Dos
+                  </Text>
+                  {data.asanaSummary.state === 'connected' && (
+                    <CountBadge value={data.asanaSummary.tasks.length} size="sm" srLabel="Assigned Asana tasks" />
+                  )}
+                  {data.asanaSummary.state === 'connected' && data.asanaSummary.connectedAccount && (
+                    <LabelTag tone="success" size="xs" label={data.asanaSummary.connectedAccount} />
+                  )}
+                  {(data.asanaSummary.state === 'expired' || data.asanaSummary.state === 'error') && (
+                    <StatusBadge status="danger" size="xs">
+                      {data.asanaSummary.state === 'expired' ? 'Reconnect Required' : 'Sync Error'}
+                    </StatusBadge>
+                  )}
+                </Group>
+
+                <Group gap="xs">
+                  {data.asanaSummary.state === 'connected' ? (
+                    <>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        leftSection={<IconRefresh size={13} />}
+                        onClick={() => void fetchTodayData()}
+                        loading={loading}
+                      >
+                        Refresh Asana
+                      </Button>
+                      <Button
+                        size="compact-xs"
+                        variant="subtle"
+                        color="gray"
+                        onClick={() => void handleDisconnectAsana()}
+                        loading={asanaConnecting}
+                      >
+                        Disconnect
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      color={data.asanaSummary.state === 'disconnected' ? 'indigo' : 'red'}
+                      leftSection={<IconPlugConnected size={14} />}
+                      onClick={() => {
+                        setAsanaConnectError(null);
+                        setAsanaModalOpen(true);
+                      }}
+                    >
+                      {data.asanaSummary.state === 'disconnected' ? 'Connect Asana' : 'Reconnect Asana'}
+                    </Button>
+                  )}
+                </Group>
+              </Group>
+
+              {data.asanaSummary.state === 'disconnected' && (
+                <Text size="xs" c="dimmed">
+                  Connect your personal Asana account to display your assigned open to-dos, due dates, and source links right alongside your daily CRM queue (read-only).
+                </Text>
+              )}
+
+              {(data.asanaSummary.state === 'expired' || data.asanaSummary.state === 'error') && (
+                <InlineAlert
+                  severity="warning"
+                  title="Asana connection needs attention"
+                  message={
+                    data.asanaSummary.lastError ||
+                    'Your Asana token expired or was revoked. Reconnect your Asana account to resume syncing assigned to-dos.'
+                  }
+                />
+              )}
+
+              {data.asanaSummary.state === 'connected' && data.asanaSummary.tasks.length === 0 && (
+                <Text size="xs" c="dimmed">
+                  All clear — no open tasks currently assigned to you in Asana.
+                </Text>
+              )}
+
+              {data.asanaSummary.state === 'connected' && data.asanaSummary.tasks.length > 0 && (
+                <Stack gap={6}>
+                  {data.asanaSummary.tasks.map((task: TodayAsanaTask) => (
+                    <Paper key={task.gid} withBorder p="xs" radius="sm" bg="var(--mantine-color-gray-0)">
+                      <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                        <div style={{ flex: 1, minWidth: 200 }}>
+                          <Group gap={6} wrap="wrap" align="center">
+                            <Text size="sm" fw={600}>
+                              {task.name}
+                            </Text>
+                            {task.dueOn ? (
+                              <StatusBadge
+                                size="xs"
+                                status={task.isOverdue ? 'danger' : task.isDueToday ? 'warning' : 'neutral'}
+                              >
+                                {task.isOverdue ? `Overdue · ${task.dueOn}` : task.isDueToday ? `Due Today · ${task.dueOn}` : `Due ${task.dueOn}`}
+                              </StatusBadge>
+                            ) : (
+                              <LabelTag tone="neutral" size="xs" label="No due date" />
+                            )}
+                            {task.projectNames.map((proj) => (
+                              <LabelTag key={proj} tone="info" size="xs" label={proj} />
+                            ))}
+                          </Group>
+                          <Text size="11px" c="dimmed">
+                            Asana · {task.workspaceName}
+                          </Text>
+                        </div>
+                        <Button
+                          component="a"
+                          href={task.permalinkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          size="compact-xs"
+                          variant="default"
+                          rightSection={<IconExternalLink size={12} />}
+                        >
+                          Open in Asana
+                        </Button>
+                      </Group>
+                    </Paper>
+                  ))}
+                </Stack>
+              )}
+            </Stack>
+          </Paper>
+        )}
 
         {/* Content body */}
         {loading && !data ? (
@@ -1333,6 +1514,55 @@ export function TodayClient({ brand, label }: Props) {
               onClick={handleLogCallSubmit}
             >
               Save Call Entry
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      {/* Connect / Reconnect Asana Modal (#04) */}
+      <Modal
+        opened={asanaModalOpen}
+        onClose={() => setAsanaModalOpen(false)}
+        title={<Text fw={700}>Connect Personal Asana To-Dos</Text>}
+        size="md"
+        centered
+      >
+        <Stack gap="sm">
+          <Text size="xs" c="dimmed">
+            Connect your Asana account to display your open assigned tasks, due dates, and Asana links on your Today dashboard (read-only).
+          </Text>
+
+          {data?.asanaSummary?.oauthConfigured && (
+            <Button
+              component="a"
+              href={`/api/user/integrations/asana/oauth/connect?returnUrl=${encodeURIComponent(`/today/${brand}`)}`}
+              variant="light"
+              color="indigo"
+              fullWidth
+            >
+              Authorize with Asana OAuth
+            </Button>
+          )}
+
+          <TextInput
+            label="Asana Personal Access Token"
+            placeholder="Paste token from app.asana.com/0/my-apps…"
+            type="password"
+            value={asanaToken}
+            onChange={(e) => setAsanaToken(e?.target?.value ?? e?.currentTarget?.value ?? '')}
+            description="Create a Personal Access Token in Asana Developer Console (app.asana.com/0/my-apps). Verified immediately and stored encrypted."
+          />
+
+          {asanaConnectError && (
+            <InlineAlert severity="error" title="Could not connect Asana" message={asanaConnectError} />
+          )}
+
+          <Group justify="flex-end" gap="xs">
+            <Button variant="subtle" color="gray" onClick={() => setAsanaModalOpen(false)} disabled={asanaConnecting}>
+              Cancel
+            </Button>
+            <Button onClick={handleConnectAsanaPat} loading={asanaConnecting} disabled={!asanaToken.trim()}>
+              Verify & Connect Asana
             </Button>
           </Group>
         </Stack>

@@ -5,7 +5,7 @@ import type { EncryptedBlob } from './integration-crypto';
 // Google Contacts, Calendly, and whatever is added later) plugs into,
 // instead of each one inventing its own credential-storage design.
 
-export type IntegrationProvider = 'google_calendar' | 'gmail' | 'google_contacts' | 'calendly' | 'apollo';
+export type IntegrationProvider = 'google_calendar' | 'gmail' | 'google_contacts' | 'calendly' | 'apollo' | 'pipedrive';
 export type IntegrationAuthMethod = 'oauth2' | 'api_key';
 export type IntegrationStatus = 'active' | 'expired' | 'revoked' | 'error';
 
@@ -53,7 +53,7 @@ export type IntegrationConnection = {
 };
 
 export const OAUTH_PROVIDERS: IntegrationProvider[] = ['google_calendar', 'gmail', 'google_contacts'];
-export const API_KEY_PROVIDERS: IntegrationProvider[] = ['calendly', 'apollo'];
+export const API_KEY_PROVIDERS: IntegrationProvider[] = ['calendly', 'apollo', 'pipedrive'];
 export const ALL_PROVIDERS: IntegrationProvider[] = [...OAUTH_PROVIDERS, ...API_KEY_PROVIDERS];
 
 export function isKnownProvider(value: unknown): value is IntegrationProvider {
@@ -78,7 +78,7 @@ type OAuthProviderConfig = {
 
 type ApiKeyProviderConfig = {
   verifyUrl: string;
-  authHeaderStyle?: 'bearer' | 'x-api-key';
+  authHeaderStyle?: 'bearer' | 'x-api-key' | 'x-api-token';
 };
 
 // Endpoints verified against each provider's real, published OAuth2/REST
@@ -133,7 +133,7 @@ export const OAUTH_PROVIDER_CONFIG: Record<'google_calendar' | 'gmail' | 'google
 // for this hub's small, fixed, internal-admin use case, verified against
 // Calendly's real, live OpenAPI spec (securitySchemes.personal_access_token:
 // { type: http, scheme: bearer }).
-export const API_KEY_PROVIDER_CONFIG: Record<'calendly' | 'apollo', ApiKeyProviderConfig> = {
+export const API_KEY_PROVIDER_CONFIG: Record<'calendly' | 'apollo' | 'pipedrive', ApiKeyProviderConfig> = {
   calendly: {
     verifyUrl: 'https://api.calendly.com/users/me',
     authHeaderStyle: 'bearer',
@@ -141,6 +141,10 @@ export const API_KEY_PROVIDER_CONFIG: Record<'calendly' | 'apollo', ApiKeyProvid
   apollo: {
     verifyUrl: 'https://api.apollo.io/api/v1/auth/health',
     authHeaderStyle: 'x-api-key',
+  },
+  pipedrive: {
+    verifyUrl: 'https://api.pipedrive.com/v1/users/me',
+    authHeaderStyle: 'x-api-token',
   },
 };
 
@@ -150,6 +154,12 @@ export function buildApiKeyVerifyHeaders(cfg: ApiKeyProviderConfig, apiKey: stri
       'x-api-key': apiKey,
       'Content-Type': 'application/json',
       'Cache-Control': 'no-cache',
+    };
+  }
+  if (cfg.authHeaderStyle === 'x-api-token') {
+    return {
+      'x-api-token': apiKey,
+      Accept: 'application/json',
     };
   }
   return { Authorization: `Bearer ${apiKey}` };
@@ -162,7 +172,7 @@ export function oauthConfigFor(provider: IntegrationProvider): OAuthProviderConf
 
 export function apiKeyConfigFor(provider: IntegrationProvider): ApiKeyProviderConfig | null {
   if (isOAuthProvider(provider)) return null;
-  return API_KEY_PROVIDER_CONFIG[provider as 'calendly' | 'apollo'] || null;
+  return API_KEY_PROVIDER_CONFIG[provider as 'calendly' | 'apollo' | 'pipedrive'] || null;
 }
 
 export function buildGoogleAuthorizeUrl(params: {
@@ -195,4 +205,5 @@ export const PROVIDER_LABELS: Record<IntegrationProvider, string> = {
   google_contacts: 'Google Contacts',
   calendly: 'Calendly',
   apollo: 'Apollo.io',
+  pipedrive: 'Pipedrive CRM',
 };

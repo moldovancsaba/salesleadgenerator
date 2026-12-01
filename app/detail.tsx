@@ -425,6 +425,14 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
   // confirmed. `undefined` (still checking) is treated the same as
   // disabled by GoogleContactsImport — never optimistically enabled.
   const [googleContactsConnected, setGoogleContactsConnected] = useState<boolean | undefined>(undefined);
+  const [pipedriveConnected, setPipedriveConnected] = useState<boolean>(false);
+  const [pipedriveSyncLocal, setPipedriveSyncLocal] = useState(lead.pipedriveSync);
+  const [syncingPipedrive, setSyncingPipedrive] = useState(false);
+
+  useEffect(() => {
+    setPipedriveSyncLocal(lead.pipedriveSync);
+  }, [lead._id, lead.pipedriveSync]);
+
   useEffect(() => {
     if (!opened) return;
     let cancelled = false;
@@ -433,12 +441,51 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
       .then((res) => (res.ok ? res.json() : { connections: [] }))
       .then((data) => {
         if (cancelled) return;
-        const connection = (data.connections || []).find((c: any) => c.provider === 'google_contacts');
+        const list = data.connections || [];
+        const connection = list.find((c: any) => c.provider === 'google_contacts');
         setGoogleContactsConnected(connection?.status === 'active');
+        const pdConn = list.find((c: any) => c.provider === 'pipedrive');
+        setPipedriveConnected(pdConn?.status === 'active');
       })
-      .catch(() => { if (!cancelled) setGoogleContactsConnected(false); });
+      .catch(() => {
+        if (!cancelled) {
+          setGoogleContactsConnected(false);
+          setPipedriveConnected(false);
+        }
+      });
     return () => { cancelled = true; };
   }, [opened, brand]);
+
+  async function handleSyncPipedrive() {
+    setSyncingPipedrive(true);
+    try {
+      const res = await fetch(`/api/leads/${encodeURIComponent(lead._id)}/pipedrive-sync?brand=${encodeURIComponent(brand)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (json.pipedriveSync) {
+        setPipedriveSyncLocal(json.pipedriveSync);
+      }
+      if (!res.ok || !json.ok) {
+        throw new Error(json?.error || 'Pipedrive sync failed');
+      }
+      showNotification({
+        title: 'Synced to Pipedrive',
+        message: 'Organization, contact, deal status, and due activities are up to date in Pipedrive.',
+        color: 'teal',
+      });
+    } catch (err: any) {
+      showNotification({
+        title: 'Pipedrive Sync Failed',
+        message: err?.message || 'Could not sync lead with Pipedrive',
+        color: 'red',
+      });
+    } finally {
+      setSyncingPipedrive(false);
+    }
+  }
 
   // Manually-managed deals (issue #114) — always distinct from the
   // auto-computed ticketSizeEstimate above; nothing here ever runs
@@ -1641,6 +1688,77 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
           </Box>
         );
       })()}
+
+      {(pipedriveConnected || pipedriveSyncLocal) && (
+        <Box
+          p="sm"
+          style={{
+            border: '1px solid var(--gds-border-card)',
+            borderRadius: 6,
+            backgroundColor: 'var(--gds-bg-card)',
+          }}
+        >
+          <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+            <Group gap="xs" align="center">
+              <Text size="xs" c="dimmed" fw={600} tt="uppercase">
+                Pipedrive CRM Sync
+              </Text>
+              {pipedriveSyncLocal?.status === 'synced' ? (
+                <StatusBadge status="success" size="xs">
+                  Synced
+                </StatusBadge>
+              ) : pipedriveSyncLocal?.status === 'failed' ? (
+                <StatusBadge status="danger" size="xs">
+                  Sync Failed
+                </StatusBadge>
+              ) : (
+                <StatusBadge status="neutral" size="xs">
+                  Not Synced Yet
+                </StatusBadge>
+              )}
+            </Group>
+            <Group gap="xs">
+              {pipedriveSyncLocal?.dealUrl && (
+                <Button
+                  component="a"
+                  href={pipedriveSyncLocal.dealUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  size="compact-xs"
+                  variant="subtle"
+                >
+                  Open in Pipedrive ↗
+                </Button>
+              )}
+              <Button
+                size="xs"
+                variant="light"
+                color={pipedriveSyncLocal?.status === 'failed' ? 'red' : 'teal'}
+                loading={syncingPipedrive}
+                disabled={!pipedriveConnected && !pipedriveSyncLocal}
+                onClick={handleSyncPipedrive}
+              >
+                {pipedriveSyncLocal?.status === 'failed'
+                  ? 'Retry Pipedrive Sync'
+                  : pipedriveSyncLocal?.status === 'synced'
+                  ? 'Re-sync Pipedrive'
+                  : 'Sync to Pipedrive'}
+              </Button>
+            </Group>
+          </Group>
+          {pipedriveSyncLocal?.status === 'failed' && pipedriveSyncLocal.lastError && (
+            <Text size="xs" c="red" mt={6}>
+              Last error: {pipedriveSyncLocal.lastError}
+            </Text>
+          )}
+          {pipedriveSyncLocal?.lastSyncedAt && (
+            <Text size="11px" c="dimmed" mt={4}>
+              Last synced: {new Date(pipedriveSyncLocal.lastSyncedAt).toLocaleString()}
+              {pipedriveSyncLocal.dealId ? ` · Deal ID ${pipedriveSyncLocal.dealId}` : ''}
+            </Text>
+          )}
+        </Box>
+      )}
 
       <Box>
         <Text size="xs" c="dimmed" fw={600} mb={4}>PIPELINE STAGE</Text>

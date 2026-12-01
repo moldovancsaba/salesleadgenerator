@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
-import { Modal, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select } from '@mantine/core';
+import { Modal, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select, TextInput } from '@mantine/core';
 import { StatusBadge, LabelTag, InlineAlert } from '@sovereignsquad/gds-core/client';
 import { IconMail, IconBrandGoogle, IconCheck, IconAlertTriangle, IconRefresh, IconUnlink, IconCalendar, IconInfoCircle, IconPlus } from '@tabler/icons-react';
 import { useAuth } from './AuthProvider';
@@ -65,7 +65,22 @@ export function UserSettingsModal({ opened, onClose, brand = 'cogmap' }: Props) 
   const [calendarSettings, setCalendarSettings] = useState<CalendarSyncSettings>(DEFAULT_CALENDAR_SETTINGS);
   const [calendarLoading, setCalendarLoading] = useState(false);
   const [calendarSaving, setCalendarSaving] = useState(false);
+  const [asanaConn, setAsanaConn] = useState<{ status: string; asanaUserName?: string; asanaUserEmail?: string; lastError?: string | null } | null>(null);
+  const [asanaPatInput, setAsanaPatInput] = useState('');
+  const [asanaBusy, setAsanaBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const loadAsanaConnection = useCallback(async () => {
+    try {
+      const res = await fetch('/api/user/integrations/asana');
+      if (res.ok) {
+        const json = await res.json();
+        setAsanaConn(json.connection || null);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
 
   const loadConnections = useCallback(async () => {
     setLoading(true);
@@ -110,6 +125,7 @@ export function UserSettingsModal({ opened, onClose, brand = 'cogmap' }: Props) 
     if (opened) {
       loadConnections();
       loadCalendarSettings();
+      loadAsanaConnection();
 
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
@@ -150,7 +166,7 @@ export function UserSettingsModal({ opened, onClose, brand = 'cogmap' }: Props) 
         }
       }
     }
-  }, [opened, loadConnections, loadCalendarSettings]);
+  }, [opened, loadConnections, loadCalendarSettings, loadAsanaConnection]);
 
   const gmailConnections = connections.filter((c) => c.provider === 'gmail' && c.status !== 'revoked');
 
@@ -714,6 +730,93 @@ export function UserSettingsModal({ opened, onClose, brand = 'cogmap' }: Props) 
                 message="Google Calendar events serve as personal reminders. Sequence progression and deal movement always depend on completing tasks in the CRM."
               />
             )}
+          </Stack>
+        </Paper>
+
+        <Paper p="sm" withBorder radius="sm">
+          <Stack gap="xs">
+            <Group justify="space-between" align="center">
+              <div>
+                <Text size="sm" fw={600}>Personal Asana To-Dos (Today Dashboard)</Text>
+                <Text size="xs" c="dimmed">
+                  {asanaConn && asanaConn.status === 'active'
+                    ? `Connected as ${asanaConn.asanaUserEmail || asanaConn.asanaUserName || 'Asana user'}`
+                    : 'Read-only assigned open tasks on your Today dashboard'}
+                </Text>
+              </div>
+              {asanaConn && asanaConn.status === 'active' ? (
+                <StatusBadge status="success" size="xs">Connected</StatusBadge>
+              ) : asanaConn && (asanaConn.status === 'expired' || asanaConn.status === 'error') ? (
+                <StatusBadge status="danger" size="xs">Reconnect Needed</StatusBadge>
+              ) : (
+                <StatusBadge status="neutral" size="xs">Disconnected</StatusBadge>
+              )}
+            </Group>
+            {asanaConn?.lastError && (
+              <Text size="xs" c="red">{asanaConn.lastError}</Text>
+            )}
+            <Group gap="xs" align="flex-end">
+              <TextInput
+                size="xs"
+                style={{ flex: 1 }}
+                type="password"
+                placeholder="Paste Asana Personal Access Token…"
+                value={asanaPatInput}
+                onChange={(e) => setAsanaPatInput(e.currentTarget.value)}
+              />
+              <Button
+                size="xs"
+                variant="light"
+                loading={asanaBusy}
+                disabled={!asanaPatInput.trim()}
+                onClick={async () => {
+                  setAsanaBusy(true);
+                  setFeedback(null);
+                  try {
+                    const res = await fetch('/api/user/integrations/asana', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ token: asanaPatInput.trim() }),
+                    });
+                    const json = await res.json().catch(() => ({}));
+                    if (!res.ok) throw new Error(json?.error || 'Could not verify Asana token');
+                    setAsanaPatInput('');
+                    await loadAsanaConnection();
+                    setFeedback({ type: 'success', message: 'Asana connected — your assigned to-dos now appear on Today.' });
+                  } catch (err: any) {
+                    setFeedback({ type: 'error', message: err?.message || 'Failed to connect Asana' });
+                  } finally {
+                    setAsanaBusy(false);
+                  }
+                }}
+              >
+                {asanaConn ? 'Reconnect' : 'Connect'}
+              </Button>
+              {asanaConn && (
+                <Button
+                  size="xs"
+                  variant="subtle"
+                  color="red"
+                  loading={asanaBusy}
+                  onClick={async () => {
+                    setAsanaBusy(true);
+                    try {
+                      await fetch('/api/user/integrations/asana', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'disconnect' }),
+                      });
+                      setAsanaConn(null);
+                      setFeedback({ type: 'success', message: 'Asana disconnected.' });
+                    } finally {
+                      setAsanaBusy(false);
+                    }
+                  }}
+                >
+                  Disconnect
+                </Button>
+              )}
+            </Group>
           </Stack>
         </Paper>
 

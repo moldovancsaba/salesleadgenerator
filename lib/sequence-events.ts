@@ -1,6 +1,7 @@
 import { ObjectId, type Db } from 'mongodb';
 import { getBrandConfig } from '@/app/lib/brand';
 import { deleteCalendarTaskReminder } from './gcal-sync';
+import { syncLeadWithPipedrive } from './pipedrive-sync';
 import {
   resolveReplyBranchTransition,
   type ActiveCadence,
@@ -200,6 +201,20 @@ export async function applyInboundReplyToLeadSequence(
         preferredReplyChannel: params.replyChannel,
       };
     }
+    await syncLeadWithPipedrive(db, {
+      brand: params.brand,
+      tenantId: params.tenantId,
+      leadId: params.leadId,
+      activityEvent: {
+        eventKey: `reply:${params.eventKey}`,
+        subject: `Customer replied via ${params.replyChannel}`,
+        activityType: params.replyChannel === 'call' ? 'call' : params.replyChannel === 'email' ? 'email' : 'task',
+        dueDate: nowIso,
+        done: true,
+      },
+      now,
+    }).catch(() => {});
+
     return {
       applied: true,
       action: 'branched',
@@ -236,6 +251,20 @@ export async function applyInboundReplyToLeadSequence(
       preferredReplyChannel: params.replyChannel,
     };
   }
+
+  await syncLeadWithPipedrive(db, {
+    brand: params.brand,
+    tenantId: params.tenantId,
+    leadId: params.leadId,
+    activityEvent: {
+      eventKey: `reply:${params.eventKey}`,
+      subject: `Customer replied via ${channelLabel}`,
+      activityType: params.replyChannel === 'call' ? 'call' : params.replyChannel === 'email' ? 'email' : 'task',
+      dueDate: nowIso,
+      done: true,
+    },
+    now,
+  }).catch(() => {});
 
   return {
     applied: true,
