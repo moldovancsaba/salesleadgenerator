@@ -58,6 +58,8 @@ type CadenceStep = {
   onReplyStepId?: string
   onTimeoutStepId?: string
   onMissingChannelStepId?: string
+  whatsappTemplateName?: string
+  whatsappLanguage?: string
 }
 
 type Cadence = {
@@ -722,7 +724,11 @@ export function CadencesClient({ brand, label }: Props) {
                                 />
                               )}
                               {step.channel === 'whatsapp' && (
-                                <LabelTag size="xs" tone="success" label="wa.me Draft Task" />
+                                <LabelTag
+                                  size="xs"
+                                  tone={step.deliveryMode === 'auto_send' ? 'info' : 'success'}
+                                  label={step.deliveryMode === 'auto_send' ? 'Auto WhatsApp' : 'wa.me Draft Task'}
+                                />
                               )}
                               {isDecision && (
                                 <LabelTag
@@ -938,24 +944,72 @@ export function CadencesClient({ brand, label }: Props) {
                         })()}
 
                         {step.channel === 'whatsapp' && (
-                          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                          <Stack gap="xs">
+                            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                              <Select
+                                label="WhatsApp delivery mode"
+                                data={[
+                                  {
+                                    value: 'manual_wame',
+                                    label: 'Manual — create pre-filled wa.me draft task (default)',
+                                  },
+                                  {
+                                    value: 'auto_send',
+                                    label: 'Automatic — send via WhatsApp Cloud / Twilio (requires opt-in)',
+                                  },
+                                ]}
+                                value={step.deliveryMode === 'auto_send' ? 'auto_send' : 'manual_wame'}
+                                onChange={(value) =>
+                                  updateStep(i, {
+                                    deliveryMode: value === 'auto_send' ? 'auto_send' : 'manual_wame',
+                                  })
+                                }
+                                description="Leads lacking WhatsApp opt-in downgrade safely to a manual wa.me task."
+                              />
+                              <Select
+                                label="Fallback branch if contact has no phone number"
+                                placeholder="Keep visible as Missing Phone manual task"
+                                data={otherStepOptions}
+                                value={step.onMissingChannelStepId || null}
+                                onChange={(value) => updateStep(i, { onMissingChannelStepId: value || undefined })}
+                                clearable
+                                description="Optional step to route to automatically when phone is missing"
+                              />
+                            </SimpleGrid>
+                            {step.deliveryMode === 'auto_send' && (
+                              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                                <TextInput
+                                  label="Meta approved template name (required outside 24h window)"
+                                  placeholder="follow_up_v1"
+                                  value={step.whatsappTemplateName || ''}
+                                  onChange={(e) =>
+                                    updateStep(i, {
+                                      whatsappTemplateName: e?.target?.value ?? e?.currentTarget?.value ?? '',
+                                    })
+                                  }
+                                  description="Used by Meta Cloud API when initiating outside a 24h reply window."
+                                />
+                                <TextInput
+                                  label="Template language code"
+                                  placeholder="en_US"
+                                  value={step.whatsappLanguage || ''}
+                                  onChange={(e) =>
+                                    updateStep(i, {
+                                      whatsappLanguage: e?.target?.value ?? e?.currentTarget?.value ?? '',
+                                    })
+                                  }
+                                  description="Defaults to en_US when omitted."
+                                />
+                              </SimpleGrid>
+                            )}
                             <TextInput
-                              label="WhatsApp pre-filled message draft (wa.me)"
+                              label="WhatsApp message body / wa.me fallback draft"
                               placeholder="Hi {first_name}, following up on my email regarding {company_name}…"
                               value={step.reminderNote || ''}
                               onChange={(e) => updateStep(i, { reminderNote: e?.target?.value ?? e?.currentTarget?.value ?? '' })}
-                              description="Supports {first_name}, {contact_name}, and {company_name}; opens installed WhatsApp with phone & text pre-filled."
+                              description="Supports {first_name}, {contact_name}, and {company_name}; used for active 24h conversations, Twilio, and wa.me fallback."
                             />
-                            <Select
-                              label="Fallback branch if contact has no phone number"
-                              placeholder="Keep visible as Missing Phone manual task"
-                              data={otherStepOptions}
-                              value={step.onMissingChannelStepId || null}
-                              onChange={(value) => updateStep(i, { onMissingChannelStepId: value || undefined })}
-                              clearable
-                              description="Optional step to route to automatically when phone is missing"
-                            />
-                          </SimpleGrid>
+                          </Stack>
                         )}
 
                         {(step.channel === 'linkedin' || step.channel === 'call' || step.channel === 'general') && (

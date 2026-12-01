@@ -1,6 +1,6 @@
 # Documentation Index
 
-**Version:** 2.4.397
+**Version:** 2.4.398
 
 ---
 
@@ -24,6 +24,8 @@
 - `docs/USER_EMAIL_INTEGRATION_SPEC.md` — technical specification for Google/Gmail OAuth integration and encryption
 - `docs/APOLLO_INTEGRATION.md` — Apollo.io API key entitlement checks, contact/company field mappings, CSV preset, and deduplication behavior
 - `docs/PIPEDRIVE_INTEGRATION.md` — Pipedrive CRM field-ownership contract, Organization/Person/Deal/Activity mapping, replay idempotency, and retry behavior
+- `docs/MEETING_ASSISTANT_WEBHOOK.md` — direct API and HMAC-signed webhook contract for external meeting-assistant follow-up draft ingestion, Gmail Drafts deduplication, and rep approval
+- `docs/WHATSAPP_AUTOMATION.md` — Meta WhatsApp Business Cloud API & Twilio WhatsApp configuration, opt-in/template eligibility rules, and signed inbound reply/opt-out webhook routing
 - `docs/DOC_LINT.md` — doc lint checklist for maintaining documentation quality
 
 ---

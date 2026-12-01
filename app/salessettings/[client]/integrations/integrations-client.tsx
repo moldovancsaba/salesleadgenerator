@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import { Box, Title, Text, Stack, Group, Button, TextInput, Alert, Badge } from '@mantine/core'
-import { IconCheck, IconAlertCircle, IconPlugConnected } from '@tabler/icons-react'
+import { Box, Title, Text, Stack, Group, Button, TextInput, Alert, Badge, Select } from '@mantine/core'
+import { IconCheck, IconAlertCircle } from '@tabler/icons-react'
 import { AdminDataTable, AdminFormStatus, AdminModal } from '@sovereignsquad/gds-admin/client'
 import { StatusBadge, CountBadge } from '@sovereignsquad/gds-core/client'
 import {
@@ -50,6 +50,14 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
 
   const [connectModalProvider, setConnectModalProvider] = useState<IntegrationProvider | null>(null)
   const [apiKeyValue, setApiKeyValue] = useState('')
+  const [waVendor, setWaVendor] = useState<'meta_cloud' | 'twilio'>('meta_cloud')
+  const [waAccessToken, setWaAccessToken] = useState('')
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState('')
+  const [waAppSecret, setWaAppSecret] = useState('')
+  const [waVerifyToken, setWaVerifyToken] = useState('')
+  const [waAccountSid, setWaAccountSid] = useState('')
+  const [waAuthToken, setWaAuthToken] = useState('')
+  const [waFromNumber, setWaFromNumber] = useState('')
   const [connecting, setConnecting] = useState(false)
   const [connectError, setConnectError] = useState<string | null>(null)
 
@@ -107,6 +115,13 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
       return
     }
     setApiKeyValue('')
+    setWaAccessToken('')
+    setWaPhoneNumberId('')
+    setWaAppSecret('')
+    setWaVerifyToken('')
+    setWaAccountSid('')
+    setWaAuthToken('')
+    setWaFromNumber('')
     setConnectError(null)
     setConnectModalProvider(provider)
   }
@@ -116,10 +131,35 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
     setConnecting(true)
     setConnectError(null)
     try {
-      const res = await fetch(`/api/integrations/${connectModalProvider}/connect`, {
+      const isWhatsApp = connectModalProvider === 'whatsapp_business'
+      const endpoint = isWhatsApp
+        ? '/api/integrations/whatsapp/config'
+        : `/api/integrations/${connectModalProvider}/connect`
+      const payload = isWhatsApp
+        ? waVendor === 'meta_cloud'
+          ? {
+              brand,
+              tenantId,
+              vendor: 'meta_cloud',
+              accessToken: waAccessToken.trim(),
+              phoneNumberId: waPhoneNumberId.trim(),
+              appSecret: waAppSecret.trim() || undefined,
+              webhookVerifyToken: waVerifyToken.trim() || undefined,
+            }
+          : {
+              brand,
+              tenantId,
+              vendor: 'twilio',
+              accountSid: waAccountSid.trim(),
+              authToken: waAuthToken.trim(),
+              fromNumber: waFromNumber.trim(),
+            }
+        : { brand, tenantId, apiKey: apiKeyValue.trim() }
+
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brand, tenantId, apiKey: apiKeyValue.trim() }),
+        body: JSON.stringify(payload),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
@@ -333,7 +373,19 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
           </Box>
         )}
 
-        <Box p="md" style={{ border: '1px solid var(--gds-border-card, #e2e8f0)', borderRadius: '8px', background: 'var(--gds-bg-card, #ffffff)' }}>
+        {connections.find((c) => c.provider === 'whatsapp_business')?.status === 'active' && (
+          <Box p="md" style={{ border: '1px solid var(--gds-border-card)', borderRadius: '8px', background: 'var(--gds-bg-card)' }}>
+            <Stack gap={4}>
+              <Title order={3} size="h4">WhatsApp Inbound Reply &amp; Delivery Webhook</Title>
+              <Text size="xs" c="dimmed">
+                Point your Meta App Webhook or Twilio WhatsApp Sandbox/Sender incoming webhook URL to{' '}
+                <code>/api/webhooks/whatsapp?brand={brand}</code> to receive delivery receipts, honor STOP opt-outs, and automatically branch active sequences on reply.
+              </Text>
+            </Stack>
+          </Box>
+        )}
+
+        <Box p="md" style={{ border: '1px solid var(--gds-border-card)', borderRadius: '8px', background: 'var(--gds-bg-card)' }}>
           <Stack gap="xs">
             <Title order={3} size="h4">LinkedIn Prospect Capture (Browser Extension)</Title>
             <Text size="sm" c="dimmed">
@@ -355,44 +407,123 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
         size="sm"
       >
         <Stack gap="sm">
-          <Text size="sm" c="dimmed">
-            {connectModalProvider === 'apollo' ? (
-              <>
-                Generate an API key in Apollo (Settings → Integrations → API → API Keys) and paste it below.
-                Sales Haho verifies account health via <code>x-api-key</code> before saving it encrypted.
-              </>
-            ) : connectModalProvider === 'pipedrive' ? (
-              <>
-                Copy your personal API token from Pipedrive (Settings → Personal preferences → API) and paste it below.
-                Sales Haho verifies workspace access via <code>x-api-token</code> against <code>/v1/users/me</code> before storing it encrypted.
-              </>
-            ) : (
-              <>
-                Generate a personal access token in Calendly (Integrations → API &amp; Webhooks → Generate new
-                token) and paste it below. Calendly does not display or store it after generation — if it&apos;s
-                lost, generate a new one; there is no recovery. This token acts with the full permission of
-                your Calendly account, broader than a Google connection&apos;s scoped access.
-              </>
-            )}
-          </Text>
-          <TextInput
-            label={
-              connectModalProvider === 'apollo'
-                ? 'Apollo API key'
-                : connectModalProvider === 'pipedrive'
-                ? 'Pipedrive API token'
-                : 'Personal access token'
-            }
-            type="password"
-            value={apiKeyValue}
-            onChange={(e) => setApiKeyValue(e.currentTarget.value)}
-            aria-describedby={connectError ? 'integration-connect-error' : undefined}
-          />
+          {connectModalProvider === 'whatsapp_business' ? (
+            <>
+              <Text size="sm" c="dimmed">
+                Connect Meta WhatsApp Business Cloud API (Graph v21.0) or Twilio WhatsApp for opt-in sequence messaging and automatic reply routing.
+              </Text>
+              <Select
+                label="WhatsApp Provider"
+                data={[
+                  { value: 'meta_cloud', label: 'Meta WhatsApp Business Cloud API' },
+                  { value: 'twilio', label: 'Twilio WhatsApp API' },
+                ]}
+                value={waVendor}
+                onChange={(val) => setWaVendor(val === 'twilio' ? 'twilio' : 'meta_cloud')}
+              />
+              {waVendor === 'meta_cloud' ? (
+                <>
+                  <TextInput
+                    label="Phone Number ID"
+                    placeholder="123456789012345"
+                    value={waPhoneNumberId}
+                    onChange={(e) => setWaPhoneNumberId(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="System User Access Token"
+                    type="password"
+                    value={waAccessToken}
+                    onChange={(e) => setWaAccessToken(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="Meta App Secret (for X-Hub-Signature-256 webhook verification)"
+                    type="password"
+                    value={waAppSecret}
+                    onChange={(e) => setWaAppSecret(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="Webhook Verify Token (hub.verify_token)"
+                    value={waVerifyToken}
+                    onChange={(e) => setWaVerifyToken(e.currentTarget.value)}
+                  />
+                </>
+              ) : (
+                <>
+                  <TextInput
+                    label="Twilio Account SID"
+                    placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                    value={waAccountSid}
+                    onChange={(e) => setWaAccountSid(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="Twilio Auth Token"
+                    type="password"
+                    value={waAuthToken}
+                    onChange={(e) => setWaAuthToken(e.currentTarget.value)}
+                  />
+                  <TextInput
+                    label="WhatsApp Sender Number (E.164)"
+                    placeholder="+14155238886"
+                    value={waFromNumber}
+                    onChange={(e) => setWaFromNumber(e.currentTarget.value)}
+                  />
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              <Text size="sm" c="dimmed">
+                {connectModalProvider === 'apollo' ? (
+                  <>
+                    Generate an API key in Apollo (Settings → Integrations → API → API Keys) and paste it below.
+                    Sales Haho verifies account health via <code>x-api-key</code> before saving it encrypted.
+                  </>
+                ) : connectModalProvider === 'pipedrive' ? (
+                  <>
+                    Copy your personal API token from Pipedrive (Settings → Personal preferences → API) and paste it below.
+                    Sales Haho verifies workspace access via <code>x-api-token</code> against <code>/v1/users/me</code> before storing it encrypted.
+                  </>
+                ) : (
+                  <>
+                    Generate a personal access token in Calendly (Integrations → API &amp; Webhooks → Generate new
+                    token) and paste it below. Calendly does not display or store it after generation — if it&apos;s
+                    lost, generate a new one; there is no recovery. This token acts with the full permission of
+                    your Calendly account, broader than a Google connection&apos;s scoped access.
+                  </>
+                )}
+              </Text>
+              <TextInput
+                label={
+                  connectModalProvider === 'apollo'
+                    ? 'Apollo API key'
+                    : connectModalProvider === 'pipedrive'
+                    ? 'Pipedrive API token'
+                    : 'Personal access token'
+                }
+                type="password"
+                value={apiKeyValue}
+                onChange={(e) => setApiKeyValue(e.currentTarget.value)}
+                aria-describedby={connectError ? 'integration-connect-error' : undefined}
+              />
+            </>
+          )}
           {connectError && <Text id="integration-connect-error" c="red" size="sm" role="alert">{connectError}</Text>}
           <Text size="xs" c="dimmed">Verified immediately and stored encrypted — never displayed again after this closes.</Text>
           <Group justify="flex-end" gap="xs">
             <Button variant="subtle" color="gray" onClick={() => setConnectModalProvider(null)} disabled={connecting}>Cancel</Button>
-            <Button onClick={submitApiKeyConnect} loading={connecting} disabled={!apiKeyValue.trim()}>Connect</Button>
+            <Button
+              onClick={submitApiKeyConnect}
+              loading={connecting}
+              disabled={
+                connectModalProvider === 'whatsapp_business'
+                  ? waVendor === 'meta_cloud'
+                    ? !waAccessToken.trim() || !waPhoneNumberId.trim()
+                    : !waAccountSid.trim() || !waAuthToken.trim() || !waFromNumber.trim()
+                  : !apiKeyValue.trim()
+              }
+            >
+              Connect
+            </Button>
           </Group>
         </Stack>
       </AdminModal>

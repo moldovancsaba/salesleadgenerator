@@ -1,5 +1,18 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.398
+
+### Meeting-Assistant Draft Sync Webhook & Automated WhatsApp Cloud / Twilio Channel (Issues #352, #353)
+
+- **Direct API & HMAC-signed webhook for external meeting-assistant draft sync (`lib/meeting-assistant-drafts.ts`, `app/api/webhooks/meeting-assistant/route.ts`, `lib/gmail-drafts.ts`, `app/api/inbox/[brand]/drafts/route.ts`, `app/inbox/[brand]/inbox-client.tsx`, `docs/MEETING_ASSISTANT_WEBHOOK.md`):**
+  - Added fail-closed `POST /api/webhooks/meeting-assistant` accepting `X-Assistant-Signature` / `X-Webhook-Signature` HMAC-SHA256 (`MEETING_ASSISTANT_WEBHOOK_SECRET`) or workspace-scoped machine API keys (`x-api-key`).
+  - Matches incoming drafts to workspace CRM leads (`contacts.email` / `contactEmails`) and existing conversation threads (`threadId` / `inReplyTo`), enforces strict sender-mailbox isolation (`senderEmail`), never auto-sends without human review, and deduplicates mirrored Gmail + webhook drafts cleanly via `mergeExternalAndGmailDrafts`.
+- **Automated Meta WhatsApp Business Cloud & Twilio WhatsApp channel with signed reply routing (`lib/whatsapp-automation.ts`, `lib/integration-connections.ts`, `app/lib/integration-store.ts`, `app/api/integrations/whatsapp/config/route.ts`, `app/api/webhooks/whatsapp/route.ts`, `lib/cadences.ts`, `app/outreach/cadences/[brand]/cadences-client.tsx`, `app/api/admin/cadence-tick/route.ts`, `app/salessettings/[client]/integrations/integrations-client.tsx`, `docs/WHATSAPP_AUTOMATION.md`):**
+  - Added `whatsapp_business` workspace connector supporting both Meta WhatsApp Business Cloud API (`Graph v21.0`) and Twilio WhatsApp API with live verification and AES-256-GCM encrypted credential storage.
+  - Enforces opt-in, `STOP` suppression, and Meta 24h conversation-window template eligibility (`checkWhatsAppSendEligibility`) on `auto_send` sequence WhatsApp steps — safely downgrading cold or un-opted-in contacts to manual `wa.me` draft tasks rather than dropping touches or sending unsolicited automation.
+  - Added `GET`/`POST /api/webhooks/whatsapp` handling Meta `hub.challenge` verification, `X-Hub-Signature-256` and `X-Twilio-Signature` validation, idempotent `whatsapp_webhook_events` replay deduplication, `outreach_logs` delivery receipts (`sent` / `delivered` / `read` / `failed`), `STOP` opt-outs, and automatic inbound WhatsApp reply routing via `applyInboundReplyToLeadSequence`.
+  - Added unit tests in `tests/lib/assistant-webhook-whatsapp-automation.test.ts`.
+
 ## 2.4.397
 
 ### Asana Assigned Today Tasks & Live Pipedrive CRM Integration (Issue #362)

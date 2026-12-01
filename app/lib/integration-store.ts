@@ -572,6 +572,38 @@ export async function getValidCredential(db: Db, connection: IntegrationConnecti
 // (§8/§18 of issue #217) and records the outcome — never a silent pass.
 export async function testConnection(db: Db, connection: IntegrationConnection): Promise<{ status: IntegrationStatus; lastSyncError?: string }> {
   try {
+    if (connection.provider === 'whatsapp_business') {
+      const creds = decryptCredentials<
+        | { vendor: 'meta_cloud'; accessToken: string; phoneNumberId: string }
+        | { vendor: 'twilio'; accountSid: string; authToken: string; fromNumber: string }
+      >(connection.encryptedCredentials);
+      let ok = false;
+      if (creds.vendor === 'meta_cloud' && creds.accessToken && creds.phoneNumberId) {
+        const res = await fetchWithRetry(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(creds.phoneNumberId)}?fields=id`,
+          { headers: { Authorization: `Bearer ${creds.accessToken}` } }
+        );
+        ok = res.ok;
+      } else if (creds.vendor === 'twilio' && creds.accountSid && creds.authToken) {
+        const basic = Buffer.from(`${creds.accountSid}:${creds.authToken}`).toString('base64');
+        const res = await fetchWithRetry(
+          `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(creds.accountSid)}.json`,
+          { headers: { Authorization: `Basic ${basic}` } }
+        );
+        ok = res.ok;
+      }
+      const now = new Date().toISOString();
+      if (ok) {
+        await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).updateOne(
+          { id: connection.id },
+          { $set: { status: 'active' as IntegrationStatus, lastVerifiedAt: now, updatedAt: now }, $unset: { lastSyncError: '' } }
+        );
+        return { status: 'active' };
+      }
+      await markConnectionError(db, connection.id, 'provider_rejected_credential');
+      return { status: 'error', lastSyncError: 'provider_rejected_credential' };
+    }
+
     const credential = await getValidCredential(db, connection);
     const oauthCfg = oauthConfigFor(connection.provider);
     const apiKeyCfg = apiKeyConfigFor(connection.provider);

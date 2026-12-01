@@ -5,7 +5,14 @@ import type { EncryptedBlob } from './integration-crypto';
 // Google Contacts, Calendly, and whatever is added later) plugs into,
 // instead of each one inventing its own credential-storage design.
 
-export type IntegrationProvider = 'google_calendar' | 'gmail' | 'google_contacts' | 'calendly' | 'apollo' | 'pipedrive';
+export type IntegrationProvider =
+  | 'google_calendar'
+  | 'gmail'
+  | 'google_contacts'
+  | 'calendly'
+  | 'apollo'
+  | 'pipedrive'
+  | 'whatsapp_business';
 export type IntegrationAuthMethod = 'oauth2' | 'api_key';
 export type IntegrationStatus = 'active' | 'expired' | 'revoked' | 'error';
 
@@ -53,7 +60,7 @@ export type IntegrationConnection = {
 };
 
 export const OAUTH_PROVIDERS: IntegrationProvider[] = ['google_calendar', 'gmail', 'google_contacts'];
-export const API_KEY_PROVIDERS: IntegrationProvider[] = ['calendly', 'apollo', 'pipedrive'];
+export const API_KEY_PROVIDERS: IntegrationProvider[] = ['calendly', 'apollo', 'pipedrive', 'whatsapp_business'];
 export const ALL_PROVIDERS: IntegrationProvider[] = [...OAUTH_PROVIDERS, ...API_KEY_PROVIDERS];
 
 export function isKnownProvider(value: unknown): value is IntegrationProvider {
@@ -133,7 +140,7 @@ export const OAUTH_PROVIDER_CONFIG: Record<'google_calendar' | 'gmail' | 'google
 // for this hub's small, fixed, internal-admin use case, verified against
 // Calendly's real, live OpenAPI spec (securitySchemes.personal_access_token:
 // { type: http, scheme: bearer }).
-export const API_KEY_PROVIDER_CONFIG: Record<'calendly' | 'apollo' | 'pipedrive', ApiKeyProviderConfig> = {
+export const API_KEY_PROVIDER_CONFIG: Record<'calendly' | 'apollo' | 'pipedrive' | 'whatsapp_business', ApiKeyProviderConfig> = {
   calendly: {
     verifyUrl: 'https://api.calendly.com/users/me',
     authHeaderStyle: 'bearer',
@@ -145,6 +152,10 @@ export const API_KEY_PROVIDER_CONFIG: Record<'calendly' | 'apollo' | 'pipedrive'
   pipedrive: {
     verifyUrl: 'https://api.pipedrive.com/v1/users/me',
     authHeaderStyle: 'x-api-token',
+  },
+  whatsapp_business: {
+    verifyUrl: 'https://graph.facebook.com/v21.0/me',
+    authHeaderStyle: 'bearer',
   },
 };
 
@@ -172,7 +183,7 @@ export function oauthConfigFor(provider: IntegrationProvider): OAuthProviderConf
 
 export function apiKeyConfigFor(provider: IntegrationProvider): ApiKeyProviderConfig | null {
   if (isOAuthProvider(provider)) return null;
-  return API_KEY_PROVIDER_CONFIG[provider as 'calendly' | 'apollo' | 'pipedrive'] || null;
+  return API_KEY_PROVIDER_CONFIG[provider as 'calendly' | 'apollo' | 'pipedrive' | 'whatsapp_business'] || null;
 }
 
 export function buildGoogleAuthorizeUrl(params: {
@@ -206,4 +217,5 @@ export const PROVIDER_LABELS: Record<IntegrationProvider, string> = {
   calendly: 'Calendly',
   apollo: 'Apollo.io',
   pipedrive: 'Pipedrive CRM',
+  whatsapp_business: 'WhatsApp Business (Cloud / Twilio)',
 };

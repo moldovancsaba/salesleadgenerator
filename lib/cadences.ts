@@ -14,7 +14,7 @@
 // data model.
 
 export type CadenceStepChannel = 'email' | 'linkedin' | 'call' | 'whatsapp' | 'general' | 'decision';
-export type CadenceDeliveryMode = 'auto_send' | 'approval_draft';
+export type CadenceDeliveryMode = 'auto_send' | 'approval_draft' | 'manual_wame';
 export type CadenceReplyChannel = 'email' | 'whatsapp' | 'linkedin' | 'call';
 export type CadenceBranchTarget = 'stop' | string;
 
@@ -60,6 +60,9 @@ export type CadenceStep = {
   onReplyStepId?: CadenceBranchTarget;
   onTimeoutStepId?: CadenceBranchTarget;
   onMissingChannelStepId?: CadenceBranchTarget;
+  // Automated WhatsApp Cloud / Twilio template metadata (issue #353):
+  whatsappTemplateName?: string;
+  whatsappLanguage?: string;
 };
 
 export type CadenceVariantPerformance = {
@@ -190,6 +193,8 @@ export function sanitizeCadenceStep(input: any): CadenceStep | null {
       ? 'approval_draft'
       : input.deliveryMode === 'auto_send'
       ? 'auto_send'
+      : input.deliveryMode === 'manual_wame'
+      ? 'manual_wame'
       : undefined;
 
   const templateId = typeof input.templateId === 'string' && input.templateId.trim()
@@ -214,6 +219,12 @@ export function sanitizeCadenceStep(input: any): CadenceStep | null {
   const onReplyStepId = sanitizeBranchTarget(input.onReplyStepId);
   const onTimeoutStepId = sanitizeBranchTarget(input.onTimeoutStepId);
   const onMissingChannelStepId = sanitizeBranchTarget(input.onMissingChannelStepId);
+  const whatsappTemplateName = typeof input.whatsappTemplateName === 'string' && input.whatsappTemplateName.trim()
+    ? input.whatsappTemplateName.trim().slice(0, MAX_LABEL_LENGTH)
+    : undefined;
+  const whatsappLanguage = typeof input.whatsappLanguage === 'string' && input.whatsappLanguage.trim()
+    ? input.whatsappLanguage.trim().slice(0, 20)
+    : undefined;
 
   return {
     id: typeof input.id === 'string' && input.id ? input.id : makeStepId(),
@@ -230,6 +241,8 @@ export function sanitizeCadenceStep(input: any): CadenceStep | null {
     ...(onReplyStepId ? { onReplyStepId } : {}),
     ...(onTimeoutStepId ? { onTimeoutStepId } : {}),
     ...(onMissingChannelStepId ? { onMissingChannelStepId } : {}),
+    ...(whatsappTemplateName ? { whatsappTemplateName } : {}),
+    ...(whatsappLanguage ? { whatsappLanguage } : {}),
   };
 }
 

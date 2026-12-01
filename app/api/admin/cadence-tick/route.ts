@@ -34,6 +34,7 @@ import {
   type RecoverySummary,
 } from '../../../../lib/scheduler-recovery'
 import { isRecipientSuppressed } from '../../../../lib/suppression'
+import { dispatchAutomatedWhatsAppStep } from '../../../../lib/whatsapp-automation'
 
 export const dynamic = 'force-dynamic'
 
@@ -496,7 +497,8 @@ async function runCadenceTick(): Promise<TickSummary> {
           summary.cadencesCompleted++
         }
       } else if (effectiveChannel === 'whatsapp') {
-        // Backlog #16: Manual WhatsApp `wa.me` fallback task with channel eligibility check.
+        // Backlog #16 & #353: Automated WhatsApp Cloud/Twilio dispatch (when deliveryMode === 'auto_send'
+        // and opt-in/template eligible) with safe fallback to manual `wa.me` tasks.
         const rawPhone = primaryContact?.phone || leadDoc.companyPhone || ''
         const template = await resolveTemplate(db, brand, currentStep.templateId)
         const normContact = primaryContact ? normalizeContact(primaryContact) : null
@@ -505,6 +507,75 @@ async function runCadenceTick(): Promise<TickSummary> {
           (template?.body ? interpolateTemplate(template.body, pCtx) : '') ||
           (currentStep.reminderNote ? interpolateTemplate(currentStep.reminderNote, pCtx) : '') ||
           `Hi ${normContact?.firstName || primaryContact?.name || 'there'}, following up regarding ${leadDoc.entity_name || 'our note'}.`
+
+        let downgradedAutoReason: string | undefined
+        if (currentStep.deliveryMode === 'auto_send') {
+          const waRes = await dispatchAutomatedWhatsAppStep(db, {
+            brand,
+            tenantId: TENANT_ID,
+            lead: leadDoc,
+            rawPhone,
+            bodyText: rawDraft,
+            whatsappTemplateName: currentStep.whatsappTemplateName,
+            whatsappLanguage: currentStep.whatsappLanguage,
+            templateParams: [
+              normContact?.firstName || primaryContact?.name || 'there',
+              String(leadDoc.entity_name || ''),
+            ],
+            cadenceId: cadenceForAdvance.id,
+            stepIndex: activeForExec.currentStepIndex,
+            now,
+          })
+
+          if (waRes.sent) {
+            summary.emailsSent++
+            const nextActive = advanceActiveCadence(cadenceForAdvance, activeForExec, now)
+            const waStatus = {
+              channel: 'whatsapp',
+              mode: 'auto_send',
+              status: 'sent',
+              whatsappMessageId: waRes.whatsappMessageId,
+              at: nowIso,
+            }
+            if (nextActive) {
+              await leadsCollection.updateOne(
+                { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+                { $set: { activeCadence: nextActive, lastSequenceChannelResult: waStatus, updatedAt: now } }
+              )
+            } else {
+              await leadsCollection.updateOne(
+                { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+                { $set: { activeCadence: null, lastSequenceChannelResult: waStatus, updatedAt: now } }
+              )
+              summary.cadencesCompleted++
+            }
+            continue
+          }
+
+          if (waRes.reason?.startsWith('SEND_CANCELLED_SUPPRESSED')) {
+            summary.failures.push({ leadId, brand, reason: waRes.reason })
+            await leadsCollection.updateOne(
+              { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+              {
+                $set: {
+                  activeCadence: null,
+                  lastSequenceChannelResult: {
+                    channel: 'whatsapp',
+                    mode: 'auto_send',
+                    status: 'suppressed',
+                    reason: waRes.reason,
+                    at: nowIso,
+                  },
+                  updatedAt: now,
+                },
+              }
+            )
+            continue
+          }
+
+          downgradedAutoReason = waRes.reason
+        }
+
         const whatsappUrl = buildWhatsAppUrl(rawPhone, rawDraft)
 
         if (!whatsappUrl) {
@@ -598,6 +669,7 @@ async function runCadenceTick(): Promise<TickSummary> {
               lastSequenceChannelResult: {
                 channel: 'whatsapp',
                 status: 'task_ready',
+                ...(downgradedAutoReason ? { downgradedFromAutoReason: downgradedAutoReason } : {}),
                 at: nowIso,
               },
               updatedAt: now,

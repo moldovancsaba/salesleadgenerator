@@ -93,6 +93,7 @@ export async function POST(
       tenantId,
       {
         draftId: body.draftId,
+        externalDraftId: body.externalDraftId,
         connectionId: body.connectionId,
         to: body.to,
         cc: body.cc,

@@ -1,6 +1,6 @@
 # Sales Lead Generator
 
-**Version:** 2.4.397  
+**Version:** 2.4.398  
 **Production:** https://sales.haho.ai (Legacy alias: salesleadgenerator.vercel.app)
 
 Sales Lead Generator is a Next.js sales intelligence app for managing sports organization leads across multiple brands on a kanban board. It supports lead discovery, enrichment, ICE scoring, outreach, and operator feedback learning.
@@ -156,6 +156,8 @@ This README is the single source of truth for documentation paths and descriptio
 | `docs/STACK_AND_DEPENDENCIES.md` | Runtime, framework, UI, DB, hosting, agent/runtime stack |
 | `docs/WEBHOOKS.md` | Integrator guide for the outbound webhook system — event set, request shape, signature verification recipe, retry/dead-letter behavior |
 | `docs/USER_EMAIL_INTEGRATION_SPEC.md` | Technical specification for multi-account Google/Gmail OAuth integration, AES-256-GCM credential encryption, and synchronization |
+| `docs/MEETING_ASSISTANT_WEBHOOK.md` | Direct API and HMAC-signed webhook specification for external meeting-assistant draft sync (`POST /api/webhooks/meeting-assistant`) |
+| `docs/WHATSAPP_AUTOMATION.md` | Meta WhatsApp Business Cloud API & Twilio WhatsApp connector, opt-in/template eligibility gates, and signed inbound reply routing (`/api/webhooks/whatsapp`) |
 | `docs/INDEX.md` | Documentation index |
 | `docs/DOC_LINT.md` | Doc lint checklist for maintaining documentation quality |
 

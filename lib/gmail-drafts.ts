@@ -12,6 +12,11 @@ import { appendSignatureToBody, resolveSignatureForSender } from './gmail-signat
 import { buildGmailExternalId } from './gmail-sync';
 import { ACTIVITY_LOG_COLLECTION, ensureActivityLogIndexes, truncateBody } from '../app/lib/activity-log-store';
 import { getBrandConfig } from '../app/lib/brand';
+import {
+  listPendingExternalAssistantDraftsForUser,
+  markExternalAssistantDraftSent,
+  mergeExternalAndGmailDrafts,
+} from './meeting-assistant-drafts';
 
 export const GMAIL_DRAFT_DISPATCHES_COLLECTION = 'gmail_draft_dispatches';
 const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -40,6 +45,10 @@ export type GmailDraftItem = {
   matchedContactEmail?: string;
   matchedThreadId?: string;
   isCrmLead: boolean;
+  // External meeting-assistant webhook metadata (#352)
+  sourceProvider?: string;
+  externalDraftId?: string;
+  meetingTitle?: string;
 };
 
 let draftIndexesEnsured = false;
@@ -124,8 +133,19 @@ export async function listUserGmailDrafts(
 
   await ensureGmailDraftIndexes(db);
   const connections = await listActiveUserConnections(db, userContext.userId, 'gmail');
+  const connectedSenderEmails = connections
+    .flatMap((c) => [c.userEmail, c.providerAccountLabel, ...(c.sendAsAliases || [])])
+    .filter((v): v is string => Boolean(v && v.includes('@')));
+
+  const externalDrafts = await listPendingExternalAssistantDraftsForUser(db, brand, tenantId, {
+    userId: userContext.userId,
+    userEmail: userContext.userEmail,
+    senderEmails: connectedSenderEmails,
+  });
+
   if (connections.length === 0) {
-    return { connected: false, drafts: [] };
+    const fallbackMerged = mergeExternalAndGmailDrafts([], externalDrafts);
+    return { connected: fallbackMerged.length > 0, drafts: fallbackMerged };
   }
 
   const dispatchedDocs = await db
@@ -210,9 +230,10 @@ export async function listUserGmailDrafts(
   }
 
   if (rawDrafts.length === 0) {
+    const onlyExternal = mergeExternalAndGmailDrafts([], externalDrafts, connections[0]?.id);
     return {
       connected: true,
-      drafts: [],
+      drafts: onlyExternal,
       ...(errors.length > 0 ? { errors } : {}),
     };
   }
@@ -314,11 +335,11 @@ export async function listUserGmailDrafts(
     }
   }
 
-  rawDrafts.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  const combinedDrafts = mergeExternalAndGmailDrafts(rawDrafts, externalDrafts, connections[0]?.id);
 
   return {
     connected: true,
-    drafts: rawDrafts,
+    drafts: combinedDrafts,
     ...(errors.length > 0 ? { errors } : {}),
   };
 }
@@ -326,6 +347,7 @@ export async function listUserGmailDrafts(
 export type SendGmailDraftParams = {
   draftId: string;
   connectionId: string;
+  externalDraftId?: string;
   to: string | string[];
   cc?: string | string[];
   subject: string;
@@ -393,9 +415,12 @@ export async function sendUserGmailDraft(
     };
   }
 
-  const connection = await getUserConnection(db, userContext.userId, 'gmail', connectionId);
+  const isExternalOnlyDraft = draftId.startsWith('ext:') || connectionId === 'external_assistant';
+  const connection = isExternalOnlyDraft
+    ? await getUserConnection(db, userContext.userId, 'gmail', params.senderEmail || userContext.userEmail)
+    : await getUserConnection(db, userContext.userId, 'gmail', connectionId);
   if (!connection || connection.status !== 'active') {
-    return { ok: false, error: 'Selected Gmail connection is not active' };
+    return { ok: false, error: 'Selected Gmail connection is not active — connect Google in My Account to send this draft' };
   }
 
   let accessToken: string;
@@ -439,7 +464,7 @@ export async function sendUserGmailDraft(
   let sentMessageId = '';
   let resolvedThreadId = params.threadId;
 
-  const canUseDraftsSend = hasComposeScope(connection);
+  const canUseDraftsSend = !isExternalOnlyDraft && hasComposeScope(connection);
   if (canUseDraftsSend) {
     try {
       if (params.unchanged && deliveredBody === rawBody) {
@@ -624,6 +649,17 @@ export async function sendUserGmailDraft(
       { upsert: true }
     )
     .catch(() => {});
+
+  const resolvedExternalDraftId =
+    params.externalDraftId || (draftId.startsWith('ext:') ? draftId.slice(4) : undefined);
+  if (resolvedExternalDraftId) {
+    await markExternalAssistantDraftSent(db, {
+      brand,
+      externalDraftId: resolvedExternalDraftId,
+      sentMessageId,
+      now,
+    });
+  }
 
   return {
     ok: true,

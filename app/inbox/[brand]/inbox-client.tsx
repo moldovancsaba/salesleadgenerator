@@ -281,6 +281,7 @@ export function InboxClient({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           draftId: activeDraft.draftId,
+          externalDraftId: activeDraft.externalDraftId,
           connectionId: activeDraft.connectionId,
           to: unchanged ? activeDraft.to : draftTo,
           cc: unchanged ? activeDraft.cc : draftCc,
@@ -1271,6 +1272,12 @@ export function InboxClient({
                           </Text>
                           <Group gap={4} wrap="wrap">
                             <LabelTag size="xs" tone="warning" label="Draft" />
+                            {d.sourceProvider && d.sourceProvider !== 'gmail' && (
+                              <LabelTag size="xs" tone="info" label={`Assistant: ${d.sourceProvider}`} />
+                            )}
+                            {d.meetingTitle && (
+                              <LabelTag size="xs" tone="neutral" label={`Meeting: ${d.meetingTitle}`} />
+                            )}
                             {d.isCrmLead && (
                               <StatusBadge status="success" size="xs">
                                 CRM Lead{d.matchedLeadName ? `: ${d.matchedLeadName}` : ''}
@@ -1556,6 +1563,12 @@ export function InboxClient({
                           Review Gmail Draft
                         </Title>
                         <LabelTag size="xs" tone="warning" label="Unsent Gmail Draft" />
+                        {activeDraft.sourceProvider && activeDraft.sourceProvider !== 'gmail' && (
+                          <LabelTag size="xs" tone="info" label={`Assistant: ${activeDraft.sourceProvider}`} />
+                        )}
+                        {activeDraft.meetingTitle && (
+                          <LabelTag size="xs" tone="neutral" label={`Meeting: ${activeDraft.meetingTitle}`} />
+                        )}
                         {activeDraft.isCrmLead && (
                           <StatusBadge status="success" size="xs">
                             CRM Lead
