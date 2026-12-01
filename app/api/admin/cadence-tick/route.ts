@@ -7,10 +7,19 @@ import { tenantFilter } from '../../../../lib/tenant'
 import { getAllBrandConfigs } from '../../../lib/brand'
 import { DEFAULT_OUTREACH_TEMPLATES } from '../../../lib/outreach/default-templates'
 import type { OutreachTemplate } from '../../../lib/outreach/default-templates'
-import { advanceActiveCadence, selectCadenceStepVariant } from '../../../../lib/cadences'
+import {
+  advanceActiveCadence,
+  computeStepDueAt,
+  resolveStepIndexById,
+  resolveTimeoutBranchTransition,
+  selectCadenceStepVariant,
+} from '../../../../lib/cadences'
 import type { CadenceStep, ActiveCadence } from '../../../../lib/cadences'
 import { sendAutomatedEmail, isResendSendConfigured } from '../../../../lib/outreach-send'
 import type { LeadForSend } from '../../../../lib/outreach-send'
+import { buildPersonalizationContext, interpolateTemplate } from '../../../../lib/template-personalization'
+import { buildWhatsAppUrl } from '../../../../lib/messaging-urls'
+import { normalizeContact } from '../../../../lib/contacts'
 import { syncTaskReminderToGoogleCalendar } from '../../../../lib/gcal-sync'
 import {
   downtimeExceeded,
@@ -37,15 +46,18 @@ export const dynamic = 'force-dynamic'
 const MAX_CADENCE_SENDS_PER_TICK = 200
 const TENANT_ID = 'default'
 
-const REMINDER_NOTE_DEFAULTS: Record<'linkedin' | 'call' | 'general', string> = {
+const REMINDER_NOTE_DEFAULTS: Record<'linkedin' | 'call' | 'whatsapp' | 'general', string> = {
   linkedin: 'LinkedIn touch due (cadence)',
   call: 'Call due (cadence)',
+  whatsapp: 'WhatsApp follow-up due (cadence)',
   general: 'Task due (cadence)',
 }
 
 type TickSummary = {
   processed: number
   emailsSent: number
+  draftsCreated?: number
+  branchesTaken?: number
   remindersSet: number
   cadencesCompleted: number
   emailStepsHeld: number
@@ -230,7 +242,8 @@ async function runCadenceTick(): Promise<TickSummary> {
       }
 
       const steps: CadenceStep[] = cadenceDoc.steps || []
-      const currentStep = steps[active.currentStepIndex]
+      let activeForExec: ActiveCadence = active
+      let currentStep = steps[activeForExec.currentStepIndex]
       if (!currentStep) {
         await leadsCollection.updateOne({ _id: leadDoc._id }, { $set: { activeCadence: null } })
         summary.failures.push({ leadId, brand, reason: 'step index out of range' })
@@ -239,7 +252,125 @@ async function runCadenceTick(): Promise<TickSummary> {
 
       const cadenceForAdvance = { id: cadenceDoc._id.toString(), steps }
 
-      if (currentStep.channel === 'email') {
+      // Backlog #14: Decision node evaluation on timeout (no human reply arrived before stepDueAt).
+      // Transitions to configured timeout fallback branch; if that fallback step has 0 wait days
+      // (e.g. immediate WhatsApp fallback after silence), executes/materializes it in this same tick.
+      if (currentStep.channel === 'decision' || currentStep.nodeType === 'decision') {
+        const timeoutNext = resolveTimeoutBranchTransition(cadenceForAdvance, activeForExec, now)
+        summary.branchesTaken = (summary.branchesTaken || 0) + 1
+        if (!timeoutNext) {
+          await leadsCollection.updateOne(
+            { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+            {
+              $set: {
+                activeCadence: null,
+                lastSequenceChannelResult: {
+                  channel: 'decision',
+                  status: 'timeout_stopped',
+                  at: nowIso,
+                },
+                updatedAt: now,
+              },
+            }
+          )
+          summary.cadencesCompleted++
+          continue
+        }
+
+        const branchedStep = steps[timeoutNext.currentStepIndex]
+        if (!branchedStep || branchedStep.waitDaysAfterPrevious > 0) {
+          await leadsCollection.updateOne(
+            { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+            {
+              $set: {
+                activeCadence: timeoutNext,
+                lastSequenceChannelResult: {
+                  channel: 'decision',
+                  status: 'timeout_branched',
+                  at: nowIso,
+                },
+                updatedAt: now,
+              },
+            }
+          )
+          continue
+        }
+
+        activeForExec = timeoutNext
+        currentStep = branchedStep
+      }
+
+      // Backlog #16: Reply-channel continuation — if the contact already replied on a specific
+      // channel (`preferredReplyChannel`), route follow-up onto that active reply channel rather
+      // than sending parallel cold follow-ups across multiple channels.
+      const preferredReplyChannel =
+        activeForExec.preferredReplyChannel ||
+        (leadDoc.preferredReplyChannel as ActiveCadence['preferredReplyChannel'])
+      const effectiveChannel =
+        preferredReplyChannel === 'whatsapp' && currentStep.channel === 'email'
+          ? 'whatsapp'
+          : preferredReplyChannel === 'email' && currentStep.channel === 'whatsapp'
+          ? 'email'
+          : currentStep.channel
+      const effectiveDeliveryMode =
+        preferredReplyChannel === 'email' && currentStep.channel === 'whatsapp'
+          ? 'approval_draft'
+          : currentStep.deliveryMode || 'auto_send'
+
+      if (effectiveChannel === 'email' && effectiveDeliveryMode === 'approval_draft') {
+        // Backlog #15: Semi-automatic approval-required step creates an editable draft and waits.
+        const template = await resolveTemplate(db, brand, currentStep.templateId)
+        const normContact = primaryContact ? normalizeContact(primaryContact) : null
+        const pCtx = buildPersonalizationContext({ lead: leadDoc, contact: normContact })
+        const draftSubject = template?.subject
+          ? interpolateTemplate(template.subject, pCtx)
+          : currentStep.label || `Follow-up with ${leadDoc.entity_name || 'your team'}`
+        const draftBody = template?.body
+          ? interpolateTemplate(template.body, pCtx)
+          : currentStep.reminderNote || ''
+
+        const waitingApproval: ActiveCadence = {
+          ...activeForExec,
+          waitingForTask: true,
+          approvalRequired: true,
+          stepChannel: 'email',
+          taskStepId: currentStep.id,
+          taskDueAt: nowIso,
+          reminderNote: `Review & approve sequence email draft: "${draftSubject}"`,
+          approvalDraft: {
+            subject: draftSubject,
+            body: draftBody,
+            toEmail: recipientEmail,
+            contactName: primaryContact?.name,
+            templateId: currentStep.templateId,
+            createdAt: nowIso,
+          },
+          status: 'waiting_approval',
+        }
+
+        await leadsCollection.updateOne(
+          { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+          {
+            $set: {
+              nextActionDueAt: nowIso,
+              nextActionNote: waitingApproval.reminderNote,
+              activeCadence: waitingApproval,
+              lastSequenceChannelResult: {
+                channel: 'email',
+                mode: 'approval_draft',
+                status: 'draft_ready',
+                at: nowIso,
+              },
+              updatedAt: now,
+            },
+          }
+        )
+        summary.draftsCreated = (summary.draftsCreated || 0) + 1
+        summary.remindersSet++
+        continue
+      }
+
+      if (effectiveChannel === 'email') {
         // Critical Invariants 4 & 5: Check sending pacing, min-spacing, hourly recovery throttle, and daily cap
         const minGap = isRecovery ? RECOVERY_MIN_GAP_SECONDS : DEFAULT_MIN_SPACING_SECONDS
         const maxPerHour = isRecovery ? RECOVERY_MAX_SENDS_PER_HOUR : 60
@@ -281,7 +412,7 @@ async function runCadenceTick(): Promise<TickSummary> {
         }
         const selectedVariant = selectCadenceStepVariant(
           leadId,
-          active.currentStepIndex,
+          activeForExec.currentStepIndex,
           Boolean(currentStep.variantTemplateId)
         )
         const chosenTemplateId =
@@ -294,7 +425,7 @@ async function runCadenceTick(): Promise<TickSummary> {
           brand,
           tenantId: TENANT_ID,
           cadenceId: cadenceForAdvance.id,
-          stepIndex: active.currentStepIndex,
+          stepIndex: activeForExec.currentStepIndex,
           cadenceVariant: selectedVariant,
           documentIds: currentStep.documentIds,
         })
@@ -344,12 +475,138 @@ async function runCadenceTick(): Promise<TickSummary> {
           summary.failures.push({ leadId, brand, reason: result.reason || 'send failed' })
         }
 
-        const nextActive = advanceActiveCadence(cadenceForAdvance, active, now)
+        const nextActive = advanceActiveCadence(cadenceForAdvance, activeForExec, now)
+        const deliveryStatus = {
+          channel: 'email',
+          mode: 'auto_send',
+          status: result.sent ? 'sent' : 'failed',
+          reason: result.reason,
+          at: nowIso,
+        }
         if (nextActive) {
-          await leadsCollection.updateOne({ _id: leadDoc._id }, { $set: { activeCadence: nextActive } })
+          await leadsCollection.updateOne(
+            { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+            { $set: { activeCadence: nextActive, lastSequenceChannelResult: deliveryStatus } }
+          )
         } else {
-          await leadsCollection.updateOne({ _id: leadDoc._id }, { $set: { activeCadence: null } })
+          await leadsCollection.updateOne(
+            { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+            { $set: { activeCadence: null, lastSequenceChannelResult: deliveryStatus } }
+          )
           summary.cadencesCompleted++
+        }
+      } else if (effectiveChannel === 'whatsapp') {
+        // Backlog #16: Manual WhatsApp `wa.me` fallback task with channel eligibility check.
+        const rawPhone = primaryContact?.phone || leadDoc.companyPhone || ''
+        const template = await resolveTemplate(db, brand, currentStep.templateId)
+        const normContact = primaryContact ? normalizeContact(primaryContact) : null
+        const pCtx = buildPersonalizationContext({ lead: leadDoc, contact: normContact })
+        const rawDraft =
+          (template?.body ? interpolateTemplate(template.body, pCtx) : '') ||
+          (currentStep.reminderNote ? interpolateTemplate(currentStep.reminderNote, pCtx) : '') ||
+          `Hi ${normContact?.firstName || primaryContact?.name || 'there'}, following up regarding ${leadDoc.entity_name || 'our note'}.`
+        const whatsappUrl = buildWhatsAppUrl(rawPhone, rawDraft)
+
+        if (!whatsappUrl) {
+          // Missing phone eligibility — take configured fallback branch if present,
+          // otherwise materialize a visible fallback task on Today & Lead Detail.
+          const fallbackIdx = resolveStepIndexById(
+            cadenceForAdvance,
+            currentStep.onMissingChannelStepId
+          )
+          if (fallbackIdx >= 0) {
+            const fbStep = steps[fallbackIdx]
+            const branchedActive: ActiveCadence = {
+              ...activeForExec,
+              currentStepIndex: fallbackIdx,
+              stepDueAt: computeStepDueAt(fbStep.waitDaysAfterPrevious, now),
+              waitingForTask: false,
+              lastTransitionReason: 'missing_whatsapp_phone_fallback',
+              stateVersion: (activeForExec.stateVersion ?? 0) + 1,
+              status: 'active',
+            }
+            await leadsCollection.updateOne(
+              { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+              {
+                $set: {
+                  activeCadence: branchedActive,
+                  lastSequenceChannelResult: {
+                    channel: 'whatsapp',
+                    status: 'ineligible_branched_fallback',
+                    at: nowIso,
+                  },
+                  updatedAt: now,
+                },
+              }
+            )
+            summary.branchesTaken = (summary.branchesTaken || 0) + 1
+            continue
+          }
+
+          const fallbackNote =
+            'WhatsApp fallback ineligible (missing phone number) — complete manual outreach on an available channel'
+          const ineligibleWaiting: ActiveCadence = {
+            ...activeForExec,
+            waitingForTask: true,
+            stepChannel: 'whatsapp',
+            channelEligibilityIssue: 'missing_phone',
+            whatsappDraftText: rawDraft,
+            reminderNote: fallbackNote,
+            taskStepId: currentStep.id,
+            taskDueAt: nowIso,
+            status: 'waiting_task',
+          }
+          await leadsCollection.updateOne(
+            { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+            {
+              $set: {
+                nextActionDueAt: nowIso,
+                nextActionNote: fallbackNote,
+                activeCadence: ineligibleWaiting,
+                lastSequenceChannelResult: {
+                  channel: 'whatsapp',
+                  status: 'ineligible_missing_phone',
+                  at: nowIso,
+                },
+                updatedAt: now,
+              },
+            }
+          )
+          summary.remindersSet++
+          continue
+        }
+
+        const waNote = currentStep.reminderNote || REMINDER_NOTE_DEFAULTS.whatsapp
+        const waitingWhatsApp: ActiveCadence = {
+          ...activeForExec,
+          waitingForTask: true,
+          stepChannel: 'whatsapp',
+          whatsappUrl,
+          whatsappDraftText: rawDraft,
+          reminderNote: waNote,
+          taskStepId: currentStep.id,
+          taskDueAt: nowIso,
+          status: 'waiting_task',
+        }
+        await leadsCollection.updateOne(
+          { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
+          {
+            $set: {
+              nextActionDueAt: nowIso,
+              nextActionNote: waNote,
+              activeCadence: waitingWhatsApp,
+              lastSequenceChannelResult: {
+                channel: 'whatsapp',
+                status: 'task_ready',
+                at: nowIso,
+              },
+              updatedAt: now,
+            },
+          }
+        )
+        summary.remindersSet++
+        if (isRecovery) {
+          recoverySummary.manualTasksMaterialized++
         }
       } else {
         // linkedin/call/general — never calls Resend.
@@ -358,19 +615,26 @@ async function runCadenceTick(): Promise<TickSummary> {
         // Overdue tasks stay waiting and do not auto-complete.
         const reminderNote = currentStep.reminderNote || (REMINDER_NOTE_DEFAULTS as Record<string, string>)[currentStep.channel] || 'Task due (cadence)'
         const waitingCadence: ActiveCadence = {
-          ...active,
+          ...activeForExec,
           waitingForTask: true,
+          stepChannel: currentStep.channel,
+          reminderNote,
           taskStepId: currentStep.id,
           taskDueAt: nowIso,
           status: 'waiting_task',
         }
         await leadsCollection.updateOne(
-          { _id: leadDoc._id },
+          { _id: leadDoc._id, 'activeCadence.currentStepIndex': active.currentStepIndex },
           {
             $set: {
               nextActionDueAt: nowIso,
               nextActionNote: reminderNote,
               activeCadence: waitingCadence,
+              lastSequenceChannelResult: {
+                channel: currentStep.channel,
+                status: 'task_ready',
+                at: nowIso,
+              },
               updatedAt: now,
             },
           }

@@ -828,6 +828,11 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
   const [assignableUsers, setAssignableUsers] = useState<Array<{ ssoUserId: string; email: string; name?: string }>>([])
   const [assignTarget, setAssignTarget] = useState<string | null>(null)
 
+  const [enrollOpen, setEnrollOpen] = useState(false)
+  const [cadenceOptions, setCadenceOptions] = useState<Array<{ id: string; name: string; enabled: boolean }>>([])
+  const [selectedCadenceId, setSelectedCadenceId] = useState<string | null>(null)
+  const [enrollingBatch, setEnrollingBatch] = useState(false)
+
   // Real, server-verified undo (issue #203) — Mongo-backed on the server
   // (bulkActionUndoTokens, TTL-indexed), not in-process client state beyond
   // what's needed to render the countdown and know which column(s) to
@@ -850,6 +855,7 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
       setSelectAllColumn(null)
       setFieldEditOpen(false)
       setAssignOpen(false)
+      setEnrollOpen(false)
     }
   }, [selectMode])
 
@@ -877,8 +883,60 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => { if (!cancelled) setAssignableUsers(data?.users || []) })
       .catch(() => { if (!cancelled) setAssignableUsers([]) })
+    fetch(`/api/cadences?brand=${encodeURIComponent(brand)}&tenantId=${encodeURIComponent(tenantId)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled) {
+          const list = Array.isArray(data?.cadences) ? data.cadences : []
+          setCadenceOptions(list.map((c: any) => ({ id: c.id, name: c.name, enabled: Boolean(c.enabled) })))
+        }
+      })
+      .catch(() => { if (!cancelled) setCadenceOptions([]) })
     return () => { cancelled = true }
-  }, [selectMode, brand])
+  }, [selectMode, brand, tenantId])
+
+  const runBatchEnroll = useCallback(async () => {
+    if (!selectedCadenceId || selectedIds.size === 0 || !selectedColumn) return
+    setEnrollingBatch(true)
+    try {
+      const res = await fetch('/api/cadences/enroll-batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand,
+          tenantId,
+          cadenceId: selectedCadenceId,
+          leadIds: Array.from(selectedIds),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data?.error || `Batch enrollment failed (${res.status})`)
+      }
+      const enrolledCount = Number(data?.enrolled || 0)
+      const skippedCount = Number(data?.skipped || 0)
+      showNotification({
+        message:
+          skippedCount === 0
+            ? `Enrolled ${enrolledCount} lead${enrolledCount === 1 ? '' : 's'} into sequence.`
+            : `Enrolled ${enrolledCount} lead${enrolledCount === 1 ? '' : 's'} (${skippedCount} already enrolled or ineligible).`,
+        color: enrolledCount > 0 ? 'teal' : 'yellow',
+        autoClose: 5000,
+      })
+      await loadColumn(selectedColumn)
+      setSelectedIds(new Set())
+      setSelectedColumn(null)
+      setEnrollOpen(false)
+    } catch (err) {
+      showNotification({
+        message: err instanceof Error ? err.message : 'Failed to enroll selected leads',
+        color: 'red',
+        autoClose: 5000,
+      })
+    } finally {
+      setEnrollingBatch(false)
+    }
+  }, [brand, tenantId, selectedCadenceId, selectedIds, selectedColumn, loadColumn])
 
   const handleSelectAllInColumn = useCallback(() => {
     if (!selectAllColumn) return
@@ -1193,7 +1251,7 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
             Select all loaded
           </Button>
           {selectedIds.size > 0 && (
-            <Button size="xs" variant="subtle" color="gray" onClick={() => { setSelectedIds(new Set()); setSelectedColumn(null); setFieldEditOpen(false); setAssignOpen(false) }}>
+            <Button size="xs" variant="subtle" color="gray" onClick={() => { setSelectedIds(new Set()); setSelectedColumn(null); setFieldEditOpen(false); setAssignOpen(false); setEnrollOpen(false) }}>
               Clear selection
             </Button>
           )}
@@ -1215,12 +1273,17 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
           <Button size="xs" color="teal" variant="light" onClick={() => runBulkAction('PIN')} loading={bulkRunning}>
             Pin selected
           </Button>
-          <Button size="xs" variant="light" onClick={() => { setFieldEditOpen((v) => !v); setAssignOpen(false) }} loading={bulkRunning}>
+          <Button size="xs" variant="light" onClick={() => { setFieldEditOpen((v) => !v); setAssignOpen(false); setEnrollOpen(false) }} loading={bulkRunning}>
             Edit field…
           </Button>
-          <Button size="xs" variant="light" onClick={() => { setAssignOpen((v) => !v); setFieldEditOpen(false) }} loading={bulkRunning}>
+          <Button size="xs" variant="light" onClick={() => { setAssignOpen((v) => !v); setFieldEditOpen(false); setEnrollOpen(false) }} loading={bulkRunning}>
             Reassign…
           </Button>
+          {selectedColumn !== 'LOST' && (
+            <Button size="xs" color="indigo" variant="light" onClick={() => { setEnrollOpen((v) => !v); setFieldEditOpen(false); setAssignOpen(false) }} loading={enrollingBatch}>
+              Enroll in sequence…
+            </Button>
+          )}
         </Group>
       )}
 
@@ -1301,6 +1364,34 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
             onClick={() => runBulkAction('ASSIGN', { assignedTo: assignTarget })}
           >
             Assign {selectedIds.size} lead{selectedIds.size === 1 ? '' : 's'}
+          </Button>
+        </Group>
+      )}
+
+      {selectMode && selectedIds.size > 0 && enrollOpen && (
+        <Group gap="xs" mb="sm" p="xs" style={{ border: '1px solid var(--gds-border-card)', backgroundColor: 'var(--gds-bg-card)', borderRadius: 6 }} role="region" aria-label="Bulk sequence enrollment">
+          <Select
+            size="xs"
+            label="Sequence"
+            placeholder={cadenceOptions.length > 0 ? 'Choose a sequence' : 'No sequences created yet'}
+            data={cadenceOptions.map((c) => ({
+              value: c.id,
+              label: `${c.name}${c.enabled ? ' (Live)' : ' (Draft)'}`,
+            }))}
+            value={selectedCadenceId}
+            onChange={setSelectedCadenceId}
+            aria-label="Sequence to enroll selected leads into"
+            style={{ minWidth: 260 }}
+            searchable
+          />
+          <Button
+            size="xs"
+            color="indigo"
+            loading={enrollingBatch}
+            disabled={!selectedCadenceId}
+            onClick={runBatchEnroll}
+          >
+            Enroll {selectedIds.size} lead{selectedIds.size === 1 ? '' : 's'}
           </Button>
         </Group>
       )}

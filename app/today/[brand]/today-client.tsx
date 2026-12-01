@@ -44,6 +44,9 @@ import {
   IconInbox,
   IconMail,
   IconArrowNarrowRight,
+  IconBrandWhatsapp,
+  IconSend,
+  IconPlayerSkipForward,
 } from '@tabler/icons-react';
 import type { Brand } from '@/app/lib/brand';
 import type {
@@ -89,6 +92,7 @@ export function TodayClient({ brand, label }: Props) {
   const [callSubmitting, setCallSubmitting] = useState(false);
   const [calendarSyncingId, setCalendarSyncingId] = useState<string | null>(null);
   const [syncedCalendarIds, setSyncedCalendarIds] = useState<Record<string, boolean>>({});
+  const [draftEdits, setDraftEdits] = useState<Record<string, { subject: string; body: string }>>({});
 
   const fetchTodayData = useCallback(async () => {
     try {
@@ -112,18 +116,43 @@ export function TodayClient({ brand, label }: Props) {
     fetchTodayData();
   }, [fetchTodayData]);
 
-  const handleCompleteCadenceStep = async (leadId: string) => {
+  const handleCompleteCadenceStep = async (leadId: string, skipDraft = false) => {
     try {
       setActionInProgress(leadId);
       const res = await fetch(`/api/leads/${leadId}/cadence/complete-step?brand=${brand}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ note: 'Completed via Today execution queue' }),
+        body: JSON.stringify(
+          skipDraft
+            ? { action: 'skip_draft', note: 'Sequence approval draft skipped on Today dashboard' }
+            : { note: 'Completed via Today execution queue' }
+        ),
       });
       if (!res.ok) throw new Error('Failed to complete cadence task');
       await fetchTodayData();
     } catch (err: any) {
       alert(err?.message || 'Action failed');
+    } finally {
+      setActionInProgress(null);
+    }
+  };
+
+  const handleApproveCadenceDraft = async (task: TodayCadenceTask) => {
+    const edit = draftEdits[task.leadId];
+    const subject = edit?.subject ?? task.approvalDraft?.subject ?? '';
+    const body = edit?.body ?? task.approvalDraft?.body ?? '';
+    try {
+      setActionInProgress(`approve-${task.leadId}`);
+      const res = await fetch(`/api/leads/${task.leadId}/cadence/approve-draft?brand=${brand}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subject, body }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || 'Failed to approve and send sequence draft');
+      await fetchTodayData();
+    } catch (err: any) {
+      alert(err?.message || 'Approve & send failed');
     } finally {
       setActionInProgress(null);
     }
@@ -611,11 +640,25 @@ export function TodayClient({ brand, label }: Props) {
                       <Group gap="sm" align="flex-start">
                         <ActionIcon
                           variant="light"
-                          color={task.channel === 'call' ? 'green' : task.channel === 'linkedin' ? 'blue' : 'gray'}
+                          color={
+                            task.approvalRequired
+                              ? 'indigo'
+                              : task.channel === 'whatsapp'
+                              ? 'teal'
+                              : task.channel === 'call'
+                              ? 'green'
+                              : task.channel === 'linkedin'
+                              ? 'blue'
+                              : 'gray'
+                          }
                           size="lg"
                           radius="md"
                         >
-                          {task.channel === 'call' ? (
+                          {task.approvalRequired ? (
+                            <IconMail size={20} />
+                          ) : task.channel === 'whatsapp' ? (
+                            <IconBrandWhatsapp size={20} />
+                          ) : task.channel === 'call' ? (
                             <IconPhone size={20} />
                           ) : task.channel === 'linkedin' ? (
                             <IconBrandLinkedin size={20} />
@@ -633,7 +676,23 @@ export function TodayClient({ brand, label }: Props) {
                                 {task.entityName}
                               </Text>
                             </Link>
-                            <LabelTag tone="info" size="xs" label={task.channel.toUpperCase()} />
+                            <LabelTag
+                              tone={task.approvalRequired ? 'warning' : 'info'}
+                              size="xs"
+                              label={task.approvalRequired ? 'APPROVAL DRAFT' : task.channel.toUpperCase()}
+                            />
+                            {task.preferredReplyChannel && (
+                              <LabelTag
+                                tone="success"
+                                size="xs"
+                                label={`Active channel: ${task.preferredReplyChannel.toUpperCase()}`}
+                              />
+                            )}
+                            {task.channelEligibilityIssue === 'missing_phone' && (
+                              <StatusBadge size="xs" status="warning">
+                                Missing Phone — Fallback
+                              </StatusBadge>
+                            )}
                             {task.cadenceName && (
                               <LabelTag
                                 tone="neutral"
@@ -748,18 +807,97 @@ export function TodayClient({ brand, label }: Props) {
                             </Button>
                           </Group>
                         )}
-                        <Button
-                          size="xs"
-                          variant="filled"
-                          color="indigo"
-                          leftSection={<IconCheck size={14} />}
-                          loading={actionInProgress === task.leadId}
-                          onClick={() => handleCompleteCadenceStep(task.leadId)}
-                        >
-                          Complete Step
-                        </Button>
-                      </Group>
-                    </Group>
+                         {task.channel === 'whatsapp' && task.whatsappUrl && (
+                           <Button
+                             size="xs"
+                             component="a"
+                             href={task.whatsappUrl}
+                             target="_blank"
+                             rel="noopener noreferrer"
+                             variant="light"
+                             color="teal"
+                             leftSection={<IconBrandWhatsapp size={14} />}
+                           >
+                             Open WhatsApp Draft
+                           </Button>
+                         )}
+                         {task.approvalRequired && task.approvalDraft ? (
+                           <Group gap="xs">
+                             <Button
+                               size="xs"
+                               variant="filled"
+                               color="teal"
+                               leftSection={<IconSend size={14} />}
+                               loading={actionInProgress === `approve-${task.leadId}`}
+                               onClick={() => void handleApproveCadenceDraft(task)}
+                             >
+                               Approve & Send
+                             </Button>
+                             <Button
+                               size="xs"
+                               variant="subtle"
+                               color="gray"
+                               leftSection={<IconPlayerSkipForward size={14} />}
+                               loading={actionInProgress === task.leadId}
+                               onClick={() => void handleCompleteCadenceStep(task.leadId, true)}
+                             >
+                               Skip Draft
+                             </Button>
+                           </Group>
+                         ) : (
+                           <Button
+                             size="xs"
+                             variant="filled"
+                             color="indigo"
+                             leftSection={<IconCheck size={14} />}
+                             loading={actionInProgress === task.leadId}
+                             onClick={() => void handleCompleteCadenceStep(task.leadId, false)}
+                           >
+                             Complete Step
+                           </Button>
+                         )}
+                       </Group>
+                     </Group>
+                     {task.approvalRequired && task.approvalDraft && (
+                       <Stack gap="xs" mt="sm" pt="xs" style={{ borderTop: '1px solid var(--gds-border-card)' }}>
+                         <Textarea
+                           size="xs"
+                           label="Editable Subject"
+                           minRows={1}
+                           maxRows={2}
+                           autosize
+                           value={draftEdits[task.leadId]?.subject ?? task.approvalDraft.subject}
+                           onChange={(e) => {
+                             const v = e.currentTarget.value;
+                             setDraftEdits((prev) => ({
+                               ...prev,
+                               [task.leadId]: {
+                                 subject: v,
+                                 body: prev[task.leadId]?.body ?? task.approvalDraft!.body,
+                               },
+                             }));
+                           }}
+                         />
+                         <Textarea
+                           size="xs"
+                           label="Editable Email Body"
+                           minRows={3}
+                           maxRows={6}
+                           autosize
+                           value={draftEdits[task.leadId]?.body ?? task.approvalDraft.body}
+                           onChange={(e) => {
+                             const v = e.currentTarget.value;
+                             setDraftEdits((prev) => ({
+                               ...prev,
+                               [task.leadId]: {
+                                 subject: prev[task.leadId]?.subject ?? task.approvalDraft!.subject,
+                                 body: v,
+                               },
+                             }));
+                           }}
+                         />
+                       </Stack>
+                     )}
                   </Paper>
                 ))}
               </Stack>

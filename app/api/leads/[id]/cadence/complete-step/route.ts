@@ -94,21 +94,27 @@ export async function POST(
 
     const currentStep = steps[active.currentStepIndex]
     const stepChannel = currentStep?.channel || 'task'
+    const isSkippingDraft = body?.action === 'skip_draft' || body?.skipDraft === true
 
-    // Write audit activity log
+    // Write audit activity log (skipping/rejecting an approval draft never sends it — #360 / #15)
     try {
       const idToken = request.cookies.get('sso_id_token')?.value
       const claims = await resolveSessionFromIdToken(idToken)
       const loggedBy = claims?.email
       await ensureActivityLogIndexes(db)
+      const defaultExcerpt = isSkippingDraft
+        ? `Sequence approval draft skipped without sending (step ${active.currentStepIndex + 1})`
+        : `Cadence task completed: ${stepChannel}`
       await db.collection(ACTIVITY_LOG_COLLECTION).insertOne({
         leadId: id,
         tenantId,
         brand,
-        type: stepChannel === 'call' ? 'call' : 'note',
-        direction: 'outbound',
+        type: stepChannel === 'call' ? 'call' : stepChannel === 'whatsapp' ? 'whatsapp' : 'note',
+        direction: isSkippingDraft ? null : 'outbound',
         matchedContactKey: null,
-        bodyExcerpt: truncateBody(typeof body?.note === 'string' && body.note ? body.note : `Cadence task completed: ${stepChannel}`),
+        bodyExcerpt: truncateBody(
+          typeof body?.note === 'string' && body.note ? body.note : defaultExcerpt
+        ),
         loggedBy,
         source: 'manual',
         createdAt: now,
@@ -117,26 +123,38 @@ export async function POST(
       console.error('[cadence/complete-step] activity log write failed', logErr)
     }
 
+    const channelResult = {
+      channel: stepChannel,
+      status: isSkippingDraft ? 'draft_skipped' : 'task_completed',
+      at: now.toISOString(),
+    }
+
     if (nextActive) {
-      await db.collection(config.dbCollection).updateOne(
-        { _id: leadObjectId },
+      const upd = await db.collection(config.dbCollection).findOneAndUpdate(
+        { _id: leadObjectId, 'activeCadence.currentStepIndex': active.currentStepIndex },
         {
           $set: {
             activeCadence: nextActive,
             nextActionDueAt: null,
             nextActionNote: null,
+            lastSequenceChannelResult: channelResult,
             updatedAt: now,
           },
-        }
+        },
+        { returnDocument: 'after' }
       )
+      if (!upd) {
+        return NextResponse.json({ ok: true, alreadyAdvanced: true, activeCadence: lead.activeCadence })
+      }
     } else {
       await db.collection(config.dbCollection).updateOne(
-        { _id: leadObjectId },
+        { _id: leadObjectId, 'activeCadence.currentStepIndex': active.currentStepIndex },
         {
           $set: {
             activeCadence: null,
             nextActionDueAt: null,
             nextActionNote: null,
+            lastSequenceChannelResult: channelResult,
             updatedAt: now,
           },
         }

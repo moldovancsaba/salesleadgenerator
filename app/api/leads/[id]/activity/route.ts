@@ -242,9 +242,35 @@ export async function POST(
       const insertResult = await db.collection(ACTIVITY_LOG_COLLECTION).insertOne(messageDoc);
 
       try {
-        await db.collection(config.dbCollection).updateOne({ _id: lead._id }, { $set: { updatedAt: now } });
+        const isCustomerReply =
+          direction === 'inbound' || body.isCustomerReply === true || body.direction === 'two-way';
+        if (isCustomerReply) {
+          const { applyInboundReplyToLeadSequence } = await import('../../../../../lib/sequence-events');
+          await applyInboundReplyToLeadSequence(db, {
+            brand,
+            tenantId,
+            leadId: id,
+            replyChannel: 'whatsapp',
+            eventKey: `msg:${insertResult.insertedId.toString()}`,
+            now,
+          });
+        } else {
+          await db.collection(config.dbCollection).updateOne(
+            { _id: lead._id },
+            {
+              $set: {
+                lastSequenceChannelResult: {
+                  channel: body.type,
+                  status: 'sent_manual',
+                  at: now.toISOString(),
+                },
+                updatedAt: now,
+              },
+            }
+          );
+        }
       } catch (err) {
-        console.error('[activity POST] lead updatedAt touch failed', err);
+        console.error('[activity POST] lead sequence/reply touch failed', err);
       }
 
       return NextResponse.json({

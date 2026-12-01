@@ -7,9 +7,22 @@ export type TodayCadenceTask = {
   entityName: string;
   contactName?: string;
   contactEmail?: string;
+  contactPhone?: string;
   contactKey?: string;
-  channel: 'call' | 'linkedin' | 'general';
+  channel: 'call' | 'linkedin' | 'whatsapp' | 'email' | 'general';
   reminderNote?: string;
+  whatsappUrl?: string;
+  whatsappDraftText?: string;
+  channelEligibilityIssue?: 'missing_phone' | 'missing_email';
+  approvalRequired?: boolean;
+  approvalDraft?: {
+    subject: string;
+    body: string;
+    toEmail?: string;
+    contactName?: string;
+    templateId?: string;
+  };
+  preferredReplyChannel?: 'email' | 'whatsapp' | 'linkedin' | 'call';
   taskDueAt: string;
   stepIndex: number;
   totalSteps?: number;

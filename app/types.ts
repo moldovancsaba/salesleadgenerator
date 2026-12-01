@@ -239,6 +239,15 @@ export type Lead = {
   // not here); `null` explicitly clears it (cancel/complete/auto-cancel on
   // DECLINE or LOST), same convention as nextActionDueAt above.
   activeCadence?: ActiveCadence | null;
+  preferredReplyChannel?: 'email' | 'whatsapp' | 'linkedin' | 'call';
+  lastReplyAt?: string;
+  processedReplyEventKeys?: string[];
+  lastSequenceChannelResult?: {
+    channel: string;
+    mode?: string;
+    status: string;
+    at: string;
+  };
   // Lightweight BANT-style qualification signals, informational only — not
   // wired into lib/stage-gate.ts's required-fields gate. See issue #122.
   // authorityConfirmed is a deal-level judgment call, distinct from any

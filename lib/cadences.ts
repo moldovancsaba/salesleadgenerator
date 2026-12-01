@@ -13,11 +13,26 @@
 // are auto-sendable; that decision belongs to the scheduler (#151), not the
 // data model.
 
-export type CadenceStepChannel = 'email' | 'linkedin' | 'call' | 'general';
+export type CadenceStepChannel = 'email' | 'linkedin' | 'call' | 'whatsapp' | 'general' | 'decision';
+export type CadenceDeliveryMode = 'auto_send' | 'approval_draft';
+export type CadenceReplyChannel = 'email' | 'whatsapp' | 'linkedin' | 'call';
+export type CadenceBranchTarget = 'stop' | string;
+
+export type CadenceApprovalDraft = {
+  subject: string;
+  body: string;
+  toEmail?: string;
+  contactName?: string;
+  templateId?: string;
+  createdAt: string;
+};
 
 export type CadenceStep = {
   id: string;
+  label?: string;
+  nodeType?: 'action' | 'decision';
   channel: CadenceStepChannel;
+  deliveryMode?: CadenceDeliveryMode;
   // Days to wait after the *previous* step before this one becomes due.
   // The first step's own value is honored as-is (0 means "due immediately
   // on enrollment"); it has no special forced-zero behavior distinct from
@@ -25,17 +40,26 @@ export type CadenceStep = {
   // waits before its first touch is a valid, real use case.
   waitDaysAfterPrevious: number;
   // References an OutreachTemplate (app/lib/outreach/default-templates.ts)
-  // for an email/linkedin step. Optional because a `call` step never has a
-  // template — it's always just a reminder.
+  // for an email/linkedin/whatsapp step. Optional because a `call`/`decision`
+  // step needs no template.
   templateId?: string;
   // Optional Variant B template for 50/50 A/B testing on automated email steps (issue #283).
   variantTemplateId?: string;
-  // Shown as Lead.nextActionNote when this step is a linkedin/call/general
-  // reminder (issue #151, #236) — irrelevant for an email step, which sends the
-  // template's own content instead.
+  // Shown as Lead.nextActionNote when this step is a linkedin/call/whatsapp/general
+  // reminder or message draft (issue #151, #236, #360).
   reminderNote?: string;
   // Document IDs referenced from the document library (Predecessor Handoff 11, issue #243)
   documentIds?: string[];
+  // Visual graph & branching edges (issue #360 / backlog #13-#16):
+  // - nextStepId: optional explicit next step after an action completes ('stop' ends sequence;
+  //   undefined falls back to linear index + 1 so existing cadences run unchanged).
+  // - onReplyStepId: step to transition to when a human reply arrives ('stop' or omitted stops sequence).
+  // - onTimeoutStepId: step to transition to when a decision/wait window expires with no reply.
+  // - onMissingChannelStepId: fallback step when target channel is ineligible (e.g. missing phone for WhatsApp).
+  nextStepId?: CadenceBranchTarget;
+  onReplyStepId?: CadenceBranchTarget;
+  onTimeoutStepId?: CadenceBranchTarget;
+  onMissingChannelStepId?: CadenceBranchTarget;
 };
 
 export type CadenceVariantPerformance = {
@@ -96,13 +120,33 @@ export type ActiveCadence = {
   taskStepId?: string;
   taskDueAt?: string;
   taskCompletedAt?: string;
-  status?: 'active' | 'waiting_task' | 'blocked_personalization' | 'blocked_attachment' | 'replied' | 'completed' | 'cancelled';
+  stepChannel?: CadenceStepChannel;
+  reminderNote?: string;
+  whatsappUrl?: string;
+  whatsappDraftText?: string;
+  channelEligibilityIssue?: 'missing_phone' | 'missing_email';
+  approvalRequired?: boolean;
+  approvalDraft?: CadenceApprovalDraft;
+  preferredReplyChannel?: CadenceReplyChannel;
+  lastTransitionReason?: string;
+  stateVersion?: number;
+  processedEventKeys?: string[];
+  status?:
+    | 'active'
+    | 'waiting_task'
+    | 'waiting_approval'
+    | 'blocked_personalization'
+    | 'blocked_attachment'
+    | 'replied'
+    | 'completed'
+    | 'cancelled';
 };
 
-const STEP_CHANNELS: CadenceStepChannel[] = ['email', 'linkedin', 'call', 'general'];
+const STEP_CHANNELS: CadenceStepChannel[] = ['email', 'linkedin', 'call', 'whatsapp', 'general', 'decision'];
 const MAX_STEPS = 20;
 const MAX_WAIT_DAYS = 365;
 const MAX_NAME_LENGTH = 200;
+const MAX_LABEL_LENGTH = 120;
 const MAX_REMINDER_NOTE_LENGTH = 500;
 
 function makeStepId(): string {
@@ -111,20 +155,42 @@ function makeStepId(): string {
   return `step_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function sanitizeBranchTarget(raw: unknown): CadenceBranchTarget | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 // Returns null for a step with no valid channel — never silently coerces an
 // unrecognized channel to a default, matching lib/deals.ts's/lib/checklist.ts's
 // own drop-invalid-entries convention.
 export function sanitizeCadenceStep(input: any): CadenceStep | null {
   if (!input || typeof input !== 'object') return null;
-  const channel = typeof input.channel === 'string' && (STEP_CHANNELS as string[]).includes(input.channel)
-    ? (input.channel as CadenceStepChannel)
+  const rawChannel =
+    input.nodeType === 'decision' && !input.channel ? 'decision' : input.channel;
+  const channel = typeof rawChannel === 'string' && (STEP_CHANNELS as string[]).includes(rawChannel)
+    ? (rawChannel as CadenceStepChannel)
     : null;
   if (!channel) return null;
+
+  const nodeType: 'action' | 'decision' =
+    channel === 'decision' || input.nodeType === 'decision' ? 'decision' : 'action';
 
   const rawWait = Number(input.waitDaysAfterPrevious);
   const waitDaysAfterPrevious = Number.isFinite(rawWait) && rawWait >= 0
     ? Math.min(Math.round(rawWait), MAX_WAIT_DAYS)
     : 0;
+
+  const label = typeof input.label === 'string' && input.label.trim()
+    ? input.label.trim().slice(0, MAX_LABEL_LENGTH)
+    : undefined;
+
+  const deliveryMode: CadenceDeliveryMode | undefined =
+    input.deliveryMode === 'approval_draft'
+      ? 'approval_draft'
+      : input.deliveryMode === 'auto_send'
+      ? 'auto_send'
+      : undefined;
 
   const templateId = typeof input.templateId === 'string' && input.templateId.trim()
     ? input.templateId.trim()
@@ -144,14 +210,26 @@ export function sanitizeCadenceStep(input: any): CadenceStep | null {
         .map((d: string) => d.trim())
     : undefined;
 
+  const nextStepId = sanitizeBranchTarget(input.nextStepId);
+  const onReplyStepId = sanitizeBranchTarget(input.onReplyStepId);
+  const onTimeoutStepId = sanitizeBranchTarget(input.onTimeoutStepId);
+  const onMissingChannelStepId = sanitizeBranchTarget(input.onMissingChannelStepId);
+
   return {
     id: typeof input.id === 'string' && input.id ? input.id : makeStepId(),
+    ...(label ? { label } : {}),
+    ...(nodeType === 'decision' ? { nodeType } : {}),
     channel,
+    ...(deliveryMode ? { deliveryMode } : {}),
     waitDaysAfterPrevious,
     templateId,
     variantTemplateId,
     reminderNote: reminderNote || undefined,
     documentIds: documentIds && documentIds.length > 0 ? documentIds : undefined,
+    ...(nextStepId ? { nextStepId } : {}),
+    ...(onReplyStepId ? { onReplyStepId } : {}),
+    ...(onTimeoutStepId ? { onTimeoutStepId } : {}),
+    ...(onMissingChannelStepId ? { onMissingChannelStepId } : {}),
   };
 }
 
@@ -195,13 +273,47 @@ export function sanitizeCadence(
 // here rather than persisted as a silently-broken enabled sequence. A
 // `linkedin`/`call` step is never auto-sent and legitimately has no
 // template (CadenceStep's own doc comment), so neither is required here.
-export function validateCadence(cadence: Pick<Cadence, 'name' | 'steps'>): string[] {
+export function validateCadence(
+  cadence: Pick<Cadence, 'name' | 'steps'> & { enabled?: boolean }
+): string[] {
   const errors: string[] = [];
   if (!cadence.name) errors.push('name is required');
   if (cadence.steps.length === 0) errors.push('at least one step is required');
+
+  const stepIds = new Set(cadence.steps.map((s) => s.id));
+  const checkTarget = (
+    step: CadenceStep,
+    index: number,
+    edgeLabel: string,
+    target: CadenceBranchTarget | undefined
+  ) => {
+    if (!target || target === 'stop') return;
+    if (target === step.id) {
+      errors.push(`step ${index + 1}: ${edgeLabel} cannot point to itself`);
+      return;
+    }
+    if (!stepIds.has(target)) {
+      errors.push(`step ${index + 1}: ${edgeLabel} references unknown step "${target}"`);
+    }
+  };
+
   cadence.steps.forEach((step, index) => {
+    const isDecision = step.channel === 'decision' || step.nodeType === 'decision';
     if (step.channel === 'email' && !step.templateId) {
       errors.push(`step ${index + 1} (email): templateId is required`);
+    }
+    checkTarget(step, index, 'nextStepId', step.nextStepId);
+    checkTarget(step, index, 'onReplyStepId', step.onReplyStepId);
+    checkTarget(step, index, 'onTimeoutStepId', step.onTimeoutStepId);
+    checkTarget(step, index, 'onMissingChannelStepId', step.onMissingChannelStepId);
+
+    // Backlog #13: An incomplete decision branch cannot be activated (`enabled: true`).
+    if (isDecision && cadence.enabled === true) {
+      if (!step.onReplyStepId || !step.onTimeoutStepId) {
+        errors.push(
+          `step ${index + 1} (decision): both reply outcome and timeout fallback must be connected before activating`
+        );
+      }
     }
   });
   return errors;
@@ -231,49 +343,193 @@ export function buildInitialActiveCadence(cadence: Pick<Cadence, 'id' | 'steps'>
   };
 }
 
-// Advances to the next step, or returns null when the cadence is complete
-// (the current step was the last one) — the caller (cadence-tick) clears
-// Lead.activeCadence entirely on a null result rather than storing a
-// dangling reference to a step index past the end of the array.
+export function resolveStepIndexById(
+  cadence: Pick<Cadence, 'steps'>,
+  target: CadenceBranchTarget | undefined
+): number {
+  if (!target || target === 'stop') return -1;
+  return cadence.steps.findIndex((s) => s.id === target);
+}
+
+function resolveNextStepFromCurrent(
+  cadence: Pick<Cadence, 'steps'>,
+  currentIndex: number
+): { index: number; step: CadenceStep } | null {
+  const currentStep = cadence.steps[currentIndex];
+  if (currentStep?.nextStepId) {
+    if (currentStep.nextStepId === 'stop') return null;
+    const targetIdx = resolveStepIndexById(cadence, currentStep.nextStepId);
+    if (targetIdx < 0) return null;
+    return { index: targetIdx, step: cadence.steps[targetIdx] };
+  }
+  const nextIndex = currentIndex + 1;
+  const nextStep = cadence.steps[nextIndex];
+  if (!nextStep) return null;
+  return { index: nextIndex, step: nextStep };
+}
+
+// Advances to the next step (honoring explicit `nextStepId` graph edge when set,
+// otherwise linear `currentStepIndex + 1`), or returns null when the cadence is complete.
 export function advanceActiveCadence(
   cadence: Pick<Cadence, 'id' | 'steps'>,
   active: ActiveCadence,
   now?: Date
 ): ActiveCadence | null {
   const nowDate = now ?? new Date();
-  const nextIndex = active.currentStepIndex + 1;
-  const nextStep = cadence.steps[nextIndex];
-  if (!nextStep) return null;
+  const resolved = resolveNextStepFromCurrent(cadence, active.currentStepIndex);
+  if (!resolved) return null;
   return {
     cadenceId: active.cadenceId,
-    currentStepIndex: nextIndex,
-    stepDueAt: computeStepDueAt(nextStep.waitDaysAfterPrevious, nowDate),
+    currentStepIndex: resolved.index,
+    stepDueAt: computeStepDueAt(resolved.step.waitDaysAfterPrevious, nowDate),
     enrolledAt: active.enrolledAt,
     waitingForTask: false,
+    approvalRequired: false,
+    approvalDraft: undefined,
+    whatsappUrl: undefined,
+    whatsappDraftText: undefined,
+    channelEligibilityIssue: undefined,
     taskCompletedAt: active.taskCompletedAt,
+    preferredReplyChannel: active.preferredReplyChannel,
+    stateVersion: (active.stateVersion ?? 0) + 1,
+    processedEventKeys: active.processedEventKeys,
     status: 'active',
   };
 }
 
-// Completes a manual task step (call/linkedin/general), stamping completion time
-// and computing the subsequent step's due date strictly from that actual completion
-// timestamp. Implements CRM Invariant 3: completion-gated progression.
+// Completes a manual task or approval-draft step, stamping completion time and
+// computing the subsequent step's due date strictly from actual completion time.
 export function completeTaskStep(
   cadence: Pick<Cadence, 'id' | 'steps'>,
   active: ActiveCadence,
   completedAt?: Date
 ): ActiveCadence | null {
   const compDate = completedAt ?? new Date();
-  const nextIndex = active.currentStepIndex + 1;
-  const nextStep = cadence.steps[nextIndex];
-  if (!nextStep) return null;
+  const resolved = resolveNextStepFromCurrent(cadence, active.currentStepIndex);
+  if (!resolved) return null;
   return {
     cadenceId: active.cadenceId,
-    currentStepIndex: nextIndex,
-    stepDueAt: computeStepDueAt(nextStep.waitDaysAfterPrevious, compDate),
+    currentStepIndex: resolved.index,
+    stepDueAt: computeStepDueAt(resolved.step.waitDaysAfterPrevious, compDate),
     enrolledAt: active.enrolledAt,
     waitingForTask: false,
+    approvalRequired: false,
+    approvalDraft: undefined,
+    whatsappUrl: undefined,
+    whatsappDraftText: undefined,
+    channelEligibilityIssue: undefined,
     taskCompletedAt: compDate.toISOString(),
+    preferredReplyChannel: active.preferredReplyChannel,
+    stateVersion: (active.stateVersion ?? 0) + 1,
+    processedEventKeys: active.processedEventKeys,
+    status: 'active',
+  };
+}
+
+/**
+ * Evaluates what happens to an enrolled lead's sequence when a human reply arrives (#360 / backlog #14 & #16).
+ * - Checks the current step (and immediately preceding step if currently waiting on a decision/follow-up)
+ *   for a non-'stop' `onReplyStepId`.
+ * - If configured, cancels the pending cold follow-up and transitions onto that engagement branch,
+ *   recording `preferredReplyChannel`.
+ * - Otherwise returns `null` (default stop-on-reply behavior).
+ */
+export function resolveReplyBranchTransition(
+  cadence: Pick<Cadence, 'id' | 'steps'>,
+  active: ActiveCadence,
+  replyChannel: CadenceReplyChannel,
+  eventKey?: string,
+  now?: Date
+): { action: 'branched'; nextActive: ActiveCadence } | { action: 'stopped' } {
+  const nowDate = now ?? new Date();
+  const currentStep = cadence.steps[active.currentStepIndex];
+  const prevStep = active.currentStepIndex > 0 ? cadence.steps[active.currentStepIndex - 1] : undefined;
+
+  const replyTarget =
+    currentStep?.onReplyStepId ??
+    (currentStep && (currentStep.channel === 'decision' || currentStep.nodeType === 'decision' || !active.waitingForTask)
+      ? prevStep?.onReplyStepId
+      : undefined);
+
+  if (!replyTarget || replyTarget === 'stop') {
+    return { action: 'stopped' };
+  }
+
+  const targetIdx = resolveStepIndexById(cadence, replyTarget);
+  if (targetIdx < 0) {
+    return { action: 'stopped' };
+  }
+
+  const targetStep = cadence.steps[targetIdx];
+  const nextKeys = eventKey
+    ? [...(active.processedEventKeys || []).slice(-19), eventKey]
+    : active.processedEventKeys;
+
+  return {
+    action: 'branched',
+    nextActive: {
+      cadenceId: active.cadenceId,
+      currentStepIndex: targetIdx,
+      stepDueAt: computeStepDueAt(targetStep.waitDaysAfterPrevious, nowDate),
+      enrolledAt: active.enrolledAt,
+      waitingForTask: false,
+      approvalRequired: false,
+      approvalDraft: undefined,
+      whatsappUrl: undefined,
+      whatsappDraftText: undefined,
+      channelEligibilityIssue: undefined,
+      taskStepId: undefined,
+      taskDueAt: undefined,
+      preferredReplyChannel: replyChannel,
+      lastTransitionReason: `replied_${replyChannel}`,
+      stateVersion: (active.stateVersion ?? 0) + 1,
+      processedEventKeys: nextKeys,
+      status: 'active',
+    },
+  };
+}
+
+/**
+ * Evaluates timeout transition on a decision node (or step with `onTimeoutStepId`)
+ * when its wait window expires with no human reply (#360 / backlog #14).
+ */
+export function resolveTimeoutBranchTransition(
+  cadence: Pick<Cadence, 'id' | 'steps'>,
+  active: ActiveCadence,
+  now?: Date
+): ActiveCadence | null {
+  const nowDate = now ?? new Date();
+  const currentStep = cadence.steps[active.currentStepIndex];
+  if (!currentStep) return null;
+
+  const timeoutTarget = currentStep.onTimeoutStepId ?? currentStep.nextStepId;
+  if (timeoutTarget === 'stop') return null;
+
+  let targetIdx = -1;
+  if (timeoutTarget) {
+    targetIdx = resolveStepIndexById(cadence, timeoutTarget);
+  } else {
+    targetIdx = active.currentStepIndex + 1;
+  }
+
+  const targetStep = targetIdx >= 0 ? cadence.steps[targetIdx] : undefined;
+  if (!targetStep) return null;
+
+  return {
+    cadenceId: active.cadenceId,
+    currentStepIndex: targetIdx,
+    stepDueAt: computeStepDueAt(targetStep.waitDaysAfterPrevious, nowDate),
+    enrolledAt: active.enrolledAt,
+    waitingForTask: false,
+    approvalRequired: false,
+    approvalDraft: undefined,
+    whatsappUrl: undefined,
+    whatsappDraftText: undefined,
+    channelEligibilityIssue: undefined,
+    preferredReplyChannel: active.preferredReplyChannel,
+    lastTransitionReason: 'timeout_no_reply',
+    stateVersion: (active.stateVersion ?? 0) + 1,
+    processedEventKeys: active.processedEventKeys,
     status: 'active',
   };
 }

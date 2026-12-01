@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Box, Text, Stack, Group, Button, Select } from '@mantine/core'
+import { Box, Text, Stack, Group, Button, Select, TextInput, Textarea, Paper } from '@mantine/core'
+import { StatusBadge, LabelTag } from '@sovereignsquad/gds-core/client'
+import { IconBrandWhatsapp, IconCheck, IconPlayerSkipForward, IconSend } from '@tabler/icons-react'
 import Link from 'next/link'
 
 type ActiveCadence = {
@@ -12,6 +14,19 @@ type ActiveCadence = {
   waitingForTask?: boolean
   taskStepId?: string
   taskDueAt?: string
+  stepChannel?: 'email' | 'linkedin' | 'call' | 'whatsapp' | 'general' | 'decision'
+  reminderNote?: string
+  whatsappUrl?: string
+  whatsappDraftText?: string
+  channelEligibilityIssue?: 'missing_phone' | 'missing_email'
+  approvalRequired?: boolean
+  approvalDraft?: {
+    subject: string
+    body: string
+    toEmail?: string
+    contactName?: string
+  }
+  preferredReplyChannel?: 'email' | 'whatsapp' | 'linkedin' | 'call'
   status?: string
 } | null | undefined
 
@@ -19,7 +34,11 @@ type CadenceSummary = {
   id: string
   name: string
   enabled: boolean
-  steps: Array<{ channel: 'email' | 'linkedin' | 'call' | 'general' }>
+  steps: Array<{
+    channel: 'email' | 'linkedin' | 'call' | 'whatsapp' | 'general' | 'decision'
+    label?: string
+    deliveryMode?: 'auto_send' | 'approval_draft'
+  }>
 }
 
 type Props = {
@@ -28,11 +47,13 @@ type Props = {
   activeCadence: ActiveCadence
 }
 
-const CHANNEL_LABEL: Record<'email' | 'linkedin' | 'call' | 'general', string> = {
+const CHANNEL_LABEL: Record<'email' | 'linkedin' | 'call' | 'whatsapp' | 'general' | 'decision', string> = {
   email: 'Email',
   linkedin: 'LinkedIn touch',
   call: 'Call',
+  whatsapp: 'WhatsApp (wa.me)',
   general: 'General task',
+  decision: 'Decision gate',
 }
 
 // Issue #124/#152 — self-fetching, matching ActivityPanel's own established
@@ -50,9 +71,15 @@ export function CadencePanel({ leadId, brand, activeCadence: initialActiveCadenc
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [draftSubject, setDraftSubject] = useState('')
+  const [draftBody, setDraftBody] = useState('')
 
   useEffect(() => {
     setActiveCadence(initialActiveCadence ?? null)
+    if (initialActiveCadence?.approvalDraft) {
+      setDraftSubject(initialActiveCadence.approvalDraft.subject || '')
+      setDraftBody(initialActiveCadence.approvalDraft.body || '')
+    }
   }, [initialActiveCadence, leadId])
 
   useEffect(() => {
@@ -132,18 +159,42 @@ export function CadencePanel({ leadId, brand, activeCadence: initialActiveCadenc
     }
   }
 
-  async function handleCompleteTask() {
+  async function handleCompleteTask(skipDraft = false) {
     setBusy(true)
     setError(null)
     try {
       const res = await fetch(`/api/leads/${encodeURIComponent(leadId)}/cadence/complete-step?brand=${encodeURIComponent(brand)}`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(skipDraft ? { action: 'skip_draft' } : {}),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error || 'Failed to complete task step')
       setActiveCadence(data.activeCadence ?? null)
     } catch (err: any) {
       setError(err?.message || 'Failed to complete task step')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleApproveAndSendDraft() {
+    setBusy(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/leads/${encodeURIComponent(leadId)}/cadence/approve-draft?brand=${encodeURIComponent(brand)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subject: draftSubject,
+          body: draftBody,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data?.error || 'Failed to approve and send draft')
+      setActiveCadence(data.activeCadence ?? null)
+    } catch (err: any) {
+      setError(err?.message || 'Failed to approve and send draft')
     } finally {
       setBusy(false)
     }
@@ -172,22 +223,107 @@ export function CadencePanel({ leadId, brand, activeCadence: initialActiveCadenc
         <Text size="xs" c="dimmed">Loading…</Text>
       ) : activeCadence ? (
         <Stack gap={4}>
-          <Text size="sm" fw={500}>{currentCadence?.name || 'Cadence details unavailable'}</Text>
+          <Group gap="xs" wrap="wrap">
+            <Text size="sm" fw={500}>{currentCadence?.name || 'Cadence details unavailable'}</Text>
+            {activeCadence.preferredReplyChannel && (
+              <LabelTag
+                tone="success"
+                size="xs"
+                label={`Reply channel: ${activeCadence.preferredReplyChannel}`}
+              />
+            )}
+          </Group>
           {currentCadence && (
             <Text size="xs" c="dimmed">
               Step {activeCadence.currentStepIndex + 1} of {currentCadence.steps.length}
-              {currentStep ? ` · ${CHANNEL_LABEL[currentStep.channel]}` : ''}
+              {currentStep ? ` · ${currentStep.label || CHANNEL_LABEL[currentStep.channel]}` : ''}
             </Text>
           )}
           {dueValid && <Text size="xs" c={dueColor}>{dueLabel}</Text>}
-          {activeCadence.waitingForTask && (
-            <Group gap="xs" mt={4}>
-              <Text size="xs" fw={600} c="orange">Task action required</Text>
-              <Button size="xs" variant="filled" color="blue" onClick={handleCompleteTask} loading={busy}>
-                Complete Task
-              </Button>
-            </Group>
-          )}
+          {activeCadence.waitingForTask && activeCadence.approvalRequired && activeCadence.approvalDraft ? (
+            <Paper withBorder p="xs" radius="sm" mt={4}>
+              <Stack gap="xs">
+                <Group justify="space-between" align="center">
+                  <StatusBadge size="xs" status="warning">Approval Draft Waiting</StatusBadge>
+                  {activeCadence.approvalDraft.toEmail && (
+                    <Text size="xs" c="dimmed">To: {activeCadence.approvalDraft.toEmail}</Text>
+                  )}
+                </Group>
+                <TextInput
+                  size="xs"
+                  label="Subject"
+                  value={draftSubject}
+                  onChange={(e) => setDraftSubject(e.currentTarget.value)}
+                />
+                <Textarea
+                  size="xs"
+                  label="Draft Body"
+                  minRows={3}
+                  maxRows={8}
+                  autosize
+                  value={draftBody}
+                  onChange={(e) => setDraftBody(e.currentTarget.value)}
+                />
+                <Group gap="xs">
+                  <Button
+                    size="xs"
+                    color="teal"
+                    leftSection={<IconSend size={13} />}
+                    loading={busy}
+                    disabled={!draftSubject.trim() || !draftBody.trim()}
+                    onClick={handleApproveAndSendDraft}
+                  >
+                    Approve & Send
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="subtle"
+                    color="gray"
+                    leftSection={<IconPlayerSkipForward size={13} />}
+                    loading={busy}
+                    onClick={() => handleCompleteTask(true)}
+                  >
+                    Skip Without Sending
+                  </Button>
+                </Group>
+              </Stack>
+            </Paper>
+          ) : activeCadence.waitingForTask ? (
+            <Stack gap={6} mt={4}>
+              {activeCadence.channelEligibilityIssue === 'missing_phone' && (
+                <StatusBadge size="xs" status="warning">
+                  Missing phone — WhatsApp fallback requires manual outreach
+                </StatusBadge>
+              )}
+              <Group gap="xs" wrap="wrap">
+                <Text size="xs" fw={600} c="orange">Task action required</Text>
+                {activeCadence.whatsappUrl && (
+                  <Button
+                    size="xs"
+                    component="a"
+                    href={activeCadence.whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    color="teal"
+                    variant="light"
+                    leftSection={<IconBrandWhatsapp size={14} />}
+                  >
+                    Open WhatsApp Draft
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="filled"
+                  color="blue"
+                  leftSection={<IconCheck size={13} />}
+                  onClick={() => handleCompleteTask(false)}
+                  loading={busy}
+                >
+                  Complete Task
+                </Button>
+              </Group>
+            </Stack>
+          ) : null}
           <Group gap="xs" mt={4}>
             <Button size="xs" variant="subtle" color="gray" onClick={handleCancel} loading={busy}>
               Cancel cadence

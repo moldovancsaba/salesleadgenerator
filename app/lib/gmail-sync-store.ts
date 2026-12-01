@@ -546,37 +546,21 @@ export async function pollSingleGmailConnection(
         console.error('[gmail-sync-store] contact harvesting failed', harvestErr);
       }
 
-      // Issue #249 / #244: Inbound prospect reply cancels active cadence sequence and future calendar reminders,
-      // provided the message is NOT historical pre-lead correspondence (Issue #244).
+      // Issue #249 / #244 / #360: Inbound human reply cancels cold follow-up and either
+      // transitions onto the configured sequence engagement branch or stops the sequence,
+      // while recording preferredReplyChannel = 'email' (unless historical pre-lead mail).
       if (!doc.isHistorical) {
         try {
-          let leadObjId: ObjectId | null = null;
-          try { leadObjId = new ObjectId(matchedLeadId); } catch {}
-          if (leadObjId) {
-            const existingLead = await db.collection(brandConfig.dbCollection).findOne({ _id: leadObjId });
-            if (existingLead?.activeCadence) {
-              if (existingLead.activeCadence.taskStepId) {
-                await deleteCalendarTaskReminder(db, {
-                  brand,
-                  tenantId,
-                  taskId: existingLead.activeCadence.taskStepId,
-                }).catch(() => {});
-              }
-              await db.collection(brandConfig.dbCollection).updateOne(
-                { _id: leadObjId, activeCadence: { $ne: null } },
-                {
-                  $set: {
-                    activeCadence: null,
-                    nextActionDueAt: null,
-                    nextActionNote: 'Sequence stopped: contact replied via Gmail',
-                    updatedAt: new Date(),
-                  },
-                }
-              );
-            }
-          }
+          const { applyInboundReplyToLeadSequence } = await import('../../lib/sequence-events');
+          await applyInboundReplyToLeadSequence(db, {
+            brand,
+            tenantId,
+            leadId: matchedLeadId,
+            replyChannel: 'email',
+            eventKey: `gmail:${messageId}`,
+          });
         } catch (cancelError) {
-          console.error('[gmail-sync-store] cadence auto-stop failed', cancelError);
+          console.error('[gmail-sync-store] cadence reply handling failed', cancelError);
         }
       }
     }

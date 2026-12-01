@@ -108,6 +108,7 @@ export async function PUT(
     const merged = {
       name: body.name !== undefined ? String(body.name).trim().slice(0, 200) : existing.name,
       steps: body.steps !== undefined ? sanitizeCadenceSteps(body.steps) : (existing.steps || []),
+      enabled: body.enabled !== undefined ? body.enabled === true : existing.enabled === true,
     }
 
     const errors = validateCadence(merged)

@@ -1,20 +1,63 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
-import { Box, Container, Title, Text, Button, Group, Stack, TextInput, NumberInput, Select, Switch, ActionIcon, Paper, SimpleGrid, Tooltip, Collapse, Badge } from '@mantine/core'
-import { IconPlus, IconTrash, IconInfoCircle, IconMailForward, IconEye, IconCursorText, IconArrowBackUp, IconAlertCircle, IconChevronDown, IconChevronUp } from '@tabler/icons-react'
+import {
+  Box,
+  Title,
+  Text,
+  Button,
+  Group,
+  Stack,
+  TextInput,
+  NumberInput,
+  Select,
+  Switch,
+  ActionIcon,
+  Paper,
+  SimpleGrid,
+  Tooltip,
+  Collapse,
+  Badge,
+} from '@mantine/core'
+import {
+  IconPlus,
+  IconTrash,
+  IconInfoCircle,
+  IconMailForward,
+  IconEye,
+  IconCursorText,
+  IconArrowBackUp,
+  IconAlertCircle,
+  IconChevronDown,
+  IconChevronUp,
+  IconArrowRight,
+  IconGitBranch,
+  IconBrandWhatsapp,
+  IconSparkles,
+} from '@tabler/icons-react'
 import { AdminTextInput, AdminDataTable, AdminFormStatus } from '@sovereignsquad/gds-admin/client'
 import { StatusBadge, LabelTag, CountBadge } from '@sovereignsquad/gds-core/client'
 import type { Brand } from '@/app/lib/brand'
-import type { CadenceStepChannel, CadenceVariantPerformance } from '@/lib/cadences'
+import type {
+  CadenceDeliveryMode,
+  CadenceStepChannel,
+  CadenceVariantPerformance,
+} from '@/lib/cadences'
 
 type CadenceStep = {
   id: string
+  label?: string
+  nodeType?: 'action' | 'decision'
   channel: CadenceStepChannel
+  deliveryMode?: CadenceDeliveryMode
   waitDaysAfterPrevious: number
   templateId?: string
   variantTemplateId?: string
   reminderNote?: string
+  nextStepId?: string
+  onReplyStepId?: string
+  onTimeoutStepId?: string
+  onMissingChannelStepId?: string
 }
 
 type Cadence = {
@@ -28,27 +71,34 @@ type Cadence = {
 type OutreachTemplate = { id: string; name: string; channel: 'email' | 'linkedin' }
 
 type EngagementRates = {
-  totalSentUnique: number;
-  totalOpensUnique: number;
-  totalClicksUnique: number;
-  totalRepliesUnique: number;
-  totalBouncesUnique: number;
-  totalCancelledUnique: number;
-  rawOpenCount: number;
-  rawClickCount: number;
-  uniqueOpenRate: number;
-  uniqueClickRate: number;
-  uniqueReplyRate: number;
-  uniqueBounceRate: number;
-  statusCounts: Record<string, number>;
-  trackingCaveats: string;
+  totalSentUnique: number
+  totalOpensUnique: number
+  totalClicksUnique: number
+  totalRepliesUnique: number
+  totalBouncesUnique: number
+  totalCancelledUnique: number
+  rawOpenCount: number
+  rawClickCount: number
+  uniqueOpenRate: number
+  uniqueClickRate: number
+  uniqueReplyRate: number
+  uniqueBounceRate: number
+  statusCounts: Record<string, number>
+  trackingCaveats: string
 }
 
 const CHANNEL_OPTIONS = [
-  { value: 'email', label: 'Email (sent automatically)' },
-  { value: 'linkedin', label: 'LinkedIn (human reminder)' },
-  { value: 'call', label: 'Call (human reminder)' },
-  { value: 'general', label: 'General task (human reminder)' },
+  { value: 'email', label: 'Email (Automatic or Approval Draft)' },
+  { value: 'decision', label: 'Decision Gate (Wait + Reply vs Timeout Branch)' },
+  { value: 'whatsapp', label: 'WhatsApp Fallback (wa.me manual draft)' },
+  { value: 'linkedin', label: 'LinkedIn (Manual task)' },
+  { value: 'call', label: 'Call (Manual task)' },
+  { value: 'general', label: 'General task (Manual reminder)' },
+]
+
+const DELIVERY_MODE_OPTIONS = [
+  { value: 'auto_send', label: 'Automatic — send immediately when due' },
+  { value: 'approval_draft', label: 'Semi-automatic — create draft for rep approval' },
 ]
 
 const EMPTY_FORM: Omit<Cadence, 'id' | 'enrolledCount'> = {
@@ -63,15 +113,28 @@ function makeStepId(): string {
     : `step_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 }
 
-type Props = {
-  brand: Brand;
-  label: string;
-};
+function formatStepOptionLabel(step: CadenceStep, idx: number): string {
+  const title = step.label?.trim() || step.channel.toUpperCase()
+  return `Step ${idx + 1}: ${title}`
+}
 
-// Same repeatable-rows exception this repo's own battlecards page already
-// documents (gds-admin has no repeatable-rows primitive) — plain Mantine
-// Stack/Group/ActionIcon rows for the step editor, matching that precedent
-// exactly rather than inventing a new pattern.
+function formatTargetSummary(
+  target: string | undefined,
+  steps: CadenceStep[],
+  defaultLabel: string
+): string {
+  if (!target) return defaultLabel
+  if (target === 'stop') return 'Stop sequence'
+  const idx = steps.findIndex((s) => s.id === target)
+  if (idx < 0) return 'Unlinked step'
+  return formatStepOptionLabel(steps[idx], idx)
+}
+
+type Props = {
+  brand: Brand
+  label: string
+}
+
 export function CadencesClient({ brand, label }: Props) {
   const [tenantId, setTenantId] = useState('default')
 
@@ -113,10 +176,6 @@ export function CadencesClient({ brand, label }: Props) {
     loadCadences()
   }, [loadCadences])
 
-  // Loaded once per brand/tenant — the step editor's own templateId picker
-  // filters this list client-side per step channel, matching how the
-  // outreach compose modal already filters DEFAULT_OUTREACH_TEMPLATES/
-  // outreach_templates by channel rather than issuing a fetch per step.
   useEffect(() => {
     let cancelled = false
     fetch(`/api/outreach-templates?brand=${encodeURIComponent(brand)}&tenantId=${encodeURIComponent(tenantId)}`)
@@ -153,6 +212,15 @@ export function CadencesClient({ brand, label }: Props) {
     }
   }, [brand, tenantId])
 
+  const incompleteDecisionSteps = form.steps
+    .map((s, idx) => ({ step: s, index: idx }))
+    .filter(
+      ({ step }) =>
+        (step.channel === 'decision' || step.nodeType === 'decision') &&
+        (!step.onReplyStepId || !step.onTimeoutStepId)
+    )
+  const hasIncompleteDecisionBranch = incompleteDecisionSteps.length > 0
+
   function resetForm() {
     setForm(EMPTY_FORM)
     setEditingId(null)
@@ -168,6 +236,91 @@ export function CadencesClient({ brand, label }: Props) {
     })
   }
 
+  function applyFlowPreset(preset: 'email_decision_whatsapp' | 'approval_call_linkedin') {
+    const defaultEmailTemplateId = templates.find((t) => t.channel === 'email')?.id
+    if (preset === 'email_decision_whatsapp') {
+      const s1 = makeStepId()
+      const s2 = makeStepId()
+      const s3 = makeStepId()
+      const s4 = makeStepId()
+      setForm((prev) => ({
+        name: prev.name || 'Cold Email → 3d Reply Check → WhatsApp Fallback',
+        enabled: false,
+        steps: [
+          {
+            id: s1,
+            label: 'Initial Cold Email',
+            channel: 'email',
+            deliveryMode: 'auto_send',
+            waitDaysAfterPrevious: 0,
+            templateId: defaultEmailTemplateId,
+            nextStepId: s2,
+            onReplyStepId: s4,
+          },
+          {
+            id: s2,
+            label: '3-Day Reply Check',
+            nodeType: 'decision',
+            channel: 'decision',
+            waitDaysAfterPrevious: 3,
+            onReplyStepId: s4,
+            onTimeoutStepId: s3,
+          },
+          {
+            id: s3,
+            label: 'WhatsApp Follow-up (wa.me)',
+            channel: 'whatsapp',
+            waitDaysAfterPrevious: 0,
+            reminderNote: 'Hi {first_name}, following up on my email regarding {company_name} — open to a quick chat this week?',
+            nextStepId: 'stop',
+          },
+          {
+            id: s4,
+            label: 'Warm Reply Follow-up Draft',
+            channel: 'email',
+            deliveryMode: 'approval_draft',
+            waitDaysAfterPrevious: 0,
+            templateId: defaultEmailTemplateId,
+            nextStepId: 'stop',
+          },
+        ],
+      }))
+      return
+    }
+
+    const a1 = makeStepId()
+    const a2 = makeStepId()
+    const a3 = makeStepId()
+    setForm((prev) => ({
+      name: prev.name || 'Approval Draft → Call → LinkedIn Sequence',
+      enabled: false,
+      steps: [
+        {
+          id: a1,
+          label: 'Personalized Intro (Approval Draft)',
+          channel: 'email',
+          deliveryMode: 'approval_draft',
+          waitDaysAfterPrevious: 0,
+          templateId: defaultEmailTemplateId,
+        },
+        {
+          id: a2,
+          label: 'Phone Follow-up',
+          channel: 'call',
+          waitDaysAfterPrevious: 2,
+          reminderNote: 'Call primary contact to discuss fit and next steps',
+        },
+        {
+          id: a3,
+          label: 'LinkedIn Connection Touch',
+          channel: 'linkedin',
+          waitDaysAfterPrevious: 3,
+          reminderNote: 'Send personalized LinkedIn connection note',
+        },
+      ],
+    }))
+  }
+
   async function saveCadence() {
     setSaving(true)
     setError(null)
@@ -175,7 +328,7 @@ export function CadencesClient({ brand, label }: Props) {
       const payload = {
         name: form.name,
         steps: form.steps,
-        enabled: form.enabled,
+        enabled: hasIncompleteDecisionBranch ? false : form.enabled,
       }
 
       const url = editingId
@@ -214,9 +367,6 @@ export function CadencesClient({ brand, label }: Props) {
       })
       if (!res.ok && res.status !== 204) {
         const data = await res.json().catch(() => ({}))
-        // 409 (leads still enrolled) already carries a clear, specific
-        // count/explanation from the server — surfaced verbatim rather than
-        // a generic "failed to delete" that would hide the real reason.
         throw new Error(data?.error || 'Failed to delete cadence')
       }
       if (editingId === cadence.id) resetForm()
@@ -228,48 +378,89 @@ export function CadencesClient({ brand, label }: Props) {
     }
   }
 
-  function updateStep(index: number, field: keyof CadenceStep, value: any) {
-    setForm((f) => ({
-      ...f,
-      steps: f.steps.map((s, i) => (i === index ? { ...s, [field]: value } : s)),
-    }))
+  function updateStep(index: number, patch: Partial<CadenceStep>) {
+    setForm((f) => {
+      const nextSteps = f.steps.map((s, i) => (i === index ? { ...s, ...patch } : s))
+      const stillIncomplete = nextSteps.some(
+        (s) =>
+          (s.channel === 'decision' || s.nodeType === 'decision') &&
+          (!s.onReplyStepId || !s.onTimeoutStepId)
+      )
+      return {
+        ...f,
+        enabled: stillIncomplete ? false : f.enabled,
+        steps: nextSteps,
+      }
+    })
   }
 
   function removeStep(index: number) {
-    setForm((f) => ({ ...f, steps: f.steps.filter((_, i) => i !== index) }))
+    setForm((f) => {
+      const removedId = f.steps[index]?.id
+      const remaining = f.steps
+        .filter((_, i) => i !== index)
+        .map((s) => ({
+          ...s,
+          nextStepId: s.nextStepId === removedId ? undefined : s.nextStepId,
+          onReplyStepId: s.onReplyStepId === removedId ? undefined : s.onReplyStepId,
+          onTimeoutStepId: s.onTimeoutStepId === removedId ? undefined : s.onTimeoutStepId,
+          onMissingChannelStepId: s.onMissingChannelStepId === removedId ? undefined : s.onMissingChannelStepId,
+        }))
+      const stillIncomplete = remaining.some(
+        (s) =>
+          (s.channel === 'decision' || s.nodeType === 'decision') &&
+          (!s.onReplyStepId || !s.onTimeoutStepId)
+      )
+      return {
+        ...f,
+        enabled: stillIncomplete ? false : f.enabled,
+        steps: remaining,
+      }
+    })
   }
 
-  function addStep() {
-    setForm((f) => ({
-      ...f,
-      steps: [...f.steps, { id: makeStepId(), channel: 'email', waitDaysAfterPrevious: 0 }],
-    }))
+  function addStep(channel: CadenceStepChannel = 'email') {
+    setForm((f) => {
+      const nextSteps: CadenceStep[] = [
+        ...f.steps,
+        {
+          id: makeStepId(),
+          channel,
+          ...(channel === 'decision' ? { nodeType: 'decision', waitDaysAfterPrevious: 3, onReplyStepId: 'stop' } : { waitDaysAfterPrevious: f.steps.length === 0 ? 0 : 2 }),
+        },
+      ]
+      const incomplete = nextSteps.some(
+        (s) =>
+          (s.channel === 'decision' || s.nodeType === 'decision') &&
+          (!s.onReplyStepId || !s.onTimeoutStepId)
+      )
+      return {
+        ...f,
+        enabled: incomplete ? false : f.enabled,
+        steps: nextSteps,
+      }
+    })
   }
 
   return (
     <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" style={{ flex: 1, minWidth: 0 }}>
       <Stack gap="md">
-        {/* Compact Application Header matching Contacts reference */}
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <div>
             <Group gap="xs" align="center">
-              <Title order={2} style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>Sales Cadences</Title>
-              <CountBadge
-                value={cadences.length}
-                size="md"
-                srLabel="Total cadences"
-              />
+              <Title order={2} style={{ fontSize: '1.5rem', fontWeight: 700, margin: 0 }}>Sales Sequences & Cadences</Title>
+              <CountBadge value={cadences.length} size="md" srLabel="Total cadences" />
             </Group>
             <Text size="xs" c="dimmed" mt={2}>
-              Multi-step, multi-day automated outreach sequences for <Text span fw={600}>{label}</Text>.
+              Visual multi-step outreach sequences with reply/timeout branching, approval drafts, and WhatsApp fallback for <Text span fw={600}>{label}</Text>.
             </Text>
           </div>
           <Button size="xs" leftSection={<IconPlus size={14} />} onClick={resetForm} variant="light">
-            New Cadence
+            New Sequence
           </Button>
         </Group>
 
-        {/* Email Engagement Analytics & Tracking Caveats (Phase 6 UI / Handoff 07) */}
+        {/* Email Engagement Analytics & Tracking Caveats */}
         <Paper withBorder p="md" radius="md" style={{ backgroundColor: 'var(--gds-bg-surface, var(--mantine-color-gray-0))' }}>
           <Stack gap="xs">
             <Group justify="space-between" align="center" wrap="wrap">
@@ -374,7 +565,7 @@ export function CadencesClient({ brand, label }: Props) {
                   <Text size="11px" c="blue.8" pl={24}>
                     • <strong>Opened ≠ Read:</strong> Open tracking registers pixel requests, which indicates message retrieval but is not proof a human read the message.<br />
                     • <strong>Auto-opens & MPP:</strong> Privacy proxies (such as Apple Mail MPP) fetch images in advance, inflating open counts.<br />
-                    • <strong>Out-of-office preservation:</strong> OOO and auto-responder replies do not stop cadences; only human replies cancel sequences.
+                    • <strong>Out-of-office preservation:</strong> OOO and auto-responder replies do not stop cadences; only human replies cancel or branch sequences.
                   </Text>
                 </Stack>
               </Paper>
@@ -384,41 +575,235 @@ export function CadencesClient({ brand, label }: Props) {
 
         <Paper withBorder p="md" radius="md">
           <Stack gap="sm">
+            <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+              <Text size="sm" fw={700}>
+                {editingId ? 'Edit Visual Sequence' : 'Visual Sequence Builder'}
+              </Text>
+              <Group gap="xs" wrap="wrap">
+                <Button
+                  size="compact-xs"
+                  variant="light"
+                  color="teal"
+                  leftSection={<IconSparkles size={13} />}
+                  onClick={() => applyFlowPreset('email_decision_whatsapp')}
+                >
+                  Preset: Email → 3d Decision → WhatsApp Fallback
+                </Button>
+                <Button
+                  size="compact-xs"
+                  variant="light"
+                  color="indigo"
+                  leftSection={<IconSparkles size={13} />}
+                  onClick={() => applyFlowPreset('approval_call_linkedin')}
+                >
+                  Preset: Approval Draft → Call → LinkedIn
+                </Button>
+              </Group>
+            </Group>
+
             <AdminTextInput
               name="name"
-              label="Cadence name"
+              label="Sequence name"
               value={form.name}
               onChange={(value) => setForm((f) => ({ ...f, name: value }))}
-              placeholder="Academy outreach — 4 touch"
+              placeholder="Cold Email → 3d Reply Gate → WhatsApp Fallback"
               required
             />
 
-            {/* CLAUDE.md Rule 7 — this toggle's copy is deliberately explicit
-                about causing real, automated sends the moment it's on; never
-                phrased as a soft "draft" state. Defaults off (see EMPTY_FORM)
-                per issue #124's own safety rail. */}
             <Switch
-              checked={form.enabled}
-              onChange={(e) => setForm((f) => ({ ...f, enabled: Boolean(e?.target?.checked ?? e?.currentTarget?.checked) }))}
-              label={form.enabled ? 'Enabled — sending real, automated messages to enrolled leads' : 'Disabled — no message will ever be sent automatically'}
-              description="Email steps are sent with no human involved as soon as they're due. LinkedIn/call steps only ever set a reminder — turning this on never sends a LinkedIn message or makes a call for you."
+              checked={form.enabled && !hasIncompleteDecisionBranch}
+              disabled={hasIncompleteDecisionBranch}
+              onChange={(e) =>
+                setForm((f) => ({
+                  ...f,
+                  enabled: Boolean(e?.target?.checked ?? e?.currentTarget?.checked),
+                }))
+              }
+              label={
+                hasIncompleteDecisionBranch
+                  ? 'Activation blocked — connect both Reply and Timeout outcomes on every Decision Gate first'
+                  : form.enabled
+                  ? 'Enabled — running live for enrolled leads'
+                  : 'Disabled — saved as draft; no automated step will fire until enabled'
+              }
+              description="Automatic email steps send when due; semi-automatic steps queue an editable Approval Draft; WhatsApp, Call, and LinkedIn steps create rep action tasks on Today and Lead Detail."
               color="red"
             />
 
+            {/* Visual Connected Sequence Flow Diagram */}
+            {form.steps.length > 0 && (
+              <Paper
+                withBorder
+                p="sm"
+                radius="md"
+                style={{ backgroundColor: 'var(--gds-bg-surface, var(--mantine-color-gray-0))' }}
+                aria-label="Visual sequence flow map"
+              >
+                <Group justify="space-between" align="center" mb="xs" wrap="wrap">
+                  <Group gap="xs" align="center">
+                    <IconGitBranch size={16} color="var(--mantine-color-indigo-6)" />
+                    <Text size="xs" fw={700} tt="uppercase" c="dimmed">
+                      Connected Sequence Flow ({form.steps.length} {form.steps.length === 1 ? 'node' : 'nodes'})
+                    </Text>
+                  </Group>
+                  <Text size="11px" c="dimmed">
+                    Replies automatically continue on the contact&apos;s reply channel (Email vs WhatsApp) without firing parallel follow-ups.
+                  </Text>
+                </Group>
+
+                <Group gap="xs" align="stretch" wrap="wrap">
+                  {form.steps.map((step, idx) => {
+                    const isDecision = step.channel === 'decision' || step.nodeType === 'decision'
+                    const incomplete = isDecision && (!step.onReplyStepId || !step.onTimeoutStepId)
+                    const nextDefaultLabel =
+                      idx < form.steps.length - 1
+                        ? `Step ${idx + 2}`
+                        : 'Complete sequence'
+
+                    return (
+                      <Group key={step.id} gap={6} align="center" wrap="nowrap">
+                        {idx > 0 && (
+                          <Stack gap={2} align="center">
+                            <Badge size="xs" variant="outline" color="gray">
+                              +{step.waitDaysAfterPrevious || 0}d
+                            </Badge>
+                            <IconArrowRight size={14} color="var(--mantine-color-gray-6)" />
+                          </Stack>
+                        )}
+                        <Paper
+                          withBorder
+                          p="xs"
+                          radius="sm"
+                          bg="white"
+                          style={{
+                            minWidth: 205,
+                            maxWidth: 260,
+                            borderColor: incomplete
+                              ? 'var(--mantine-color-orange-5)'
+                              : isDecision
+                              ? 'var(--mantine-color-violet-4)'
+                              : step.channel === 'whatsapp'
+                              ? 'var(--mantine-color-teal-5)'
+                              : 'var(--mantine-color-blue-4)',
+                          }}
+                        >
+                          <Stack gap={4}>
+                            <Group justify="space-between" gap={4} wrap="nowrap">
+                              <Badge
+                                size="xs"
+                                variant="filled"
+                                color={
+                                  isDecision
+                                    ? 'violet'
+                                    : step.channel === 'whatsapp'
+                                    ? 'teal'
+                                    : step.channel === 'email'
+                                    ? 'blue'
+                                    : 'gray'
+                                }
+                              >
+                                {isDecision ? `Gate ${idx + 1}` : `Step ${idx + 1}`}
+                              </Badge>
+                              <Text size="11px" c="dimmed">
+                                {step.waitDaysAfterPrevious > 0 ? `Wait ${step.waitDaysAfterPrevious}d` : 'Immediate'}
+                              </Text>
+                            </Group>
+
+                            <Text size="xs" fw={700} lineClamp={1}>
+                              {step.label?.trim() || step.channel.toUpperCase()}
+                            </Text>
+
+                            <Group gap={4} wrap="wrap">
+                              {step.channel === 'email' && (
+                                <LabelTag
+                                  size="xs"
+                                  tone={step.deliveryMode === 'approval_draft' ? 'warning' : 'info'}
+                                  label={step.deliveryMode === 'approval_draft' ? 'Approval Draft' : 'Auto Email'}
+                                />
+                              )}
+                              {step.channel === 'whatsapp' && (
+                                <LabelTag size="xs" tone="success" label="wa.me Draft Task" />
+                              )}
+                              {isDecision && (
+                                <LabelTag
+                                  size="xs"
+                                  tone={incomplete ? 'warning' : 'info'}
+                                  label={incomplete ? 'Incomplete Branch' : 'Reply vs Timeout'}
+                                />
+                              )}
+                              {(step.channel === 'call' || step.channel === 'linkedin' || step.channel === 'general') && (
+                                <LabelTag size="xs" tone="neutral" label={`Manual ${step.channel}`} />
+                              )}
+                            </Group>
+
+                            {isDecision ? (
+                              <Stack gap={2} mt={2}>
+                                <Text size="10px" c={step.onReplyStepId ? 'teal.8' : 'orange.8'} fw={600}>
+                                  ✓ Reply → {step.onReplyStepId ? formatTargetSummary(step.onReplyStepId, form.steps, 'Unset') : 'Not connected'}
+                                </Text>
+                                <Text size="10px" c={step.onTimeoutStepId ? 'indigo.8' : 'orange.8'} fw={600}>
+                                  ⏱ No reply → {step.onTimeoutStepId ? formatTargetSummary(step.onTimeoutStepId, form.steps, 'Unset') : 'Not connected'}
+                                </Text>
+                              </Stack>
+                            ) : (
+                              <Stack gap={2} mt={2}>
+                                <Text size="10px" c="dimmed">
+                                  → Next: {formatTargetSummary(step.nextStepId, form.steps, nextDefaultLabel)}
+                                </Text>
+                                {step.onReplyStepId && (
+                                  <Text size="10px" c="teal.8" fw={600}>
+                                    ✓ On Reply → {formatTargetSummary(step.onReplyStepId, form.steps, 'Stop sequence')}
+                                  </Text>
+                                )}
+                                {step.channel === 'whatsapp' && step.onMissingChannelStepId && (
+                                  <Text size="10px" c="orange.8">
+                                    ⚠ No Phone → {formatTargetSummary(step.onMissingChannelStepId, form.steps, 'Manual fallback')}
+                                  </Text>
+                                )}
+                              </Stack>
+                            )}
+                          </Stack>
+                        </Paper>
+                      </Group>
+                    )
+                  })}
+                </Group>
+              </Paper>
+            )}
+
             <Stack gap="xs">
-              <Group justify="space-between" align="center">
-                <Text size="sm" fw={600}>Steps</Text>
-                <Button size="xs" variant="subtle" leftSection={<IconPlus size={14} />} onClick={addStep}>
-                  Add step
-                </Button>
+              <Group justify="space-between" align="center" wrap="wrap" gap="xs">
+                <Text size="sm" fw={600}>Sequence Nodes & Connections</Text>
+                <Group gap="xs" wrap="wrap">
+                  <Button size="xs" variant="light" leftSection={<IconPlus size={14} />} onClick={() => addStep('email')}>
+                    Add Email / Task Node
+                  </Button>
+                  <Button size="xs" variant="light" color="violet" leftSection={<IconGitBranch size={14} />} onClick={() => addStep('decision')}>
+                    Add Decision Gate
+                  </Button>
+                  <Button size="xs" variant="light" color="teal" leftSection={<IconBrandWhatsapp size={14} />} onClick={() => addStep('whatsapp')}>
+                    Add WhatsApp Fallback
+                  </Button>
+                </Group>
               </Group>
 
               {form.steps.map((step, i) => {
-                const currentDay = form.steps.slice(0, i + 1).reduce((acc, s) => acc + (s.waitDaysAfterPrevious || 0), 0);
-                const stepTemplates = templates.filter((t) => t.channel === step.channel)
+                const isDecision = step.channel === 'decision' || step.nodeType === 'decision'
+                const currentDay = form.steps.slice(0, i + 1).reduce((acc, s) => acc + (s.waitDaysAfterPrevious || 0), 0)
+                const stepTemplates = templates.filter((t) => t.channel === (step.channel === 'whatsapp' ? 'linkedin' : step.channel))
+                const otherStepOptions = [
+                  { value: 'stop', label: 'Stop sequence (complete / handoff to rep)' },
+                  ...form.steps
+                    .map((candidate, cIdx) => ({ candidate, cIdx }))
+                    .filter(({ candidate }) => candidate.id !== step.id)
+                    .map(({ candidate, cIdx }) => ({
+                      value: candidate.id,
+                      label: formatStepOptionLabel(candidate, cIdx),
+                    })),
+                ]
+
                 return (
                   <Box key={step.id} style={{ position: 'relative' }}>
-                    {/* Visual connector line between steps */}
                     {i < form.steps.length - 1 && (
                       <Box
                         style={{
@@ -435,13 +820,16 @@ export function CadencesClient({ brand, label }: Props) {
                     <Paper withBorder p="sm" radius="sm">
                       <Stack gap={8}>
                         <Group justify="space-between" align="center" wrap="nowrap">
-                          <Group gap="xs" align="center">
-                            <Badge size="sm" variant="filled" color="blue" radius="sm">
-                              Step {i + 1}
+                          <Group gap="xs" align="center" wrap="wrap">
+                            <Badge size="sm" variant="filled" color={isDecision ? 'violet' : step.channel === 'whatsapp' ? 'teal' : 'blue'} radius="sm">
+                              {isDecision ? `Decision ${i + 1}` : `Step ${i + 1}`}
                             </Badge>
                             <Badge size="sm" variant="light" color={currentDay === 0 ? 'teal' : 'gray'} radius="sm">
-                              {currentDay === 0 ? 'Day 0 (Immediate)' : `Day ${currentDay} (${step.waitDaysAfterPrevious}d wait)`}
+                              {currentDay === 0 ? 'Day 0 (Immediate)' : `Day ${currentDay} (+${step.waitDaysAfterPrevious}d wait)`}
                             </Badge>
+                            {step.channel === 'email' && step.deliveryMode === 'approval_draft' && (
+                              <LabelTag tone="warning" size="xs" label="Approval Required" />
+                            )}
                           </Group>
                           <ActionIcon
                             color="red"
@@ -452,35 +840,62 @@ export function CadencesClient({ brand, label }: Props) {
                             <IconTrash size={14} />
                           </ActionIcon>
                         </Group>
-                        <Group grow wrap="wrap">
+
+                        <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+                          <TextInput
+                            label="Node label"
+                            placeholder={isDecision ? '3-Day Reply Check' : 'Initial Outreach'}
+                            value={step.label || ''}
+                            onChange={(e) => updateStep(i, { label: e?.target?.value ?? e?.currentTarget?.value ?? '' })}
+                          />
                           <Select
-                            label="Channel"
+                            label="Node type / channel"
                             data={CHANNEL_OPTIONS}
                             value={step.channel}
-                            onChange={(value) => value && updateStep(i, 'channel', value as CadenceStepChannel)}
+                            onChange={(value) => {
+                              if (!value) return
+                              const nextChannel = value as CadenceStepChannel
+                              updateStep(i, {
+                                channel: nextChannel,
+                                nodeType: nextChannel === 'decision' ? 'decision' : 'action',
+                              })
+                            }}
                             allowDeselect={false}
                           />
                           <NumberInput
-                            label="Days after previous step"
+                            label={isDecision ? 'Wait window before timeout (days)' : 'Days after previous node'}
                             value={step.waitDaysAfterPrevious}
-                            onChange={(value) => updateStep(i, 'waitDaysAfterPrevious', typeof value === 'number' ? value : 0)}
+                            onChange={(value) => updateStep(i, { waitDaysAfterPrevious: typeof value === 'number' ? value : 0 })}
                             min={0}
                             max={365}
                           />
-                        </Group>
-                        {(step.channel === 'email' || step.channel === 'linkedin') && (
-                          <Group grow wrap="wrap" align="flex-start">
+                        </SimpleGrid>
+
+                        {step.channel === 'email' && (
+                          <>
                             <Select
-                              label={step.channel === 'email' ? 'Primary Template (Variant A)' : 'Template'}
-                              placeholder={stepTemplates.length ? 'Select a template' : 'No templates for this channel yet'}
-                              data={stepTemplates.map((t) => ({ value: t.id, label: t.name }))}
-                              value={step.templateId || null}
-                              onChange={(value) => updateStep(i, 'templateId', value || undefined)}
-                              required={step.channel === 'email'}
-                              description={step.channel === 'email' ? 'Required — an email step can\'t send without one' : undefined}
-                              clearable
+                              label="Execution mode"
+                              data={DELIVERY_MODE_OPTIONS}
+                              value={step.deliveryMode || 'auto_send'}
+                              onChange={(value) => updateStep(i, { deliveryMode: (value as CadenceDeliveryMode) || 'auto_send' })}
+                              allowDeselect={false}
+                              description={
+                                step.deliveryMode === 'approval_draft'
+                                  ? 'Creates an editable draft on Today & Lead Detail when due — never sent until a rep clicks Approve & Send.'
+                                  : 'Sent automatically via connected Google Workspace/Gmail (or verified workspace sender) as soon as due.'
+                              }
                             />
-                            {step.channel === 'email' && (
+                            <Group grow wrap="wrap" align="flex-start">
+                              <Select
+                                label="Primary Template (Variant A)"
+                                placeholder={stepTemplates.length ? 'Select a template' : 'No templates for this channel yet'}
+                                data={stepTemplates.map((t) => ({ value: t.id, label: t.name }))}
+                                value={step.templateId || null}
+                                onChange={(value) => updateStep(i, { templateId: value || undefined })}
+                                required
+                                description="Required — personalizes subject & body for this email step"
+                                clearable
+                              />
                               <Select
                                 label="Variant B Template (Optional 50/50 A/B Test)"
                                 placeholder="None — send Variant A to 100% of leads"
@@ -488,13 +903,14 @@ export function CadencesClient({ brand, label }: Props) {
                                   .filter((t) => t.id !== step.templateId)
                                   .map((t) => ({ value: t.id, label: t.name }))}
                                 value={step.variantTemplateId || null}
-                                onChange={(value) => updateStep(i, 'variantTemplateId', value || undefined)}
+                                onChange={(value) => updateStep(i, { variantTemplateId: value || undefined })}
                                 description="Deterministic 50/50 split across enrolled leads"
                                 clearable
                               />
-                            )}
-                          </Group>
+                            </Group>
+                          </>
                         )}
+
                         {step.channel === 'email' && editingId && (() => {
                           const perf = variantPerf.find((p) => p.cadenceId === editingId && p.stepIndex === i)
                           if (!perf || (perf.variantA.sent === 0 && perf.variantB.sent === 0)) return null
@@ -520,14 +936,82 @@ export function CadencesClient({ brand, label }: Props) {
                             </Paper>
                           )
                         })()}
+
+                        {step.channel === 'whatsapp' && (
+                          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                            <TextInput
+                              label="WhatsApp pre-filled message draft (wa.me)"
+                              placeholder="Hi {first_name}, following up on my email regarding {company_name}…"
+                              value={step.reminderNote || ''}
+                              onChange={(e) => updateStep(i, { reminderNote: e?.target?.value ?? e?.currentTarget?.value ?? '' })}
+                              description="Supports {first_name}, {contact_name}, and {company_name}; opens installed WhatsApp with phone & text pre-filled."
+                            />
+                            <Select
+                              label="Fallback branch if contact has no phone number"
+                              placeholder="Keep visible as Missing Phone manual task"
+                              data={otherStepOptions}
+                              value={step.onMissingChannelStepId || null}
+                              onChange={(value) => updateStep(i, { onMissingChannelStepId: value || undefined })}
+                              clearable
+                              description="Optional step to route to automatically when phone is missing"
+                            />
+                          </SimpleGrid>
+                        )}
+
                         {(step.channel === 'linkedin' || step.channel === 'call' || step.channel === 'general') && (
                           <TextInput
-                            label="Reminder note"
+                            label="Task instructions / reminder note"
                             placeholder="Send a personalized connection request"
                             value={step.reminderNote || ''}
-                            onChange={(e) => updateStep(i, 'reminderNote', e?.target?.value ?? e?.currentTarget?.value ?? '')}
-                            description="Shown as the lead's follow-up note when this step comes due"
+                            onChange={(e) => updateStep(i, { reminderNote: e?.target?.value ?? e?.currentTarget?.value ?? '' })}
+                            description="Surfaced on Today & Lead Detail when this manual step comes due"
                           />
+                        )}
+
+                        {isDecision ? (
+                          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                            <Select
+                              label="If contact replies (Email or WhatsApp)"
+                              placeholder="Choose reply branch outcome…"
+                              data={otherStepOptions}
+                              value={step.onReplyStepId || null}
+                              onChange={(value) => updateStep(i, { onReplyStepId: value || undefined })}
+                              required
+                              description="Cancels cold follow-ups and transitions here on human reply"
+                              clearable
+                            />
+                            <Select
+                              label="If no reply before wait window expires (Timeout)"
+                              placeholder="Choose timeout fallback step (e.g. WhatsApp)…"
+                              data={otherStepOptions}
+                              value={step.onTimeoutStepId || null}
+                              onChange={(value) => updateStep(i, { onTimeoutStepId: value || undefined })}
+                              required
+                              description="Triggered automatically once the wait window elapses without a reply"
+                              clearable
+                            />
+                          </SimpleGrid>
+                        ) : (
+                          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
+                            <Select
+                              label="Next node after this step completes"
+                              placeholder={i < form.steps.length - 1 ? `Default: Step ${i + 2}` : 'Default: End of sequence'}
+                              data={otherStepOptions}
+                              value={step.nextStepId || null}
+                              onChange={(value) => updateStep(i, { nextStepId: value || undefined })}
+                              clearable
+                              description="Leave blank for next row, or connect to any step / Stop"
+                            />
+                            <Select
+                              label="When contact replies while waiting on/after this step"
+                              placeholder="Default: Stop sequence on human reply"
+                              data={otherStepOptions}
+                              value={step.onReplyStepId || null}
+                              onChange={(value) => updateStep(i, { onReplyStepId: value || undefined })}
+                              clearable
+                              description="Optional warm-reply branch instead of stopping immediately"
+                            />
+                          </SimpleGrid>
                         )}
                       </Stack>
                     </Paper>
@@ -535,11 +1019,13 @@ export function CadencesClient({ brand, label }: Props) {
                 )
               })}
               {form.steps.length === 0 && (
-                <Text size="xs" c="dimmed">No steps yet. Add at least one to save this cadence.</Text>
+                <Text size="xs" c="dimmed">
+                  No nodes yet. Click a preset above or add your first Email, Decision Gate, or WhatsApp Fallback node.
+                </Text>
               )}
             </Stack>
 
-            {error && <AdminFormStatus state="error" title="Couldn't save cadence" description={error} />}
+            {error && <AdminFormStatus state="error" title="Couldn't save sequence" description={error} />}
             {saving && <AdminFormStatus state="loading" title="Saving…" />}
 
             <Group justify="flex-end" gap="xs">
@@ -547,30 +1033,35 @@ export function CadencesClient({ brand, label }: Props) {
                 Reset
               </Button>
               <Button onClick={saveCadence} loading={saving} disabled={!form.name || form.steps.length === 0}>
-                {editingId ? 'Update' : 'Create'} Cadence
+                {editingId ? 'Update' : 'Create'} Sequence
               </Button>
             </Group>
           </Stack>
         </Paper>
 
         {loading ? (
-          <AdminFormStatus state="loading" title="Loading cadences" />
+          <AdminFormStatus state="loading" title="Loading sequences" />
         ) : (
           <AdminDataTable<Cadence>
             rows={cadences}
-            caption="Cadences"
+            caption="Sales Sequences"
             columns={[
-              { key: 'name', header: 'Name', rowHeader: true, width: 240 },
+              { key: 'name', header: 'Name', rowHeader: true, width: 260 },
               {
                 key: 'steps',
-                header: 'Steps',
-                numeric: true,
-                width: 140,
+                header: 'Nodes & Capabilities',
+                width: 240,
                 accessor: (row) => {
                   const abCount = row.steps.filter((s) => s.channel === 'email' && s.variantTemplateId).length
+                  const hasDecision = row.steps.some((s) => s.channel === 'decision' || s.nodeType === 'decision')
+                  const hasWhatsapp = row.steps.some((s) => s.channel === 'whatsapp')
+                  const hasApproval = row.steps.some((s) => s.deliveryMode === 'approval_draft')
                   return (
-                    <Group gap={6} justify="flex-end" wrap="nowrap">
-                      <Text size="sm">{row.steps.length}</Text>
+                    <Group gap={6} wrap="wrap">
+                      <Text size="sm" fw={600}>{row.steps.length} {row.steps.length === 1 ? 'node' : 'nodes'}</Text>
+                      {hasDecision && <LabelTag tone="info" size="xs" label="Branched" />}
+                      {hasWhatsapp && <LabelTag tone="success" size="xs" label="wa.me" />}
+                      {hasApproval && <LabelTag tone="warning" size="xs" label="Approval Draft" />}
                       {abCount > 0 && <LabelTag tone="info" size="xs" label={`${abCount} A/B`} />}
                     </Group>
                   )
@@ -582,7 +1073,7 @@ export function CadencesClient({ brand, label }: Props) {
                 width: 160,
                 accessor: (row) => (
                   <StatusBadge status={row.enabled ? 'success' : 'neutral'} size="xs">
-                    {row.enabled ? 'Enabled (sending)' : 'Disabled'}
+                    {row.enabled ? 'Enabled (live)' : 'Disabled (draft)'}
                   </StatusBadge>
                 ),
               },
@@ -603,7 +1094,7 @@ export function CadencesClient({ brand, label }: Props) {
                       variant="light"
                       onClick={() => deleteCadence(row)}
                       loading={deletingId === row.id}
-                      aria-label={`Delete cadence ${row.name}`}
+                      aria-label={`Delete sequence ${row.name}`}
                     >
                       <IconTrash size={14} />
                     </Button>
@@ -611,7 +1102,7 @@ export function CadencesClient({ brand, label }: Props) {
                 ),
               },
             ]}
-            empty={<Text c="dimmed" size="sm">No cadences yet. Create your first one above.</Text>}
+            empty={<Text c="dimmed" size="sm">No sequences yet. Create your first visual sequence above.</Text>}
             getRowKey={(row) => row.id}
           />
         )}

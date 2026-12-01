@@ -1,5 +1,19 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.396
+
+### Visual Sequence Editor, Reply/Timeout Branching, Approval Drafts & WhatsApp Fallback (Issue #360)
+
+- **Visual sequence flow builder & incomplete-branch activation guard (`lib/cadences.ts`, `app/api/cadences/[id]/route.ts`, `app/outreach/cadences/[brand]/cadences-client.tsx`):**
+  - Extended sequence step nodes with `label`, `nodeType` (`action` | `decision`), `deliveryMode` (`auto_send` | `approval_draft`), `'whatsapp'` and `'decision'` channels, and connected graph edges (`nextStepId`, `onReplyStepId`, `onTimeoutStepId`, `onMissingChannelStepId`) while keeping existing linear cadences backward-compatible.
+  - Added a live **Connected Sequence Flow** diagram, 1-click sequence presets (*Email → 3d Decision → WhatsApp Fallback* and *Approval Draft → Call → LinkedIn*), and both UI and API activation guards blocking `enabled: true` when any Decision Gate has an unconnected reply or timeout branch.
+- **Concurrency-safe reply/timeout branching & reply-channel continuation (`lib/sequence-events.ts`, `app/lib/gmail-sync-store.ts`, `app/api/leads/[id]/activity/route.ts`, `app/api/admin/cadence-tick/route.ts`):**
+  - Inbound human Gmail replies and logged WhatsApp/messaging replies evaluate `resolveReplyBranchTransition` via `applyInboundReplyToLeadSequence` using optimistic CAS (`currentStepIndex`, `stateVersion`, `processedReplyEventKeys`) so replayed or concurrent events advance or stop a sequence at most once.
+  - Tracks `preferredReplyChannel` (`email` vs `whatsapp`) on each lead so subsequent sequence follow-ups continue on the channel where the contact replied without firing parallel follow-ups.
+- **Semi-automatic approval drafts, manual `wa.me` WhatsApp tasks & batch enrollment (`app/api/leads/[id]/cadence/approve-draft/route.ts`, `app/api/leads/[id]/cadence/complete-step/route.ts`, `app/api/cadences/enroll-batch/route.ts`, `app/today/[brand]/today-client.tsx`, `app/components/CadencePanel.tsx`, `app/kanban.tsx`):**
+  - Materializes `approval_draft` steps as editable drafts on Today and Lead Detail (**Approve & Send** via connected Google/Resend, or **Skip Draft** without sending), generates 1-click `wa.me` pre-filled WhatsApp draft launcher tasks on email timeout (with explicit `missing_phone` fallback handling), and adds bulk **Enroll in sequence…** selection on the Kanban board.
+  - Added unit tests in `tests/lib/sequences-visual-branching.test.ts`.
+
 ## 2.4.395
 
 ### Pipeline Stage & Landing Page Consents in Lead Data and CSV Exports (Issue #361)
