@@ -26,12 +26,12 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
       entity_name: 'FRH Federation',
       contacts: [
         {
-          name: 'Kitty Erdei',
-          email: 'kitty.erdei@frh.ro',
+          name: 'Casey Samplec',
+          email: 'casey.samplec@frh.ro',
           title: 'Secretary General',
         },
       ],
-      contactEmails: ['kitty.erdei@frh.ro'],
+      contactEmails: ['casey.samplec@frh.ro'],
     };
 
     // Lead 2 (External CRM Lead): Sportfive
@@ -41,12 +41,12 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
       entity_name: 'Sportfive',
       contacts: [
         {
-          name: 'Krisztián Szika',
-          email: 'krisztian.szika@sportfive.com',
+          name: 'Drew Sampled',
+          email: 'drew.sampled@sportfive.com',
           title: 'Senior Director',
         },
       ],
-      contactEmails: ['krisztian.szika@sportfive.com'],
+      contactEmails: ['drew.sampled@sportfive.com'],
     };
 
     // Lead 3 (External CRM Lead): As Roma
@@ -56,12 +56,12 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
       entity_name: 'As Roma',
       contacts: [
         {
-          name: 'Matteo Coggiola',
-          email: 'matteo.coggiola@asroma.it',
+          name: 'Emery Samplee',
+          email: 'emery.samplee@asroma.it',
           title: 'Partnerships Manager',
         },
       ],
-      contactEmails: ['matteo.coggiola@asroma.it'],
+      contactEmails: ['emery.samplee@asroma.it'],
     };
 
     const mockLeads = [leadFrh, leadSportfive, leadAsRoma];
@@ -76,11 +76,11 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
         type: 'email-inbound',
         direction: 'inbound',
         subject: 'Sports Business Summit Coordination',
-        from: 'Krisztián Szika <krisztian.szika@sportfive.com>',
+        from: 'Drew Sampled <drew.sampled@sportfive.com>',
         to: ['tamas.sebestyen@seyuselfies.com'],
         cc: [
-          'Matteo Coggiola <matteo.coggiola@asroma.it>',
-          'Kitty Erdei <kitty.erdei@frh.ro>',
+          'Emery Samplee <emery.samplee@asroma.it>',
+          'Casey Samplec <casey.samplec@frh.ro>',
           'new.prospect@unknownclub.com',
         ],
         body: 'Looking forward to meeting you at the summit.',
@@ -154,22 +154,22 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
     expect(detail.thread).toBeDefined();
     expect(detail.participants.length).toBeGreaterThanOrEqual(4);
 
-    // 1. Krisztián Szika — should be identified as existing contact on Sportfive
-    const szika = detail.participants.find((p) => p.email === 'krisztian.szika@sportfive.com');
-    expect(szika).toBeDefined();
-    expect(szika?.isExistingContact).toBe(true);
-    expect(szika?.existingLeadId).toBe('6ad7c751b9e32a7106cb7788');
-    expect(szika?.existingLeadName).toBe('Sportfive');
+    // 1. Drew Sampled — should be identified as existing contact on Sportfive
+    const drew = detail.participants.find((p) => p.email === 'drew.sampled@sportfive.com');
+    expect(drew).toBeDefined();
+    expect(drew?.isExistingContact).toBe(true);
+    expect(drew?.existingLeadId).toBe('6ad7c751b9e32a7106cb7788');
+    expect(drew?.existingLeadName).toBe('Sportfive');
 
-    // 2. Matteo Coggiola — should be identified as existing contact on As Roma
-    const matteo = detail.participants.find((p) => p.email === 'matteo.coggiola@asroma.it');
-    expect(matteo).toBeDefined();
-    expect(matteo?.isExistingContact).toBe(true);
-    expect(matteo?.existingLeadId).toBe('6ad7c778b9e32a7106cb7789');
-    expect(matteo?.existingLeadName).toBe('As Roma');
+    // 2. Emery Samplee — should be identified as existing contact on As Roma
+    const emery = detail.participants.find((p) => p.email === 'emery.samplee@asroma.it');
+    expect(emery).toBeDefined();
+    expect(emery?.isExistingContact).toBe(true);
+    expect(emery?.existingLeadId).toBe('6ad7c778b9e32a7106cb7789');
+    expect(emery?.existingLeadName).toBe('As Roma');
 
-    // 3. Kitty Erdei — should be identified as existing contact on current lead (FRH Federation)
-    const kitty = detail.participants.find((p) => p.email === 'kitty.erdei@frh.ro');
+    // 3. Casey Samplec — should be identified as existing contact on current lead (FRH Federation)
+    const kitty = detail.participants.find((p) => p.email === 'casey.samplec@frh.ro');
     expect(kitty).toBeDefined();
     expect(kitty?.isExistingContact).toBe(true);
     expect(kitty?.existingLeadId).toBe('6ad7c7000000000000000001');
@@ -185,8 +185,8 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
   it('determines correct UI button affordances: Open for existing contacts, + Contact only for new prospects', () => {
     const participants = [
       {
-        name: 'Krisztián Szika',
-        email: 'krisztian.szika@sportfive.com',
+        name: 'Drew Sampled',
+        email: 'drew.sampled@sportfive.com',
         isExistingContact: true,
         existingLeadId: '6ad7c751b9e32a7106cb7788',
         existingLeadName: 'Sportfive',
@@ -223,12 +223,12 @@ describe('Inbox Thread Participants — Existing Contact Identification & Open A
       };
     }
 
-    const szikaAffordance = resolveAffordance(participants[0]);
-    expect(szikaAffordance.isExisting).toBe(true);
-    expect(szikaAffordance.showOpenButton).toBe(true);
-    expect(szikaAffordance.showAddContactButton).toBe(false);
-    expect(szikaAffordance.openUrl).toBe('/sales/seyu?leadId=6ad7c751b9e32a7106cb7788');
-    expect(szikaAffordance.badgeLabel).toBe('Sportfive');
+    const drewAffordance = resolveAffordance(participants[0]);
+    expect(drewAffordance.isExisting).toBe(true);
+    expect(drewAffordance.showOpenButton).toBe(true);
+    expect(drewAffordance.showAddContactButton).toBe(false);
+    expect(drewAffordance.openUrl).toBe('/sales/seyu?leadId=6ad7c751b9e32a7106cb7788');
+    expect(drewAffordance.badgeLabel).toBe('Sportfive');
 
     const newProspectAffordance = resolveAffordance(participants[1]);
     expect(newProspectAffordance.isExisting).toBe(false);

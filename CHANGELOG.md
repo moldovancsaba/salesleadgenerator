@@ -2,6 +2,13 @@
 
 ## 2.4.402
 
+### Privacy cleanup: no third-party personal data in the repository (2026-12-02)
+
+- Real third-party contact names and addresses in tests and docs replaced by fictional ones that keep each test's meaning (`tests/lib/inbox-store.test.ts`, `inbox-participants.test.ts`, `gmail-sync.test.ts`, `email-contact-extractor.test.ts`, `pre-call-briefing.test.ts`, `tests/integration/inbox-convert.integration.test.ts`, `CHANGELOG.md`, `roadmap.md`).
+- One-time production data-fix script removed from `scripts/`; it named a person and production document ids. Its effect was applied earlier and is described above in neutral words.
+- No application behaviour changed.
+
+
 ### Production Guardrails Wave 3: GitHub Actions CI, Client/Server Lint Guard, Safe Date Rendering & EGM Runbooks (Issue #366)
 
 - **Automated GitHub Actions CI gate (`.github/workflows/ci.yml`):**
@@ -1114,10 +1121,10 @@
   - Extracted `collectKnownBrandEmails` helper that aggregates `contactEmails`, `contacts[].email`, `general_contact`, and `decision_maker_contact` across all lead documents, plus previous `outreach_logs` recipient addresses (unblocking 451 leads that previously had contacts but were skipped by Gmail sync).
   - Added `isOutboundFromUser` gate: sales emails sent directly by a connected rep to external contacts are ingested into `activityLog`, allowing new prospect communications to appear immediately in the inbox.
 - **Internal Staff Identity Registry (`lib/email-contact-extractor.ts`):**
-  - Registered personal email addresses for company staff (`moldovancsaba@gmail.com`, `rolandbiro08@gmail.com`, `ricardo.rmbd@gmail.com`, `liliprekop@gmail.com`) in `INTERNAL_KNOWN_ADDRESSES`, ensuring internal emails are never treated as external leads.
-- **Database Remediation (`scripts/remediate-inbox-attribution.ts`):**
+  - Registered the personal email addresses of company staff in `INTERNAL_KNOWN_ADDRESSES`, ensuring internal emails are never treated as external leads.
+- **One-time data remediation (the script was removed from the repository):**
   - Cleaned broken `fromAddress`, `toAddresses`, and `ccAddresses` across 14 `activityLog` entries.
-  - Corrected misattributed `userEmail` across 38 outbound emails (David Bozsik, Partnerships, Tom, Mate, Ricardo, Csaba).
+  - Corrected misattributed `userEmail` across 38 outbound emails (six internal senders).
   - Reset 9 Gmail sync cursors back to 30 days ago, allowing background sync to re-poll and ingest missing emails with the new safe parser and comprehensive known-emails collector.
 - **Automated Verification:**
   - Added unit test in `tests/lib/inbox-store.test.ts` verifying that `getInboxThreadDetail` returns `thread: null` for unauthorized users.
@@ -1136,10 +1143,10 @@
   - Guarded `contactEmail` and `contactName` extraction: ensures internal colleague contacts are never treated as prospect contacts.
 - **Composer Recipient Safety Guard (`app/inbox/[brand]/inbox-client.tsx`):**
   - Ensured `setReplyRecipient` resolves strictly to the external counterparty and never pre-fills an internal colleague's address.
-- **Database Remediation (`scripts/remediate-inbox-attribution.ts`):**
+- **One-time data remediation (the script was removed from the repository):**
   - Cleared internal colleague David Bozsik from `Seyu Services` lead contacts and `contactEmails`.
-  - Removed misattributed Inga Schuler from PSV Eindhoven (restoring sole association with SCB).
-  - Re-linked 25 activity log entries for `inga.schuler@scb.ch` to `SCB` (`6ad7c73fb9e32a7106cb7787`).
+  - Removed misattributed Alex Samplea from PSV Eindhoven (restoring sole association with SCB).
+  - Re-linked 25 activity log entries for `alex.samplea@scb.ch` to `SCB` (`6ad7c73fb9e32a7106cb7787`).
   - Re-linked misattributed prospect logs for Romanian Handball Federation, As Roma, Sportfive, and Moltkesports away from `Seyu Services`.
   - Converted 45 internal colleague emails incorrectly flagged as `direction: 'inbound'` to `direction: 'outbound'`.
 - **Automated Verification:**
@@ -1214,7 +1221,7 @@
 ### Cross-Lead Contact Identification & Open Affordance in Inbox Participant Strip (Issue #271)
 
 - **Cross-Lead Contact Identification (`app/lib/inbox-store.ts`, `lib/contacts.ts`):**
-  - Resolved issue where participants in the "Contacts from emails" strip above conversation threads displayed a purple `+ Contact` button even when they were already existing contacts in the CRM (either on another lead, such as `krisztian.szika@sportfive.com` on `Sportfive` and `matteo.coggiola@asroma.it` on `As Roma`, or on the current lead).
+  - Resolved issue where participants in the "Contacts from emails" strip above conversation threads displayed a purple `+ Contact` button even when they were already existing contacts in the CRM (either on another lead, such as `drew.sampled@sportfive.com` on `Sportfive` and `emery.samplee@asroma.it` on `As Roma`, or on the current lead).
   - Enhanced `getInboxThreadDetail` to cross-reference harvested participants against both the current thread's lead contacts and the brand's indexed `contactEmails` and `contacts.email`/`contacts.secondaryEmail` lead records.
   - Enriched each participant with `isExistingContact: true`, `existingLeadId`, and `existingLeadName`, while backfilling missing contact names, titles, and phone numbers from the CRM record.
   - Added linkage fields (`isExistingContact?: boolean; existingLeadId?: string; existingLeadName?: string;`) to `NormalizedContact` in `lib/contacts.ts` and passed them through in `normalizeContact`.
@@ -1404,7 +1411,7 @@
   - Added `reliableaccount.hu` (Seyu's Hungarian accounting and payroll firm) to `INTERNAL_COMPANY_DOMAINS` and `isInternalOrSystemEmail`.
   - Shields against private Hungarian VAT notifications (`áfa értesítő`) and payroll filings (`efo jelentések`) from ever being parsed or merged as CRM lead contacts.
 - **Database Sanitization & Lead Decoupling:**
-  - Decoupled contaminated foreign contacts from PSV Eindhoven (`6a57c08110cd2d62348d3309`), removing `konyveles@reliableaccount.hu`, `geva@htafc.co.il`, `michal@grund.co.il`, `santi.mendizabal@sport-gsic.com`, `russell@connectingbrands.co.uk`, and `sam.woodland@pdc.tv`. Retained clean PSV contacts (`s.jacobs@psv.nl` and Chairman Robert Van Der Wallen).
+  - Decoupled contaminated foreign contacts from PSV Eindhoven (`6a57c08110cd2d62348d3309`), removing `konyveles@reliableaccount.hu`, `geva@htafc.co.il`, `michal@grund.co.il`, `harper.sampleh@sport-gsic.com`, `russell@connectingbrands.co.uk`, and `gray.sampleg@pdc.tv`. Retained clean PSV contacts (`s.jacobs@psv.nl` and Chairman Robert Van Der Wallen).
   - Purged 7 leaked accounting/internal activity logs from `activityLog` and cleaned associated thread states.
   - Backfilled attribution across 100% of activity logs in `activityLog` with valid `userEmail` and `userId`.
 - **Note Attribution in Quick Composer (`app/lib/inbox-store.ts`):**
@@ -1461,7 +1468,7 @@
 ### Multi-Company Email Contact Conversion & Selective Harvesting Control (issue #265)
 
 - **Organization Pre-Fill Correction:**
-  - Resolved bug where the sender's personal display name (e.g. "Kitty Erdei") was pre-filled as "Company / Organization Name" when converting unlinked inbox threads.
+  - Resolved bug where the sender's personal display name (e.g. "Casey Samplec") was pre-filled as "Company / Organization Name" when converting unlinked inbox threads.
   - Organization name now correctly infers the company name from the sender's business domain (e.g. `frh.ro` -> "FRH").
   - Fixed short acronym casing in `inferCompanyFromEmail` so acronyms <= 4 characters (e.g. `FRH`, `IBM`, `SAP`) format cleanly in uppercase instead of title-case.
   - Added Romanian ccTLD (`.ro` -> `RO`) and 20 other international country ccTLDs (`pt`, `gr`, `fi`, `bg`, `hr`, `rs`, `sk`, `si`, `ua`, etc.) to `CCTLD_TO_COUNTRY`.

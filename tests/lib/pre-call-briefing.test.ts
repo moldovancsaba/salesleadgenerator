@@ -24,7 +24,7 @@ describe('generatePreCallBriefing', () => {
         {
           name: 'Jean-Luc Dubois',
           role: 'Commercial Director',
-          email: 'jl.dubois@ol.fr',
+          email: 'blair.sampleb@ol.fr',
           linkedin: 'https://linkedin.com/in/jldubois',
           isDecisionMaker: true,
           buyingRole: 'economic_buyer',
@@ -54,7 +54,7 @@ describe('generatePreCallBriefing', () => {
     expect(briefing.prospect.decisionMaker).toBeDefined();
     expect(briefing.prospect.decisionMaker?.name).toBe('Jean-Luc Dubois');
     expect(briefing.prospect.decisionMaker?.title).toBe('Commercial Director');
-    expect(briefing.prospect.decisionMaker?.email).toBe('jl.dubois@ol.fr');
+    expect(briefing.prospect.decisionMaker?.email).toBe('blair.sampleb@ol.fr');
     expect(briefing.prospect.decisionMaker?.linkedinUrl).toBe('https://linkedin.com/in/jldubois');
 
     // Tech pitch & questions

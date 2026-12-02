@@ -703,7 +703,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
         subject: 'Selfie Event Setup',
         bodyExcerpt: 'Details for Saturday',
         from: 'rep@cogmap.com',
-        to: ['inga.schuler@scb.ch'],
+        to: ['alex.samplea@scb.ch'],
         userEmail: 'rep@cogmap.com',
         createdAt: new Date(),
       });
@@ -714,10 +714,10 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
 
       expect(res.threads.length).toBe(1);
       const thread = res.threads[0];
-      // Counterparty must be external recipient (Inga Schuler), NEVER the rep who sent it
-      expect(thread.senderEmail).toBe('inga.schuler@scb.ch');
-      expect(thread.contactEmail).toBe('inga.schuler@scb.ch');
-      expect(thread.senderDisplayName).toContain('Inga Schuler');
+      // Counterparty must be external recipient (Alex Samplea), NEVER the rep who sent it
+      expect(thread.senderEmail).toBe('alex.samplea@scb.ch');
+      expect(thread.contactEmail).toBe('alex.samplea@scb.ch');
+      expect(thread.senderDisplayName).toContain('Alex Samplea');
     });
 
     it('strictly resolves external counterparty when an internal colleague emails a prospect and CCs the active rep', async () => {
@@ -728,7 +728,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
         inboxSettings: { includeCcThreads: true },
       };
 
-      // Email sent by internal colleague David Bozsik to external Inga Schuler, CCing coo@seyuselfies.com
+      // Email sent by internal colleague David Bozsik to external Alex Samplea, CCing coo@seyuselfies.com
       mockActivityDocs.push({
         _id: 'act_colleague_outreach',
         brand: 'seyu',
@@ -739,7 +739,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
         subject: 'Re: DU BIST EIN SUPERFAN!',
         bodyExcerpt: 'Hi Inga, thank you...',
         fromAddress: 'david.bozsik@seyuselfies.com',
-        toAddresses: ['inga.schuler@scb.ch'],
+        toAddresses: ['alex.samplea@scb.ch'],
         ccAddresses: ['coo@seyuselfies.com', 'partnerships@seyuselfies.com'],
         userEmail: 'coo@seyuselfies.com',
         createdAt: new Date(),
@@ -751,10 +751,10 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
 
       expect(res.threads.length).toBe(1);
       const thread = res.threads[0];
-      // Counterparty MUST be external prospect Inga Schuler, NEVER internal colleague David Bozsik
-      expect(thread.senderEmail).toBe('inga.schuler@scb.ch');
-      expect(thread.contactEmail).toBe('inga.schuler@scb.ch');
-      expect(thread.senderDisplayName).toContain('Inga Schuler');
+      // Counterparty MUST be external prospect Alex Samplea, NEVER internal colleague David Bozsik
+      expect(thread.senderEmail).toBe('alex.samplea@scb.ch');
+      expect(thread.contactEmail).toBe('alex.samplea@scb.ch');
+      expect(thread.senderDisplayName).toContain('Alex Samplea');
       // Must not falsely flag as needing reply since internal colleague sent the latest message
       expect(thread.needsReply).toBe(false);
     });
@@ -912,7 +912,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
           id: 'lead_frh',
           entity_name: 'FRH',
           url: 'https://frh.ro',
-          contacts: [{ name: 'Kitty Erdei', email: 'kitty.erdei@frh.ro' }],
+          contacts: [{ name: 'Casey Samplec', email: 'casey.samplec@frh.ro' }],
         },
       ];
 
@@ -925,9 +925,9 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
         type: 'email-inbound',
         direction: 'inbound',
         subject: 'Partnership discussion',
-        from: 'kitty.erdei@frh.ro',
+        from: 'casey.samplec@frh.ro',
         to: ['tamas.sebestyen@seyuselfies.com'],
-        cc: ['partner@externalagency.com', 'radu.popescu@frh.ro'],
+        cc: ['partner@externalagency.com', 'finley.samplef@frh.ro'],
         body: 'Hello team, let us review the schedule.',
         createdAt: new Date('2026-10-18T15:00:00Z'),
       });
@@ -942,7 +942,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
       expect(seyContacts).toHaveLength(0);
       const agencyContacts = leadContacts.filter((c: any) => c.email.includes('externalagency.com'));
       expect(agencyContacts).toHaveLength(0);
-      expect(leadContacts.some((c: any) => c.email === 'radu.popescu@frh.ro')).toBe(true);
+      expect(leadContacts.some((c: any) => c.email === 'finley.samplef@frh.ro')).toBe(true);
     });
 
     it('enforces privacy gate: denies access to unauthorized users for colleague email threads', async () => {
@@ -953,7 +953,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
         inboxSettings: { includeCcThreads: false, includeAssignedLeadThreads: false },
       };
 
-      // Email between David Bozsik and Inga Schuler at SC Bern
+      // Email between David Bozsik and Alex Samplea at SC Bern
       mockActivityDocs.push({
         _id: 'act_david_scb',
         brand: 'seyu',
@@ -964,7 +964,7 @@ describe('inbox-store (Issue 257: Unified Communication Center)', () => {
         subject: 'Re: SC Bern Partnership',
         bodyExcerpt: 'Hi Inga, see proposal...',
         fromAddress: 'david.bozsik@seyuselfies.com',
-        toAddresses: ['inga.schuler@scb.ch'],
+        toAddresses: ['alex.samplea@scb.ch'],
         ccAddresses: ['coo@seyuselfies.com'],
         createdAt: new Date(),
       });

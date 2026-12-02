@@ -70,7 +70,7 @@ describe('email-contact-extractor', () => {
     });
 
     it('formats short acronyms in uppercase (FRH, IBM, SAP)', () => {
-      const res = inferCompanyFromEmail('kitty.erdei@frh.ro');
+      const res = inferCompanyFromEmail('casey.samplec@frh.ro');
       expect(res).toEqual({
         domain: 'frh.ro',
         companyName: 'FRH',
@@ -102,12 +102,12 @@ describe('email-contact-extractor', () => {
 
   describe('isSameEmailDomain', () => {
     it('returns true for emails with identical private company domain', () => {
-      expect(isSameEmailDomain('kitty.erdei@frh.ro', 'secretary@frh.ro')).toBe(true);
+      expect(isSameEmailDomain('casey.samplec@frh.ro', 'secretary@frh.ro')).toBe(true);
       expect(isSameEmailDomain('alice@acme.com', 'bob@acme.com')).toBe(true);
     });
 
     it('returns false for emails with different company domains', () => {
-      expect(isSameEmailDomain('kitty.erdei@frh.ro', 'tamas.sebestyen@seyuselfies.com')).toBe(false);
+      expect(isSameEmailDomain('casey.samplec@frh.ro', 'tamas.sebestyen@seyuselfies.com')).toBe(false);
       expect(isSameEmailDomain('user@apple.com', 'user@microsoft.com')).toBe(false);
     });
 

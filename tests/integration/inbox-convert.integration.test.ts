@@ -222,33 +222,33 @@ describe('POST /api/inbox/[brand]/convert', () => {
         tenantId: 'default',
         type: 'email-inbound',
         direction: 'inbound',
-        fromAddress: '"Kitty Erdei" <kitty.erdei@frh.ro>',
+        fromAddress: '"Casey Samplec" <casey.samplec@frh.ro>',
         toAddresses: ['"Tamas Sebestyen" <tamas.sebestyen@seyuselfies.com>'],
         ccAddresses: [
           '"Csaba Moldovan" <csaba.moldovan@seyuselfies.com>',
-          '"Radu Popescu" <radu.popescu@frh.ro>',
+          '"Finley Samplef" <finley.samplef@frh.ro>',
         ],
         subject: 'FRH Collaboration Proposal',
-        bodyExcerpt: 'Good morning, please see our proposal.\n\nKitty Erdei\nFRH Commercial Director',
+        bodyExcerpt: 'Good morning, please see our proposal.\n\nCasey Samplec\nFRH Commercial Director',
         createdAt: new Date(),
       },
     ]);
 
-    // Scenario A: Converting Kitty Erdei with explicit selectedContactEmails (only frh.ro contacts)
+    // Scenario A: Converting Casey Samplec with explicit selectedContactEmails (only frh.ro contacts)
     const req = buildApiRequest('/api/inbox/cogmap/convert', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         threadId,
         action: 'create_lead',
-        selectedContactEmails: ['kitty.erdei@frh.ro', 'radu.popescu@frh.ro'],
+        selectedContactEmails: ['casey.samplec@frh.ro', 'finley.samplef@frh.ro'],
         lead: {
           entity_name: 'FRH',
           url: 'https://frh.ro',
           country: 'RO',
           contact: {
-            name: 'Kitty Erdei',
-            email: 'kitty.erdei@frh.ro',
+            name: 'Casey Samplec',
+            email: 'casey.samplec@frh.ro',
             title: 'Commercial Director',
           },
         },
@@ -266,8 +266,8 @@ describe('POST /api/inbox/[brand]/convert', () => {
     expect(leadDoc?.country).toBe('RO');
 
     const savedEmails = leadDoc?.contacts.map((c: any) => c.email);
-    expect(savedEmails).toContain('kitty.erdei@frh.ro');
-    expect(savedEmails).toContain('radu.popescu@frh.ro');
+    expect(savedEmails).toContain('casey.samplec@frh.ro');
+    expect(savedEmails).toContain('finley.samplef@frh.ro');
     expect(savedEmails).not.toContain('tamas.sebestyen@seyuselfies.com');
     expect(savedEmails).not.toContain('csaba.moldovan@seyuselfies.com');
   });

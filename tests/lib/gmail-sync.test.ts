@@ -102,11 +102,11 @@ describe('resolveCounterpartyEmail (issue 216)', () => {
       resolveCounterpartyEmail(
         'outbound',
         'david.bozsik@seyuselfies.com',
-        ['partnerships@seyuselfies.com', 'inga.schuler@scb.ch'],
+        ['partnerships@seyuselfies.com', 'alex.samplea@scb.ch'],
         new Set(),
         'seyu'
       )
-    ).toBe('inga.schuler@scb.ch');
+    ).toBe('alex.samplea@scb.ch');
   });
 
   it('falls back to the first external recipient when none are in knownEmails', () => {
