@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDate, formatSafeDateTime } from '@/lib/format-date';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -366,7 +367,7 @@ export function TodayClient({ brand, label }: Props) {
             </Group>
             <Text size="xs" c="dimmed" mt={2}>
               {data?.date
-                ? new Date(data.date + 'T12:00:00Z').toLocaleDateString(undefined, {
+                ? formatSafeDate(data.date + 'T12:00:00Z', "—", undefined, {
                     weekday: 'long',
                     year: 'numeric',
                     month: 'long',
@@ -454,7 +455,7 @@ export function TodayClient({ brand, label }: Props) {
             ) : data?.inboxSummary?.lastSuccessAt ? (
               <Text size="10px" c={data.inboxSummary.isStale ? 'orange' : 'dimmed'} mt={2}>
                 Last synced{' '}
-                {new Date(data.inboxSummary.lastSuccessAt).toLocaleString(undefined, {
+                {formatSafeDateTime(data.inboxSummary.lastSuccessAt, "—", undefined, {
                   month: 'short',
                   day: 'numeric',
                   hour: '2-digit',

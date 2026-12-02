@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDate } from '@/lib/format-date';
 
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Box, Container, Title, Text, Button, Group, Stack, Textarea, Select, Loader, Paper, TextInput, TagsInput, Pill, Tooltip, Badge } from '@mantine/core'
@@ -467,7 +468,7 @@ export function OutreachTemplatesClient({ brand, label }: Props) {
                 key: 'lastUsed',
                 header: 'Last used',
                 width: 140,
-                accessor: (row) => (row.lastUsed ? new Date(row.lastUsed).toLocaleDateString() : '—'),
+                accessor: (row) => (row.lastUsed ? formatSafeDate(row.lastUsed) : '—'),
               },
             ]}
             getRowKey={(row) => row.templateId}

@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useState } from 'react';
 import { ActionIcon, Avatar, Box, Button, Group, Stack, Text, Tooltip } from '@mantine/core';
@@ -636,7 +637,7 @@ export function LeadCard({
             )}
 
             {(createdLabel || updatedLabel) && (
-              <Text size="xs" c="dimmed" title={`Created ${lead.createdAt ? new Date(lead.createdAt).toLocaleString() : '—'} · Updated ${lead.updatedAt ? new Date(lead.updatedAt).toLocaleString() : '—'}`}>
+              <Text size="xs" c="dimmed" title={`Created ${lead.createdAt ? formatSafeDateTime(lead.createdAt) : '—'} · Updated ${lead.updatedAt ? formatSafeDateTime(lead.updatedAt) : '—'}`}>
                 {createdLabel && `Created ${createdLabel}`}{createdLabel && updatedLabel && ' · '}{updatedLabel && `Updated ${updatedLabel}`}
               </Text>
             )}

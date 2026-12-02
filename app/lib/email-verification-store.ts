@@ -1,6 +1,7 @@
 import type { Db, ObjectId } from 'mongodb';
 import { checkDomain, isRoleAccount, isFreeProvider, extractDomain, statusFromMxResult } from '../../lib/email-verification';
 import type { MxLookupResult } from '../../lib/email-verification';
+import { maskEmailForLog } from '../../lib/log-sanitize';
 
 // Verifies every unique email domain among the given contact emails —
 // deduped, so two contacts sharing a domain trigger one DNS lookup, not two
@@ -54,7 +55,7 @@ export async function verifyLeadContactsAsync(
           { $set: { 'contacts.$.emailVerificationStatus': status, updatedAt: new Date() } }
         );
       } catch (error) {
-        console.error('[app/lib/email-verification-store] write-back failed', { leadId: leadId.toString(), email, error });
+        console.error('[app/lib/email-verification-store] write-back failed', { leadId: leadId.toString(), email: maskEmailForLog(email), error });
       }
     }));
   } catch (error) {

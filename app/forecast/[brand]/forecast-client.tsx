@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -1129,7 +1130,7 @@ export function ForecastClient({ brand, label }: Props) {
               getRowKey={(row) => row.stage}
             />
             {winRates.computedAt && (
-              <Text size="xs" c="dimmed" mt="xs">Last computed {new Date(winRates.computedAt).toLocaleString()}</Text>
+              <Text size="xs" c="dimmed" mt="xs">Last computed {formatSafeDateTime(winRates.computedAt)}</Text>
             )}
           </>
         )}
@@ -1190,7 +1191,7 @@ export function ForecastClient({ brand, label }: Props) {
                 {ticketSizeCalibration.wonWithoutActual > 0 && `${ticketSizeCalibration.wonWithoutActual} WON lead(s) have an estimate but no actual deal value captured yet.`}
               </Text>
             )}
-            <Text size="xs" c="dimmed" mt="xs">Last computed {new Date(ticketSizeCalibration.computedAt).toLocaleString()}</Text>
+            <Text size="xs" c="dimmed" mt="xs">Last computed {formatSafeDateTime(ticketSizeCalibration.computedAt)}</Text>
           </>
         )}
       </Paper>

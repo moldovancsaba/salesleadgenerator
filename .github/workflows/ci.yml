@@ -1,0 +1,51 @@
+name: Quality Gate
+
+on:
+  push:
+    branches: [main, dev, preview]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    name: Typecheck, Lint, GDS Audit, Unit Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify AGENTS.md and CLAUDE.md stay identical
+        run: diff -q AGENTS.md CLAUDE.md
+
+      - name: TypeScript typecheck
+        run: npx tsc --noEmit
+
+      - name: ESLint zero-warning check
+        run: npm run lint -- --max-warnings=0
+
+      - name: GDS style compliance audit
+        run: npm run audit:gds-style
+
+      - name: Validation smoke suite
+        run: npm run test:smoke
+
+      - name: Vitest unit suite
+        run: npx vitest run
+
+      - name: Production Next.js Webpack build
+        run: npm run vercel-build

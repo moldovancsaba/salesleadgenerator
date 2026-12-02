@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDate, formatSafeDateTime } from '@/lib/format-date';
 
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -151,7 +152,7 @@ export function QuotePortalClient({ quoteId, token }: Props) {
               </Title>
               <Text size="xs" c="dimmed" mt={4}>
                 Reference #{portal.quoteId.slice(-8).toUpperCase()} · Issued{' '}
-                {new Date(portal.createdAt).toLocaleDateString()}
+                {formatSafeDate(portal.createdAt)}
               </Text>
             </div>
             <Button
@@ -228,7 +229,7 @@ export function QuotePortalClient({ quoteId, token }: Props) {
                 </StatusBadge>
                 {portal.signedAt && (
                   <Text size="xs" c="dimmed">
-                    Signed on {new Date(portal.signedAt).toLocaleString()}
+                    Signed on {formatSafeDateTime(portal.signedAt)}
                   </Text>
                 )}
               </Group>

@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Box, Title, Text, Button, Group, Stack, Paper, TextInput, Select, MultiSelect, NumberInput, Switch, TagsInput, Loader, SegmentedControl, ActionIcon } from '@mantine/core'
@@ -348,7 +349,7 @@ export function ReportsClient({ brand, label }: Props) {
                 header: 'Last run',
                 width: 240,
                 accessor: (row) => row.lastRunAt
-                  ? `${new Date(row.lastRunAt).toLocaleString()} (${row.lastRunStatus ?? '—'})`
+                  ? `${formatSafeDateTime(row.lastRunAt)} (${row.lastRunStatus ?? '—'})`
                   : 'Never',
               },
               {

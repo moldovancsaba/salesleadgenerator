@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useEffect, useState } from 'react'
 import {
@@ -234,7 +235,7 @@ export function PromptEditorClient({ brand, label }: { brand: Brand; label: stri
                           </Group>
                         </Group>
                         <Text size="xs" c="dimmed">
-                          Last run: {info.lastRunAt ? new Date(info.lastRunAt).toLocaleString() : 'Never recorded'}
+                          Last run: {info.lastRunAt ? formatSafeDateTime(info.lastRunAt) : 'Never recorded'}
                           {info.lastEntityName ? ` · ${info.lastEntityName}` : ''}
                         </Text>
                         {info.lastError && (

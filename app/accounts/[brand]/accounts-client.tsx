@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { Container, Title, Text, Group, Stack, Loader, SimpleGrid, UnstyledButton, Button, Box, TextInput, ActionIcon, Paper, Progress, Tooltip } from '@mantine/core'
@@ -237,7 +238,7 @@ export function AccountsClient({ brand, label, currency }: Props) {
                       </StatusBadge>
                     )}
                   </Group>
-                  <Text size="xs" c="dimmed">{new Date(act.createdAt).toLocaleString()}</Text>
+                  <Text size="xs" c="dimmed">{formatSafeDateTime(act.createdAt)}</Text>
                 </Group>
                 {act.subject && <Text size="xs" fw={600} mt={4}>{act.subject}</Text>}
                 {act.bodyExcerpt && (

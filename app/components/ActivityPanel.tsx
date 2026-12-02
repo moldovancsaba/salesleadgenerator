@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDateTime, formatSafeTime } from '@/lib/format-date';
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -963,7 +964,7 @@ export function ActivityPanel({
                     </StatusBadge>
                   )}
                 </Group>
-                <Text size="xs" c="dimmed">{new Date(entry.createdAt).toLocaleString()}</Text>
+                <Text size="xs" c="dimmed">{formatSafeDateTime(entry.createdAt)}</Text>
               </Group>
               {entry.subject && <Text size="sm" fw={500} mt={2}>{entry.subject}</Text>}
               {entry.bodyExcerpt && (
@@ -991,8 +992,8 @@ export function ActivityPanel({
               )}
               {entry.type === 'meeting-scheduled' && entry.meetingStartAt && (
                 <Text size="xs" c="dimmed" mt={2}>
-                  {new Date(entry.meetingStartAt).toLocaleString()}
-                  {entry.meetingEndAt ? ` – ${new Date(entry.meetingEndAt).toLocaleTimeString()}` : ''}
+                  {formatSafeDateTime(entry.meetingStartAt)}
+                  {entry.meetingEndAt ? ` – ${formatSafeTime(entry.meetingEndAt)}` : ''}
                   {entry.meetingBookedByEmail ? ` · Booked by ${entry.meetingBookedByEmail}` : ''}
                 </Text>
               )}

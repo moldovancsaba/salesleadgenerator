@@ -18,7 +18,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-| [#366](https://github.com/moldovancsaba/salesleadgenerator/issues/366) | chore(ci,dx,docs): Wave 3 guardrails — GitHub Actions CI, client/server import lint rule, safe date formatting, and EGM runbooks | priority: p2 | Wave 3 of Production Finalization Plan. |
+*(None currently in progress)*
 
 ## Ready (unblocked, unstarted)
 
@@ -42,6 +42,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#366](https://github.com/moldovancsaba/salesleadgenerator/issues/366) | chore(ci,dx,docs): Wave 3 guardrails — GitHub Actions CI, client/server import lint rule, safe date formatting, and EGM runbooks | Shipped to `main` in 2.4.402: added `.github/workflows/ci.yml` automating the full Rule 1 gate + `vercel-build`, added ESLint `no-restricted-imports` client/server guard, replaced 29 unguarded client date renders with `lib/format-date.ts`, masked emails in logs (`lib/log-sanitize.ts`), updated `.env.example` / `HANDOVER.md` / `docs/egm_handover.md`, and archived legacy scripts to `scripts/archive/`. |
 | [#365](https://github.com/moldovancsaba/salesleadgenerator/issues/365) | feat(ops,inbox): Wave 2 autonomous operations — staggered hourly crons, job heartbeats in /api/health, and Inbox query pushdown | Shipped to `main` in 2.4.401: staggered all 5 hourly crons (`5/15/25/35/45 * * * *`) with `maxDuration = 300`, added `lib/cron-heartbeats.ts` & `/api/health` staleness checks for crons + Gmail cursors, pushed Inbox mailbox participant filters into MongoDB before `.limit(1000)`, added `tenantFilter` on external drafts, separated `whatsappSent` counter, and stamped `actorType: AGENT` on automated `PUT` stage moves. |
 | [#364](https://github.com/moldovancsaba/salesleadgenerator/issues/364) | fix(outreach,security): Wave 1 production hardening — real attachments, rep Gmail sequences, safe HTTP retries, webhook/MCP gates, and dependency patches | Shipped to `main` in 2.4.400: wired real Document Library binary attachments into Gmail MIME & Resend, routed automated sequence steps via assigned rep Gmail + signature, disabled unsafe POST retries in `fetchWithRetry`, fixed Twilio proxy URL signature verification, hardened `management-listing`/`/api/mcp`/`/api/badge`/`/api/wallet/pass`, added E.164 phone suppression, wired Kanban->Pipedrive sync, bounded global Mongo pool, removed `mongoose`, and patched `next`/`@vercel/blob`/`zod`. |
 | [#363](https://github.com/moldovancsaba/salesleadgenerator/issues/363) | feat(admin): full CRUD for clients (create dialog, edit, guarded delete) and fix Invalid Date in Created column | Shipped to `main` in 2.4.399: always-enabled New client dialog with requirement hints, `PATCH`/`DELETE /api/admin/clients/[slug]` (slug fixed, alias-collision and non-empty/last-client delete guards), list API returns persisted records with `createdAt`, safe date rendering. |

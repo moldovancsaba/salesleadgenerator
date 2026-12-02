@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
@@ -113,7 +114,7 @@ function formatRelativeTime(dateStr: string): string {
 
 function formatFullTime(dateStr: string): string {
   if (!dateStr) return '';
-  return new Date(dateStr).toLocaleString([], {
+  return formatSafeDateTime(dateStr, "—", [], {
     month: 'short',
     day: 'numeric',
     year: 'numeric',

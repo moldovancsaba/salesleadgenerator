@@ -1,4 +1,5 @@
 "use client";
+import { formatSafeDate } from '@/lib/format-date';
 
 import { useState, useEffect } from "react";
 import { Stack, Text, Title, Loader, SimpleGrid, Group } from "@mantine/core";
@@ -106,7 +107,7 @@ export function SearchLearningPanel() {
       <SimpleGrid cols={{ base: 1, sm: 3 }}>
         <InfoCard title="Total Search Runs" value={String(data.totalRuns)} />
         <InfoCard title="Average Success Rate" value={`${Math.round(data.avgSuccessRate * 100)}%`} />
-        <InfoCard title="Last Updated" value={data.updatedAt ? new Date(data.updatedAt).toLocaleDateString() : "Never"} />
+        <InfoCard title="Last Updated" value={data.updatedAt ? formatSafeDate(data.updatedAt) : "Never"} />
       </SimpleGrid>
 
       {data.topQueries.length > 0 && (

@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.402
+
+### Production Guardrails Wave 3: GitHub Actions CI, Client/Server Lint Guard, Safe Date Rendering & EGM Runbooks (Issue #366)
+
+- **Automated GitHub Actions CI gate (`.github/workflows/ci.yml`):**
+  - Enforces `diff -q AGENTS.md CLAUDE.md`, `npx tsc --noEmit`, `npm run lint -- --max-warnings=0`, `npm run audit:gds-style`, `npm run test:smoke`, `npx vitest run`, and `npm run vercel-build` automatically on every push (`main`, `dev`, `preview`) and pull request.
+- **Client/server import boundary ESLint rule, safe UI date formatting & log PII masking (`eslint.config.mjs`, `lib/format-date.ts`, `lib/log-sanitize.ts`, `app/**/*.tsx`, `app/lib/email-verification-store.ts`):**
+  - Added `no-restricted-imports` rule blocking client components from importing server-only Node/Mongo modules as runtime values; replaced 29 unguarded `new Date(...).toLocale*` calls across 15 client views with `formatSafeDate` / `formatSafeDateTime` / `formatSafeTime` so malformed/missing timestamps never render `"Invalid Date"`; masked prospect email local-parts in error logs via `maskEmailForLog`.
+- **Canonical `.env.example` manifest, `HANDOVER.md` (`v2.4.402`), scoped-key EGM specification & script archive (`.env.example`, `HANDOVER.md`, `docs/egm_handover.md`, `scripts/archive/`):**
+  - Documented all production and optional integration environment variables in `.env.example`, refreshed `HANDOVER.md` as the steady-state `v2.4.402` production runbook, updated `docs/egm_handover.md` to standardize Level 2 autonomous agents on per-brand scoped API keys (`slg_...`), and archived historical one-off `.js` scripts into `scripts/archive/`.
+  - Added unit tests in `tests/lib/wave3-guardrails.test.ts`.
+
 ## 2.4.401
 
 ### Autonomous Operations Wave 2: Staggered Hourly Crons, Job Heartbeats in `/api/health` & Inbox Query Pushdown (Issue #365)

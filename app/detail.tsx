@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDate, formatSafeDateTime } from '@/lib/format-date';
 
 import { useState, useEffect, useCallback } from 'react';
 import type { Lead } from './types';
@@ -1621,23 +1622,23 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
           <Text size="sm">
             {(() => {
               const ts = resolveLeadLastResearchedAt(lead);
-              return ts ? new Date(ts).toLocaleString() : '—';
+              return ts ? formatSafeDateTime(ts) : '—';
             })()}
           </Text>
         </Box>
         <Box>
           <Text size="xs" c="dimmed">Assigned to</Text>
-          <Text size="sm" title={lead.assignedAt ? `Changed ${new Date(lead.assignedAt).toLocaleString()}` : undefined}>
+          <Text size="sm" title={lead.assignedAt ? `Changed ${formatSafeDateTime(lead.assignedAt)}` : undefined}>
             {lead.assignedToEmail || (lead.assignedTo ? lead.assignedTo : 'Unassigned')}
           </Text>
         </Box>
         <Box>
           <Text size="xs" c="dimmed">Created</Text>
-          <Text size="sm">{lead.createdAt ? new Date(lead.createdAt).toLocaleString() : '—'}</Text>
+          <Text size="sm">{lead.createdAt ? formatSafeDateTime(lead.createdAt) : '—'}</Text>
         </Box>
         <Box>
           <Text size="xs" c="dimmed">Last Updated</Text>
-          <Text size="sm">{lead.updatedAt ? new Date(lead.updatedAt).toLocaleString() : '—'}</Text>
+          <Text size="sm">{lead.updatedAt ? formatSafeDateTime(lead.updatedAt) : '—'}</Text>
         </Box>
       </SimpleGrid>
 
@@ -1753,7 +1754,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
           )}
           {pipedriveSyncLocal?.lastSyncedAt && (
             <Text size="11px" c="dimmed" mt={4}>
-              Last synced: {new Date(pipedriveSyncLocal.lastSyncedAt).toLocaleString()}
+              Last synced: {formatSafeDateTime(pipedriveSyncLocal.lastSyncedAt)}
               {pipedriveSyncLocal.dealId ? ` · Deal ID ${pipedriveSyncLocal.dealId}` : ''}
             </Text>
           )}
@@ -1888,7 +1889,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
         {lead.forecastCategoryOverriddenBy ? (
           <Text size="xs" c="dimmed" mt={4}>
             Overridden by {lead.forecastCategoryOverriddenBy}
-            {lead.forecastCategoryOverriddenAt ? `, ${new Date(lead.forecastCategoryOverriddenAt).toLocaleString()}` : ''}
+            {lead.forecastCategoryOverriddenAt ? `, ${formatSafeDateTime(lead.forecastCategoryOverriddenAt)}` : ''}
           </Text>
         ) : (
           <Text size="xs" c="dimmed" mt={4}>
@@ -2114,7 +2115,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
             </Box>
           </SimpleGrid>
           {lead.declinedAt && lead.declineReason && (
-            <Text size="xs" c="dimmed">Declined: {new Date(lead.declinedAt).toLocaleDateString()} ({lead.declineReason})</Text>
+            <Text size="xs" c="dimmed">Declined: {formatSafeDate(lead.declinedAt)} ({lead.declineReason})</Text>
           )}
         </Box>
       )}
@@ -2293,7 +2294,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
                       <Stack key={q._id} gap={2}>
                         <Group gap="xs" wrap="wrap">
                           {quoteStatusBadge(q.status)}
-                          <Text size="xs" c="dimmed">{new Date(q.createdAt).toLocaleDateString()}</Text>
+                          <Text size="xs" c="dimmed">{formatSafeDate(q.createdAt)}</Text>
                           <Button
                             size="compact-xs"
                             variant="subtle"
@@ -2301,7 +2302,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
                             href={q.viewUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            aria-label={`View quote PDF generated ${new Date(q.createdAt).toLocaleDateString()}`}
+                            aria-label={`View quote PDF generated ${formatSafeDate(q.createdAt)}`}
                           >
                             View PDF
                           </Button>

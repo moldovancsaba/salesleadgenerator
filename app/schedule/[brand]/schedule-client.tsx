@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDate, formatSafeTime } from '@/lib/format-date';
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Container, Title, Text, Stack, Group, Button, TextInput, Loader, Paper } from '@mantine/core'
@@ -8,11 +9,11 @@ type Slot = { start: string; end: string }
 type Props = { brand: string; label: string; linkToken?: string }
 
 function formatDayHeader(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
+  return formatSafeDate(iso, "—", undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 }
 
 function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  return formatSafeTime(iso, "—", undefined, { hour: 'numeric', minute: '2-digit' })
 }
 
 // Issue #207 — the first fully public, unauthenticated, prospect-facing

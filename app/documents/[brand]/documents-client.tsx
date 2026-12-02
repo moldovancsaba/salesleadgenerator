@@ -1,4 +1,5 @@
 'use client';
+import { formatSafeDate } from '@/lib/format-date';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
@@ -364,7 +365,7 @@ export function DocumentsClient({ brand, label }: Props) {
                       </Table.Td>
                       <Table.Td>
                         <Text size="xs" c="dimmed">
-                          {new Date(doc.createdAt).toLocaleDateString()}
+                          {formatSafeDate(doc.createdAt)}
                         </Text>
                       </Table.Td>
                       <Table.Td style={{ textAlign: 'right' }}>

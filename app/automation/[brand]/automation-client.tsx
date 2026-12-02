@@ -1,4 +1,5 @@
 'use client'
+import { formatSafeDateTime } from '@/lib/format-date';
 
 import { useCallback, useEffect, useState } from 'react'
 import { Box, Container, Title, Text, Button, Group, Stack, TextInput, NumberInput, Select, Switch, Paper } from '@mantine/core'
@@ -363,7 +364,7 @@ export function AutomationClient({ brand, label }: Props) {
                 header: 'Fired',
                 numeric: true,
                 width: 220,
-                accessor: (row) => `${row.firingCount ?? 0}${row.lastEvaluatedAt ? ` · last checked ${new Date(row.lastEvaluatedAt).toLocaleString()}` : ''}`,
+                accessor: (row) => `${row.firingCount ?? 0}${row.lastEvaluatedAt ? ` · last checked ${formatSafeDateTime(row.lastEvaluatedAt)}` : ''}`,
               },
               {
                 key: 'actions',
