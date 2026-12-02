@@ -1,5 +1,20 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.400
+
+### Production Hardening Wave 1: Real Email Attachments, Rep Gmail Sequences, Safe HTTP Retries & Security Gates (Issue #364)
+
+- **End-to-end Document Library binary storage & outbound email attachments (`app/documents/[brand]/documents-client.tsx`, `app/api/documents/route.ts`, `app/api/inbox/[brand]/attachments/route.ts`, `lib/blob-storage.ts`, `lib/gmail-send.ts`, `lib/outreach-send.ts`):**
+  - Captures actual file bytes (`FileReader` -> base64 / Vercel Blob `uploadDocumentBlob`), loads binary buffers via `loadStoredDocumentBuffer`, and attaches selected collateral as RFC 2046 `multipart/mixed` base64 MIME parts in Gmail sends and `attachments` in Resend sends.
+- **Assigned-rep Google mailbox & signature routing on automated sequence steps (`lib/outreach-send.ts`):**
+  - Automated cadence emails (`source.kind === 'cadence'`) now route through `lead.assignedTo`'s connected Google account (`messages.send`) with their synced `sendAs` signature and RFC 2822 thread context (`stepIndex > 0`), falling back to Resend (`${brand}@haho.ai`) only when no active rep Gmail is connected.
+- **Safe non-idempotent HTTP retry semantics & stage-change Pipedrive/Calendar hooks (`lib/integration-http.ts`, `app/lib/lead-actions.ts`):**
+  - `fetchWithRetry` now defaults `maxRetries: 0` on `POST`/`PUT`/`PATCH`/`DELETE` unless an `Idempotency-Key` header or explicit `retryUnsafeMethods: true` is passed, preventing duplicate outbound emails, WhatsApp sends, or duplicate CRM records on slow responses.
+  - Kanban/Detail stage transitions (`WON`, `LOST`, `PROPOSAL`, `ENGAGED`) automatically trigger non-blocking `syncLeadWithPipedrive` and clean up pending Google Calendar task reminders when moving to `LOST`.
+- **Webhook, MCP, public rate-limit, E.164 suppression & dependency hardening (`app/api/webhooks/management-listing/route.ts`, `app/api/webhooks/whatsapp/route.ts`, `app/api/mcp/route.ts`, `app/api/badge/route.ts`, `app/api/wallet/pass/route.ts`, `lib/public-rate-limit.ts`, `lib/suppression.ts`, `lib/mongodb.ts`, `package.json`):**
+  - Reconstructs public forwarded URLs (`x-forwarded-proto` / `x-forwarded-host`) for Twilio `X-Twilio-Signature` verification behind Vercel proxies; fail-closes `/api/webhooks/management-listing` in production with `timingSafeEqual`; auth-gates `/api/mcp` discovery + passes `getTenantId`; rate-limits `/api/badge` & `/api/wallet/pass`; adds E.164 `'phone'` suppression to `lib/suppression.ts`; caches `MongoClient` globally with `maxPoolSize: 10`; removes unused runtime `mongoose` and upgrades `next` (`^16.4.6`), `@vercel/blob` (`^2.9.0`), and transitive `zod` (`^4.6.7`) (eliminating all critical/moderate/low production advisories; remaining transitive `joi` inside `passkit-generator@3.7.0` has no upstream semver-forward patch).
+  - Added unit tests in `tests/lib/wave1-production-hardening.test.ts`.
+
 ## 2.4.399
 
 ### Admin Clients: Full CRUD and Created Date Fix (Issue #363)

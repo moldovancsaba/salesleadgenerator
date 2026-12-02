@@ -4,7 +4,7 @@
 
 import type { Db } from 'mongodb';
 
-export type SuppressionKind = 'email' | 'domain';
+export type SuppressionKind = 'email' | 'domain' | 'phone';
 
 export type SuppressionReason =
   | 'unsubscribed'
@@ -60,7 +60,49 @@ export function normalizeSuppressionTarget(raw: string): { kind: SuppressionKind
     return { kind: 'domain', target: trimmed };
   }
 
+  // Phone format (E.164): e.g. "+36305551234" or "whatsapp:+36 30 555 1234"
+  const withoutWa = trimmed.replace(/^whatsapp:/i, '').trim();
+  const digits = withoutWa.replace(/[^\d]/g, '');
+  if (digits.length >= 7 && digits.length <= 15 && /^[+\d\s().-]+$/.test(withoutWa)) {
+    return { kind: 'phone', target: `+${digits}` };
+  }
+
   return null;
+}
+
+/**
+ * Checks whether a phone number (normalized to E.164) is currently suppressed
+ * (e.g. after a WhatsApp STOP opt-out across any lead in the workspace).
+ */
+export async function isPhoneSuppressed(
+  db: Db,
+  brand: string,
+  tenantId: string,
+  rawPhone: string | undefined | null,
+  now?: Date
+): Promise<{ suppressed: boolean; reason?: SuppressionReason }> {
+  if (!rawPhone || typeof rawPhone !== 'string') return { suppressed: false };
+  const norm = normalizeSuppressionTarget(rawPhone);
+  if (!norm || norm.kind !== 'phone') return { suppressed: false };
+
+  const nowIso = (now ?? new Date()).toISOString();
+  await ensureSuppressionIndexes(db);
+
+  const doc = await db.collection(SUPPRESSION_COLLECTION).findOne({
+    brand,
+    tenantId,
+    kind: 'phone',
+    target: norm.target,
+    $or: [
+      { expiresAt: null },
+      { expiresAt: { $exists: false } },
+      { expiresAt: { $gt: nowIso } },
+    ],
+  });
+  if (doc) {
+    return { suppressed: true, reason: doc.reason as SuppressionReason };
+  }
+  return { suppressed: false };
 }
 
 /**

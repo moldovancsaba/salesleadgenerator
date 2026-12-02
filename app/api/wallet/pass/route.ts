@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { isAppleWalletConfigured, createAppleWalletPass, PassThemingOptions } from '@/lib/apple-wallet';
 import { resolveBrand, getBrandConfig } from '@/app/lib/brand';
 import { getLandingPageBySlug } from '@/lib/landing-page-store';
+import { capPublicField, checkPublicIpRateLimit, extractClientIp } from '@/lib/public-rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -106,19 +107,26 @@ async function handlePassGeneration(params: PassRequestParams) {
 
 export async function POST(req: NextRequest) {
   try {
+    const rl = checkPublicIpRateLimit('wallet_pass', extractClientIp(req), { maxRequests: 25, windowMs: 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many pass requests — please retry shortly' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
     const body = await req.json().catch(() => ({}));
     return await handlePassGeneration({
-      name: String(body.name || '').trim(),
-      eventName: String(body.eventName || 'Official Event Pass').trim(),
-      email: body.email ? String(body.email).trim() : undefined,
-      phone: body.phone ? String(body.phone).trim() : undefined,
-      country: body.country ? String(body.country).trim() : undefined,
-      postCode: body.postCode ? String(body.postCode).trim() : undefined,
-      venue: body.venue ? String(body.venue).trim() : undefined,
-      eventDate: body.eventDate ? String(body.eventDate).trim() : undefined,
-      brandParam: body.brand ? String(body.brand).trim() : undefined,
-      campaignParam: body.campaign ? String(body.campaign).trim() : undefined,
-      brandLabel: body.brandLabel ? String(body.brandLabel).trim() : undefined,
+      name: capPublicField(String(body.name || ''), 120) || '',
+      eventName: capPublicField(String(body.eventName || 'Official Event Pass'), 160) || 'Official Event Pass',
+      email: body.email ? capPublicField(String(body.email), 160) : undefined,
+      phone: body.phone ? capPublicField(String(body.phone), 40) : undefined,
+      country: body.country ? capPublicField(String(body.country), 80) : undefined,
+      postCode: body.postCode ? capPublicField(String(body.postCode), 32) : undefined,
+      venue: body.venue ? capPublicField(String(body.venue), 160) : undefined,
+      eventDate: body.eventDate ? capPublicField(String(body.eventDate), 80) : undefined,
+      brandParam: body.brand ? capPublicField(String(body.brand), 64) : undefined,
+      campaignParam: body.campaign ? capPublicField(String(body.campaign), 100) : undefined,
+      brandLabel: body.brandLabel ? capPublicField(String(body.brandLabel), 120) : undefined,
     });
   } catch (err: any) {
     console.error('[wallet-pass-route] Error generating pass via POST:', err);
@@ -131,19 +139,26 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
+    const rl = checkPublicIpRateLimit('wallet_pass', extractClientIp(req), { maxRequests: 25, windowMs: 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many pass requests — please retry shortly' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
     const { searchParams } = new URL(req.url);
     return await handlePassGeneration({
-      name: String(searchParams.get('name') || '').trim(),
-      eventName: String(searchParams.get('eventName') || 'Official Event Pass').trim(),
-      email: searchParams.get('email') ? String(searchParams.get('email')).trim() : undefined,
-      phone: searchParams.get('phone') ? String(searchParams.get('phone')).trim() : undefined,
-      country: searchParams.get('country') ? String(searchParams.get('country')).trim() : undefined,
-      postCode: searchParams.get('postCode') ? String(searchParams.get('postCode')).trim() : undefined,
-      venue: searchParams.get('venue') ? String(searchParams.get('venue')).trim() : undefined,
-      eventDate: searchParams.get('eventDate') ? String(searchParams.get('eventDate')).trim() : undefined,
-      brandParam: searchParams.get('brand') ? String(searchParams.get('brand')).trim() : undefined,
-      campaignParam: searchParams.get('campaign') ? String(searchParams.get('campaign')).trim() : undefined,
-      brandLabel: searchParams.get('brandLabel') ? String(searchParams.get('brandLabel')).trim() : undefined,
+      name: capPublicField(searchParams.get('name'), 120) || '',
+      eventName: capPublicField(searchParams.get('eventName'), 160) || 'Official Event Pass',
+      email: capPublicField(searchParams.get('email'), 160),
+      phone: capPublicField(searchParams.get('phone'), 40),
+      country: capPublicField(searchParams.get('country'), 80),
+      postCode: capPublicField(searchParams.get('postCode'), 32),
+      venue: capPublicField(searchParams.get('venue'), 160),
+      eventDate: capPublicField(searchParams.get('eventDate'), 80),
+      brandParam: capPublicField(searchParams.get('brand'), 64),
+      campaignParam: capPublicField(searchParams.get('campaign'), 100),
+      brandLabel: capPublicField(searchParams.get('brandLabel'), 120),
     });
   } catch (err: any) {
     console.error('[wallet-pass-route] Error generating pass via GET:', err);

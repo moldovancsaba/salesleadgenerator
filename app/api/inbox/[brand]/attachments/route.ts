@@ -11,6 +11,7 @@ import {
   getValidCredential,
 } from '../../../../lib/integration-store';
 import { fetchWithRetry } from '../../../../../lib/integration-http';
+import { loadStoredDocumentBuffer } from '../../../../../lib/blob-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -54,12 +55,12 @@ export async function GET(
         $or: orClauses,
         brand,
       });
-      if (!doc || !doc.base64Data) {
+      const buffer = doc ? await loadStoredDocumentBuffer(doc) : null;
+      if (!doc || !buffer) {
         return NextResponse.json({ error: 'Document not found' }, { status: 404 });
       }
-      const buffer = Buffer.from(doc.base64Data, 'base64');
       const safeName = (doc.filename || doc.name || filename).replace(/["\r\n]/g, '_');
-      return new NextResponse(buffer, {
+      return new NextResponse(new Uint8Array(buffer), {
         status: 200,
         headers: {
           'Content-Type': doc.mimeType || 'application/pdf',

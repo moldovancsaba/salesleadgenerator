@@ -1,27 +1,37 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { getClientPromise, isMongoConfigured } from '@/lib/mongodb';
+import { getBrandConfig } from '@/app/lib/brand';
 import { mapListingToPadelLead, type PadelListing } from '@/lib/padel-listings-sync';
 
-const WEBHOOK_SECRET = process.env.MANAGEMENT_WEBHOOK_SECRET || process.env.SLG_API_KEY || '';
+function constantTimeEquals(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 /**
- * Incoming Webhook from `management` engine (Issue #302).
- * Fired whenever a listing is published, updated, or modified in Padel Africa.
- * Expected payload:
- * {
- *   event: 'listing.published' | 'listing.updated' | 'listing.quarantined',
- *   vertical: 'padel-africa',
- *   listing: PadelListing
- * }
+ * Incoming Webhook from `management` engine (Issue #302 / hardened in #364).
+ * Fired whenever a listing is published, updated, or modified in Racket.land / Padel Africa.
  */
 export async function POST(req: NextRequest) {
-  // Signature / Key verification
+  const secret = (process.env.MANAGEMENT_WEBHOOK_SECRET || process.env.SLG_API_KEY || '').trim();
   const authHeader = req.headers.get('authorization') || '';
-  const apiKey = req.headers.get('x-api-key') || '';
+  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const apiKey = (req.headers.get('x-api-key') || '').trim();
 
-  if (WEBHOOK_SECRET) {
-    const isBearerValid = authHeader === `Bearer ${WEBHOOK_SECRET}`;
-    const isKeyValid = apiKey === WEBHOOK_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        { error: 'Unauthorized: webhook secret is not configured' },
+        { status: 401 }
+      );
+    }
+  } else {
+    const isBearerValid = constantTimeEquals(bearerToken, secret);
+    const isKeyValid = constantTimeEquals(apiKey, secret);
     if (!isBearerValid && !isKeyValid) {
       return NextResponse.json({ error: 'Unauthorized webhook request' }, { status: 401 });
     }
@@ -47,9 +57,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, ignored: true, reason: `Ignored vertical: ${vertical}` });
     }
 
+    const brandCfg = await getBrandConfig('racket-land').catch(() => null);
+    const collectionName = brandCfg?.dbCollection || 'padel_africa_leads';
+
     const client = await getClientPromise();
     const db = client.db();
-    const leadsColl = db.collection('padel_africa_leads');
+    const leadsColl = db.collection(collectionName);
 
     const listingId = listing.id;
     const existing = await leadsColl.findOne({ 'externalSource.listingId': listingId });
@@ -64,7 +77,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, action: 'quarantined', listingId });
     }
 
-    // Map listing
     const maxDoc = await leadsColl.find().sort({ id: -1 }).limit(1).toArray();
     const nextId = (maxDoc[0]?.id || 0) + 1;
     const leadData = mapListingToPadelLead(listing, { nextId });

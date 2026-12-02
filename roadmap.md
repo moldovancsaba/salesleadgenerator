@@ -18,7 +18,8 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-*(None currently in progress)*
+| [#365](https://github.com/moldovancsaba/salesleadgenerator/issues/365) | feat(ops,inbox): Wave 2 autonomous operations — staggered hourly crons, job heartbeats in /api/health, and Inbox query pushdown | priority: p1 | Wave 2 of Production Finalization Plan. |
+| [#366](https://github.com/moldovancsaba/salesleadgenerator/issues/366) | chore(ci,dx,docs): Wave 3 guardrails — GitHub Actions CI, client/server import lint rule, safe date formatting, and EGM runbooks | priority: p2 | Wave 3 of Production Finalization Plan. |
 
 ## Ready (unblocked, unstarted)
 
@@ -42,6 +43,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#364](https://github.com/moldovancsaba/salesleadgenerator/issues/364) | fix(outreach,security): Wave 1 production hardening — real attachments, rep Gmail sequences, safe HTTP retries, webhook/MCP gates, and dependency patches | Shipped to `main` in 2.4.400: wired real Document Library binary attachments into Gmail MIME & Resend, routed automated sequence steps via assigned rep Gmail + signature, disabled unsafe POST retries in `fetchWithRetry`, fixed Twilio proxy URL signature verification, hardened `management-listing`/`/api/mcp`/`/api/badge`/`/api/wallet/pass`, added E.164 phone suppression, wired Kanban->Pipedrive sync, bounded global Mongo pool, removed `mongoose`, and patched `next`/`@vercel/blob`/`zod`. |
 | [#363](https://github.com/moldovancsaba/salesleadgenerator/issues/363) | feat(admin): full CRUD for clients (create dialog, edit, guarded delete) and fix Invalid Date in Created column | Shipped to `main` in 2.4.399: always-enabled New client dialog with requirement hints, `PATCH`/`DELETE /api/admin/clients/[slug]` (slug fixed, alias-collision and non-empty/last-client delete guards), list API returns persisted records with `createdAt`, safe date rendering. |
 | [#353](https://github.com/moldovancsaba/salesleadgenerator/issues/353) | feat(sequences): automated WhatsApp Business Cloud or Twilio messaging channel with reply routing | Shipped to `main` in 2.4.398: added `whatsapp_business` workspace connector for Meta WhatsApp Business Cloud API (`Graph v21.0`) & Twilio WhatsApp (`lib/whatsapp-automation.ts`, `/api/integrations/whatsapp/config`), opt-in & 24h template eligibility checks with safe `wa.me` downgrade on `auto_send` sequence steps, signed `GET`/`POST /api/webhooks/whatsapp` (`X-Hub-Signature-256` & `X-Twilio-Signature`), delivery status tracking, `STOP` opt-outs, and `applyInboundReplyToLeadSequence` WhatsApp continuation (`docs/WHATSAPP_AUTOMATION.md`). |
 | [#352](https://github.com/moldovancsaba/salesleadgenerator/issues/352) | feat(inbox): direct API and webhook integration for external meeting-assistant draft sync | Shipped to `main` in 2.4.398: added fail-closed `POST /api/webhooks/meeting-assistant` (`HMAC-SHA256` or scoped `x-api-key`), workspace CRM lead & `inReplyTo`/`threadId` matching, strict sender-mailbox isolation, `mergeExternalAndGmailDrafts` deduplication against live Gmail Drafts, and rep-approved single-send Google dispatch (`lib/meeting-assistant-drafts.ts`, `docs/MEETING_ASSISTANT_WEBHOOK.md`). |

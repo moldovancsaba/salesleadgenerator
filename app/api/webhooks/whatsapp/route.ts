@@ -83,7 +83,24 @@ export async function POST(request: NextRequest): Promise<Response> {
       (storedCreds?.vendor === 'twilio' ? storedCreds.authToken : undefined) ||
       process.env.TWILIO_AUTH_TOKEN;
 
-    if (!verifyTwilioWhatsAppSignature(request.url, formParams, twilioSig, authToken)) {
+    const parsedReqUrl = new URL(request.url);
+    const pathAndQuery = `${parsedReqUrl.pathname}${parsedReqUrl.search}`;
+    const candidateUrls = new Set<string>([request.url]);
+    const fwdProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https';
+    const fwdHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() || request.headers.get('host')?.trim();
+    if (fwdHost) {
+      candidateUrls.add(`${fwdProto}://${fwdHost}${pathAndQuery}`);
+    }
+    const configuredAppUrl = (process.env.APP_URL || process.env.NEXT_PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+    if (configuredAppUrl) {
+      candidateUrls.add(`${configuredAppUrl}${pathAndQuery}`);
+    }
+    candidateUrls.add(`https://sales.haho.ai${pathAndQuery}`);
+
+    const twilioVerified = Array.from(candidateUrls).some((urlCandidate) =>
+      verifyTwilioWhatsAppSignature(urlCandidate, formParams, twilioSig, authToken)
+    );
+    if (!twilioVerified) {
       return NextResponse.json({ error: 'Invalid Twilio webhook signature' }, { status: 401 });
     }
 

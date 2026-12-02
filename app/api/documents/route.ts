@@ -11,6 +11,7 @@ import {
   validateDocumentMetadata,
   type DocumentRecord,
 } from '../../../lib/documents';
+import { isBlobConfigured, uploadDocumentBlob } from '../../../lib/blob-storage';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
     const db = client.db();
     const docs = await db
       .collection(COLLECTION)
-      .find({ tenantId, brand })
+      .find({ tenantId, brand }, { projection: { base64Data: 0 } })
       .sort({ createdAt: -1 })
       .toArray();
 
@@ -114,8 +115,24 @@ export async function POST(request: NextRequest) {
       filename: sanitizedFilename,
     });
 
+    let inlineBase64: string | undefined;
+    const normalizedMime = body.mimeType.toLowerCase();
+    if (typeof body.base64Data === 'string' && body.base64Data.trim()) {
+      const cleanedB64 = body.base64Data.trim().replace(/^data:[^;]+;base64,/, '');
+      const buf = Buffer.from(cleanedB64, 'base64');
+      if (buf.length > 0) {
+        if (isBlobConfigured()) {
+          await uploadDocumentBlob(storageKey, buf, normalizedMime);
+        }
+        // Store inline within MongoDB's 16MB BSON limit (<= 11MB raw) or whenever Blob is unconfigured
+        if (!isBlobConfigured() || buf.length <= 11 * 1024 * 1024) {
+          inlineBase64 = buf.toString('base64');
+        }
+      }
+    }
+
     const now = new Date();
-    const docToInsert = {
+    const docToInsert: Record<string, any> = {
       _id: docObjectId,
       id: docId,
       brand,
@@ -123,9 +140,10 @@ export async function POST(request: NextRequest) {
       filename: sanitizedFilename,
       displayName: sanitizedDisplayName,
       storageKey,
-      mimeType: body.mimeType.toLowerCase(),
+      mimeType: normalizedMime,
       sizeBytes: body.sizeBytes,
       uploadedBy: typeof body.uploadedBy === 'string' ? body.uploadedBy.trim() : undefined,
+      ...(inlineBase64 ? { base64Data: inlineBase64 } : {}),
       createdAt: now,
       updatedAt: now,
     };

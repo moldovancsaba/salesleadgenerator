@@ -52,6 +52,7 @@ export function DocumentsClient({ brand, label }: Props) {
   const [uploadDisplayName, setUploadDisplayName] = useState('');
   const [uploadMimeType, setUploadMimeType] = useState('application/pdf');
   const [uploadSizeBytes, setUploadSizeBytes] = useState(1024 * 100); // 100KB default
+  const [uploadBase64Data, setUploadBase64Data] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -106,6 +107,15 @@ export function DocumentsClient({ brand, label }: Props) {
     setUploadDisplayName(file.name.replace(/\.[^/.]+$/, ''));
     setUploadMimeType(file.type || 'application/pdf');
     setUploadSizeBytes(file.size);
+    setUploadBase64Data(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        const commaIdx = reader.result.indexOf(',');
+        setUploadBase64Data(commaIdx >= 0 ? reader.result.slice(commaIdx + 1) : reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
     setUploadOpened(true);
     e.target.value = '';
   }
@@ -132,6 +142,7 @@ export function DocumentsClient({ brand, label }: Props) {
           displayName: uploadDisplayName.trim() || uploadFilename.trim(),
           mimeType: uploadMimeType,
           sizeBytes: uploadSizeBytes,
+          ...(uploadBase64Data ? { base64Data: uploadBase64Data } : {}),
         }),
       });
 
@@ -143,6 +154,7 @@ export function DocumentsClient({ brand, label }: Props) {
       setUploadOpened(false);
       setUploadFilename('');
       setUploadDisplayName('');
+      setUploadBase64Data(null);
       loadDocuments();
     } catch (err: any) {
       setUploadError(err?.message || 'Failed to upload document');

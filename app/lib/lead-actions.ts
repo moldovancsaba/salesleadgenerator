@@ -530,6 +530,18 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
   // cadence-tick scheduler (#151).
   if (updateData.kanbanColumn === 'LOST' && existing.activeCadence) {
     updateData.activeCadence = null
+    if (existing.activeCadence.taskStepId) {
+      try {
+        const { deleteCalendarTaskReminder } = await import('../../lib/gcal-sync')
+        await deleteCalendarTaskReminder(db, {
+          brand,
+          tenantId,
+          taskId: String(existing.activeCadence.taskStepId),
+        })
+      } catch {
+        // Non-fatal — never block stage transition on calendar reminder cleanup
+      }
+    }
   }
 
   const updateOperation: Record<string, any> = { $set: updateData }
@@ -626,6 +638,13 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
       if (newColumn === 'LOST') await emitWebhookEvent(db, brand, 'lead.lost', eventPayload)
     } catch (error) {
       console.error('[app/lib/lead-actions] webhook emission failed', { brand, tenantId, leadId, newColumn, error })
+    }
+
+    try {
+      const { syncLeadWithPipedrive } = await import('../../lib/pipedrive-sync')
+      await syncLeadWithPipedrive(db, { brand, tenantId, leadId })
+    } catch (error) {
+      console.error('[app/lib/lead-actions] pipedrive stage sync failed', { brand, tenantId, leadId, newColumn, error })
     }
   }
 

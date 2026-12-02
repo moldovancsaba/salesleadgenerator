@@ -1,6 +1,6 @@
 {
   "name": "slg-leads",
-  "version": "2.4.399",
+  "version": "2.4.400",
   "private": true,
   "bin": {
     "slg-mcp": "./bin/slg-mcp.js"
@@ -29,15 +29,14 @@
     "@sovereignsquad/gds-core": "^6.8.0",
     "@sovereignsquad/gds-theme": "^6.8.0",
     "@tabler/icons-react": "^3.45.0",
-    "@vercel/blob": "^2.8.0",
+    "@vercel/blob": "^2.9.0",
     "dayjs": "^1.11.21",
     "dotenv": "^17.4.2",
     "driver.js": "^1.8.0",
     "jose": "^6.2.4",
     "jsqr": "^1.4.0",
     "mongodb": "^6.20.0",
-    "mongoose": "^9.8.0",
-    "next": "^16.3.6",
+    "next": "^16.4.6",
     "passkit-generator": "^3.7.0",
     "postcss": "^8.5.23",
     "postcss-preset-mantine": "^1.18.0",
@@ -57,11 +56,16 @@
     "@types/react-dom": "^19.2.3",
     "@vitest/coverage-v8": "^4.1.11",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.3.6",
+    "eslint-config-next": "^16.4.6",
     "mongodb-memory-server": "^11.2.0",
     "standardwebhooks": "^1.0.0",
     "tsx": "^4.7.0",
     "typescript": "^6.0.3",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    }
   }
 }

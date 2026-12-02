@@ -25,8 +25,9 @@ import { getBrandConfig } from '../app/lib/brand';
 import { ACTIVITY_LOG_COLLECTION, ensureActivityLogIndexes, truncateBody } from '../app/lib/activity-log-store';
 import { isRecipientSuppressed } from './suppression';
 import { deduplicateDocumentIds, resolveDocumentAttachmentRefs, type DocumentRecord } from './documents';
+import { loadStoredDocumentBuffer } from './blob-storage';
 import { getUserConnection, getValidCredential } from '../app/lib/integration-store';
-import { buildRfc2822Message, sendGmailMessage } from './gmail-send';
+import { buildRfc2822Message, sendGmailMessage, type Rfc2822Attachment } from './gmail-send';
 import { appendSignatureToBody, resolveSignatureForSender } from './gmail-signature';
 import { resolveLeadThreadContext, formatReSubject, type LeadThreadContext } from './gmail-threading';
 
@@ -340,10 +341,12 @@ export async function dispatchOutreachEmail(
   let subject = template.subject ? interpolateTemplate(template.subject, personalizationContext) : '';
   const body = interpolateTemplate(template.body, personalizationContext);
 
-  // Issue #243: Threaded conversations. If replying in thread and subject is empty,
-  // resolve previous thread context and prefill subject as "Re: <previous subject>".
+  // Issue #243 / #364: Threaded conversations for manual replies and follow-up sequence steps.
   let threadContext: LeadThreadContext | null = null;
-  if (source.kind === 'manual' && source.replyInThread !== false) {
+  if (
+    (source.kind === 'manual' && source.replyInThread !== false) ||
+    (source.kind === 'cadence' && source.stepIndex > 0)
+  ) {
     try {
       threadContext = await resolveLeadThreadContext(db, leadId, context.brand, context.tenantId);
       if ((!subject || !subject.trim()) && threadContext?.subject) {
@@ -436,13 +439,13 @@ export async function dispatchOutreachEmail(
     }
   }
 
-  // CRM Invariant / Predecessor Handoff 11 (issue #243): Attachment reference verification.
-  // Fails closed: if any referenced document in the template or send source is missing from
-  // the document library, block send with ATTACHMENT_MISSING before provider dispatch.
+  // CRM Invariant / Predecessor Handoff 11 (issue #243 / #364): Attachment reference verification
+  // and binary payload loading for real Gmail MIME + Resend attachment delivery.
   const requestedDocumentIds = deduplicateDocumentIds([
     ...(template.documentIds || []),
     ...(source.documentIds || []),
   ]);
+  const loadedAttachments: Rfc2822Attachment[] = [];
   if (requestedDocumentIds.length > 0) {
     const rawDocs = await db.collection('documents').find({
       brand: context.brand,
@@ -451,9 +454,11 @@ export async function dispatchOutreachEmail(
     }).toArray();
 
     const docLookup = new Map<string, DocumentRecord>();
+    const rawByDocId = new Map<string, Record<string, any>>();
     for (const d of rawDocs) {
       const docId = d.id || d._id?.toString();
       if (docId) {
+        rawByDocId.set(docId, d);
         docLookup.set(docId, {
           id: docId,
           brand: d.brand,
@@ -486,6 +491,20 @@ export async function dispatchOutreachEmail(
       });
       return { sent: false, reason, outreachLogId };
     }
+
+    for (const ref of attachmentResolution.attachments || []) {
+      const rawDoc = rawByDocId.get(ref.documentId);
+      if (rawDoc) {
+        const buf = await loadStoredDocumentBuffer(rawDoc);
+        if (buf && buf.length > 0) {
+          loadedAttachments.push({
+            filename: ref.filename,
+            mimeType: ref.mimeType || 'application/octet-stream',
+            content: buf,
+          });
+        }
+      }
+    }
   }
 
   // Idempotency-Key, not a duplicate send. Cadence: a retried cron tick
@@ -508,17 +527,31 @@ export async function dispatchOutreachEmail(
   let usedTransport: 'gmail' | 'resend' = 'resend';
   let fromAddress: string | undefined;
 
-  // Issue #241 / #357: Resolve the active Gmail connection & sendAs alias signature once so
-  // compose, preview, and delivery use the exact signature for the selected sender identity.
+  // Issue #241 / #357 / #364: Resolve the active Gmail connection & sendAs alias signature for
+  // BOTH manual rep sends AND automated cadence sends when the lead's assigned rep has connected Google.
+  const candidateSenderUserId =
+    source.kind === 'manual'
+      ? source.senderUserId
+      : source.kind === 'cadence' && (lead.assignedTo || lead.assignedToEmail)
+      ? String(lead.assignedTo || lead.assignedToEmail)
+      : undefined;
+  const candidateSenderEmail =
+    source.kind === 'manual'
+      ? source.senderEmail
+      : source.kind === 'cadence' && typeof lead.assignedToEmail === 'string'
+      ? lead.assignedToEmail
+      : undefined;
+
   let deliveredBody = body;
   let resolvedGmailConn: Awaited<ReturnType<typeof getUserConnection>> = null;
   let resolvedSenderIdentity: ReturnType<typeof resolveSignatureForSender> | null = null;
-  if (source.kind === 'manual' && source.senderUserId) {
+  if (candidateSenderUserId) {
     try {
-      resolvedGmailConn = await getUserConnection(db, source.senderUserId, 'gmail', source.senderEmail);
+      resolvedGmailConn = await getUserConnection(db, candidateSenderUserId, 'gmail', candidateSenderEmail);
       if (resolvedGmailConn) {
-        resolvedSenderIdentity = resolveSignatureForSender(resolvedGmailConn, source.senderEmail);
-        if (source.includeSignature !== false && resolvedSenderIdentity.signatureText) {
+        resolvedSenderIdentity = resolveSignatureForSender(resolvedGmailConn, candidateSenderEmail);
+        const shouldIncludeSig = source.kind === 'manual' ? source.includeSignature !== false : true;
+        if (shouldIncludeSig && resolvedSenderIdentity.signatureText) {
           deliveredBody = appendSignatureToBody(body, resolvedSenderIdentity.signatureText);
         }
       }
@@ -527,34 +560,42 @@ export async function dispatchOutreachEmail(
     }
   }
 
-  // Issue #243: Determine threading headers and Gmail threadId
-  const threadId = source.kind === 'manual' && source.replyInThread !== false
-    ? (source.threadId || threadContext?.threadId)
+  // Issue #243 / #364: Determine threading headers and Gmail threadId
+  const allowThreadReply =
+    (source.kind === 'manual' && source.replyInThread !== false) ||
+    (source.kind === 'cadence' && source.stepIndex > 0);
+  const threadId = allowThreadReply
+    ? (source.kind === 'manual' ? source.threadId || threadContext?.threadId : threadContext?.threadId)
     : undefined;
-  const inReplyTo = source.kind === 'manual' && source.replyInThread !== false
-    ? (source.inReplyTo || threadContext?.inReplyTo)
+  const inReplyTo = allowThreadReply
+    ? (source.kind === 'manual' ? source.inReplyTo || threadContext?.inReplyTo : threadContext?.inReplyTo)
     : undefined;
-  const references = source.kind === 'manual' && source.replyInThread !== false
-    ? (source.references || threadContext?.references || inReplyTo)
+  const references = allowThreadReply
+    ? (source.kind === 'manual'
+        ? source.references || threadContext?.references || inReplyTo
+        : threadContext?.references || inReplyTo)
     : undefined;
 
   let rfcMessageId: string | undefined;
 
-  // Issue #248 / #252 / #357: If this is a manual send and the sales rep has connected personal
-  // Google / Gmail account(s), route via the chosen account's Gmail REST API (messages.send).
-  if (source.kind === 'manual' && source.senderUserId) {
+  // Issue #248 / #252 / #357 / #364: Route via connected Google / Gmail REST API (messages.send)
+  // for manual sends and for automated cadence sends owned by a connected rep.
+  if (candidateSenderUserId) {
     try {
-      const userConn = resolvedGmailConn ?? await getUserConnection(db, source.senderUserId, 'gmail', source.senderEmail);
+      const userConn =
+        resolvedGmailConn ?? (await getUserConnection(db, candidateSenderUserId, 'gmail', candidateSenderEmail));
       if (userConn && userConn.status === 'active') {
         usedTransport = 'gmail';
         const accessToken = await getValidCredential(db, userConn);
         const repFromEmail =
           resolvedSenderIdentity?.fromEmail ||
-          source.senderEmail ||
+          candidateSenderEmail ||
           userConn.userEmail ||
           userConn.providerAccountLabel ||
           'me';
-        const senderDisplayName = resolvedSenderIdentity?.displayName || source.senderName;
+        const senderDisplayName =
+          resolvedSenderIdentity?.displayName ||
+          (source.kind === 'manual' ? source.senderName : undefined);
         fromAddress = repFromEmail;
         const { messageText, messageId } = buildRfc2822Message({
           from: { name: senderDisplayName, email: repFromEmail },
@@ -563,6 +604,7 @@ export async function dispatchOutreachEmail(
           bodyText: deliveredBody,
           inReplyTo,
           references,
+          ...(loadedAttachments.length > 0 ? { attachments: loadedAttachments } : {}),
         });
         rfcMessageId = messageId;
         const gmailResult = await sendGmailMessage({
@@ -578,8 +620,7 @@ export async function dispatchOutreachEmail(
     }
   }
 
-  // Fallback to Resend for cadence sends, quotes, or manual sends where the user
-  // has not connected their personal Gmail (or if Gmail send wasn't used).
+  // Fallback to Resend for quotes, or for cadence/manual sends when no rep Gmail connection is active.
   if (usedTransport === 'resend' && !sendError) {
     if (!isResendSendConfigured()) {
       sendError = 'Email sending is not configured for this environment';
@@ -593,6 +634,13 @@ export async function dispatchOutreachEmail(
         };
         if (inReplyTo) resendHeaders['In-Reply-To'] = inReplyTo;
         if (references) resendHeaders['References'] = references;
+        const resendAttachments =
+          loadedAttachments.length > 0
+            ? loadedAttachments.map((att) => ({
+                filename: att.filename,
+                content: att.content,
+              }))
+            : undefined;
 
         const { data, error } = await resend.emails.send(
           {
@@ -601,6 +649,7 @@ export async function dispatchOutreachEmail(
             subject,
             text: deliveredBody,
             headers: resendHeaders,
+            ...(resendAttachments ? { attachments: resendAttachments } : {}),
           },
           { idempotencyKey }
         );
@@ -616,6 +665,7 @@ export async function dispatchOutreachEmail(
                 text: deliveredBody,
                 headers: resendHeaders,
                 ...(replyTo ? { replyTo } : {}),
+                ...(resendAttachments ? { attachments: resendAttachments } : {}),
               },
               { idempotencyKey: `${idempotencyKey}-fallback` }
             );
@@ -632,11 +682,6 @@ export async function dispatchOutreachEmail(
           resendEmailId = data?.id;
         }
       } catch (err: any) {
-        // Network error, timeout, or any other throw from the SDK itself
-        // (distinct from a well-formed API error response, which resolves
-        // through `error` above without throwing) — caught here so a transient
-        // Resend outage can never abort a cron tick's whole batch, and never
-        // leaves a rep-initiated send hanging with no error surfaced either.
         sendError = err?.message || 'Resend request failed';
       }
     }
@@ -644,12 +689,12 @@ export async function dispatchOutreachEmail(
 
   let activityLogWritten = false;
   const externalId = gmailMessageId || resendEmailId;
-  if (!sendError && (source.kind === 'manual' || source.kind === 'quote') && externalId) {
+  if (!sendError && (source.kind === 'manual' || source.kind === 'quote' || usedTransport === 'gmail') && externalId) {
     activityLogWritten = await writeManualSendActivityLog(db, context, leadId, {
       resendEmailId: externalId,
       subject,
       body: deliveredBody,
-      source: 'manual',
+      source: source.kind === 'cadence' ? 'cadence' : 'manual',
       rfcMessageId,
       threadId: gmailThreadId || threadId,
       fromAddress,
@@ -673,7 +718,7 @@ export async function dispatchOutreachEmail(
     references,
     source: usedTransport,
     from: fromAddress,
-    senderUserId: source.kind === 'manual' ? source.senderUserId : undefined,
+    senderUserId: candidateSenderUserId,
     sentAutomatically,
     ...cadenceFields,
     activityLogWritten,

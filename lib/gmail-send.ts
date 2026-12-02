@@ -3,6 +3,12 @@ import { fetchWithRetry } from './integration-http';
 // Issue #248 — RFC 2822 formatting and Gmail API REST transport for sending
 // outbound emails directly from a sales rep's authenticated Google account.
 
+export type Rfc2822Attachment = {
+  filename: string;
+  mimeType: string;
+  content: Buffer;
+};
+
 export type Rfc2822MessageParams = {
   from: { name?: string; email: string };
   to: { name?: string; email: string };
@@ -12,6 +18,7 @@ export type Rfc2822MessageParams = {
   inReplyTo?: string;
   references?: string;
   date?: Date;
+  attachments?: Rfc2822Attachment[];
 };
 
 export function encodeBase64Url(input: string | Buffer): string {
@@ -133,12 +140,24 @@ export function generateMessageId(fromEmail: string): string {
   return `<slg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}@${domain}>`;
 }
 
+function chunkBase64Lines(buf: Buffer): string {
+  const b64 = buf.toString('base64');
+  const lines: string[] = [];
+  for (let i = 0; i < b64.length; i += 76) {
+    lines.push(b64.slice(i, i + 76));
+  }
+  return lines.join('\r\n');
+}
+
 export function buildRfc2822Message(params: Rfc2822MessageParams): { messageText: string; messageId: string } {
   const dateStr = (params.date || new Date()).toUTCString();
   const messageId = params.messageId || generateMessageId(params.from.email);
 
   const cleanSubject = params.subject.replace(/[\r\n]/g, ' ').trim();
   const encodedSubject = encodeRfc2047(cleanSubject);
+  const validAttachments = (params.attachments || []).filter(
+    (a) => a && Buffer.isBuffer(a.content) && a.content.length > 0
+  );
 
   const headers = [
     `From: ${formatMailbox(params.from)}`,
@@ -147,8 +166,6 @@ export function buildRfc2822Message(params: Rfc2822MessageParams): { messageText
     `Date: ${dateStr}`,
     `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=UTF-8',
-    'Content-Transfer-Encoding: quoted-printable',
   ];
 
   if (params.inReplyTo) {
@@ -159,7 +176,40 @@ export function buildRfc2822Message(params: Rfc2822MessageParams): { messageText
   }
 
   const encodedBody = encodeQuotedPrintable(params.bodyText);
-  const messageText = headers.join('\r\n') + '\r\n\r\n' + encodedBody;
+
+  if (validAttachments.length === 0) {
+    headers.push('Content-Type: text/plain; charset=UTF-8');
+    headers.push('Content-Transfer-Encoding: quoted-printable');
+    const messageText = headers.join('\r\n') + '\r\n\r\n' + encodedBody;
+    return { messageText, messageId };
+  }
+
+  const boundary = `slg_part_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  headers.push(`Content-Type: multipart/mixed; boundary="${boundary}"`);
+
+  const parts: string[] = [
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=UTF-8',
+    'Content-Transfer-Encoding: quoted-printable',
+    '',
+    encodedBody,
+  ];
+
+  for (const att of validAttachments) {
+    const safeFilename = (att.filename || 'attachment').replace(/["\r\n]/g, '_');
+    const safeMime = (att.mimeType || 'application/octet-stream').replace(/[\r\n]/g, '');
+    parts.push(
+      `--${boundary}`,
+      `Content-Type: ${safeMime}; name="${safeFilename}"`,
+      `Content-Disposition: attachment; filename="${safeFilename}"`,
+      'Content-Transfer-Encoding: base64',
+      '',
+      chunkBase64Lines(att.content)
+    );
+  }
+  parts.push(`--${boundary}--`, '');
+
+  const messageText = headers.join('\r\n') + '\r\n\r\n' + parts.join('\r\n');
   return { messageText, messageId };
 }
 

@@ -25,7 +25,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 dotenv.config({ path: path.join(__dirname, '../.env.local') });
 
-import mongoose from 'mongoose';
+import { MongoClient } from 'mongodb';
 import { backfillTitleNormalizationCollection } from '../lib/backfill-title-normalization';
 import { getAllBrandConfigs } from '../app/lib/brand';
 
@@ -43,10 +43,11 @@ async function run() {
 
   console.log(APPLY ? 'Running in APPLY mode — this will write changes.' : 'Running in DRY-RUN mode — no changes will be written. Pass --apply to write.');
   console.log('Connecting to MongoDB...');
-  await mongoose.connect(process.env.MONGODB_URI);
+  const mongoClient = new MongoClient(process.env.MONGODB_URI);
+  await mongoClient.connect();
   console.log('Connected.\n');
 
-  const db = mongoose.connection.db;
+  const db = mongoClient.db();
   const totals = { scanned: 0, updated: 0, unchanged: 0, contactsUpdated: 0 };
 
   for (const collectionName of COLLECTIONS) {
@@ -74,7 +75,7 @@ async function run() {
     console.log('\nThis was a dry run. Re-run with --apply to write these changes.');
   }
 
-  await mongoose.disconnect();
+  await mongoClient.close();
 }
 
 run().catch((err) => {

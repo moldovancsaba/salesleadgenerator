@@ -5,7 +5,7 @@ import { INTEGRATION_CONNECTIONS_COLLECTION } from '@/app/lib/integration-store'
 import { ACTIVITY_LOG_COLLECTION, ensureActivityLogIndexes, truncateBody } from '@/app/lib/activity-log-store';
 import { encryptCredentials, decryptCredentials } from './integration-crypto';
 import { fetchWithRetry } from './integration-http';
-import { isRecipientSuppressed } from './suppression';
+import { isPhoneSuppressed, isRecipientSuppressed, suppressRecipient } from './suppression';
 import { leadHasMarketingPromoOptIn } from './inbound-lead-form';
 import { applyInboundReplyToLeadSequence } from './sequence-events';
 import { tenantFilter } from './tenant';
@@ -374,6 +374,15 @@ export async function dispatchAutomatedWhatsAppStep(
     }
   }
 
+  if (params.rawPhone) {
+    const phoneSupCheck = await isPhoneSuppressed(db, params.brand, params.tenantId, params.rawPhone, now).catch(
+      () => ({ suppressed: false })
+    );
+    if (phoneSupCheck.suppressed) {
+      return { sent: false, reason: 'SEND_CANCELLED_SUPPRESSED_WHATSAPP_STOP' };
+    }
+  }
+
   const eligibility = checkWhatsAppSendEligibility({
     lead: params.lead,
     rawPhone: params.rawPhone,
@@ -724,6 +733,13 @@ export async function processNormalizedWhatsAppEvents(
         .catch(() => {});
 
       if (isOptOut) {
+        await suppressRecipient(db, {
+          brand: params.brand,
+          tenantId,
+          target: normPhone,
+          reason: 'unsubscribed',
+          now,
+        }).catch(() => {});
         await db.collection(hit.colName).updateOne(
           { _id: hit.lead._id },
           {

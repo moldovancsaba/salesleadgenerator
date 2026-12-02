@@ -1,10 +1,28 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import { resolveBrand } from '@/app/lib/brand';
+import { requireApiKey } from '@/lib/api-auth';
 import { requireBrandAccessApi } from '@/lib/require-brand-access-api';
+import { resolveSessionFromIdToken } from '@/lib/session';
+import { getTenantId } from '@/lib/tenant';
 import { MCP_TOOLS, executeMcpTool } from '@/lib/mcp/server';
 
 export const dynamic = 'force-dynamic';
+
+async function requireAnyMcpAuth(request: NextRequest): Promise<NextResponse | null> {
+  const apiKeyErr = requireApiKey(request);
+  if (!apiKeyErr) return null;
+  const scopedHeader = request.headers.get('x-api-key')?.trim();
+  if (scopedHeader && scopedHeader.startsWith('slg_')) {
+    // Allow valid brand-scoped keys on discovery by checking against default brand or session
+    const brandErr = await requireBrandAccessApi(request, 'cogmap');
+    if (!brandErr) return null;
+  }
+  const idToken = request.cookies.get('sso_id_token')?.value;
+  const claims = await resolveSessionFromIdToken(idToken);
+  if (claims) return null;
+  return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,8 +44,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 1. Tool listing — doesn't require brand-specific DB access
+    // 1. Tool listing — gated behind API key or authenticated session (#364)
     if (method === 'tools/list') {
+      const discoveryAuthErr = await requireAnyMcpAuth(request);
+      if (discoveryAuthErr) return discoveryAuthErr;
+
       return NextResponse.json({
         jsonrpc: '2.0',
         result: {
@@ -64,7 +85,6 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Authorize via API key or session cookie
       const authError = await requireBrandAccessApi(request, brand);
       if (authError) return authError;
 
@@ -81,11 +101,12 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      const tenantId = getTenantId(request);
       const client = await clientPromise;
       const db = client.db();
 
       const execResult = await executeMcpTool(db, toolName, toolArguments, {
-        tenantId: 'default',
+        tenantId,
         actorId: 'mcp-autonomous-agent',
         actorEmail: 'agent@slg.local',
       });
@@ -97,7 +118,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Method not recognized
     return NextResponse.json(
       { jsonrpc: '2.0', error: { code: -32601, message: `Method not found: ${method}` }, id },
       { status: 404 }
@@ -115,13 +135,14 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// GET affordance providing tool schema documentation for agents probing the endpoint
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const authErr = await requireAnyMcpAuth(request);
+  if (authErr) return authErr;
+
   return NextResponse.json({
-    name: 'sales-lead-generator-mcp',
-    version: '1.0.0',
-    description: 'Model Context Protocol (MCP) server for Sales Lead Generator pipeline and prospecting CRM.',
-    transport: 'HTTP JSON-RPC 2.0 (POST /api/mcp)',
+    protocol: 'Model Context Protocol (MCP)',
+    transport: 'HTTP JSON-RPC 2.0',
+    toolsCount: MCP_TOOLS.length,
     tools: MCP_TOOLS,
   });
 }

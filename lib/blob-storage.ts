@@ -35,6 +35,23 @@ export async function uploadQuotePdf(pathname: string, buffer: Buffer): Promise<
 // null) — the caller (app/lib/quotes-store.ts) treats that as a real
 // storage-layer failure, never a silent empty response.
 export async function fetchQuotePdf(pathname: string): Promise<Buffer | null> {
+  return fetchDocumentBlob(pathname);
+}
+
+export async function uploadDocumentBlob(
+  pathname: string,
+  buffer: Buffer,
+  contentType = 'application/octet-stream'
+): Promise<{ pathname: string }> {
+  const result = await put(pathname, buffer, {
+    access: 'private',
+    contentType,
+    addRandomSuffix: false,
+  });
+  return { pathname: result.pathname };
+}
+
+export async function fetchDocumentBlob(pathname: string): Promise<Buffer | null> {
   const result = await get(pathname, { access: 'private' });
   if (!result || result.statusCode !== 200 || !result.stream) return null;
 
@@ -46,4 +63,22 @@ export async function fetchQuotePdf(pathname: string): Promise<Buffer | null> {
     if (value) chunks.push(value);
   }
   return Buffer.concat(chunks);
+}
+
+/**
+ * Loads binary bytes for a Document Library record from inline `base64Data`
+ * (MongoDB) or private Vercel Blob (`storageKey`).
+ */
+export async function loadStoredDocumentBuffer(doc: Record<string, any>): Promise<Buffer | null> {
+  if (typeof doc.base64Data === 'string' && doc.base64Data.length > 0) {
+    return Buffer.from(doc.base64Data, 'base64');
+  }
+  if (typeof doc.storageKey === 'string' && doc.storageKey.trim() && isBlobConfigured()) {
+    try {
+      return await fetchDocumentBlob(doc.storageKey.trim());
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }

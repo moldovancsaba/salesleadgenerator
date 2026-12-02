@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { buildVCardString, AttendeeCardData } from '@/lib/attendee-card';
 import { resolveBrand, getBrandConfig } from '@/app/lib/brand';
 import { getLandingPageBySlug } from '@/lib/landing-page-store';
+import { capPublicField, checkPublicIpRateLimit, extractClientIp } from '@/lib/public-rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,17 +93,25 @@ function escapeXml(unsafe: string): string {
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const name = searchParams.get('name') || 'Event Attendee';
-    const email = searchParams.get('email') || undefined;
-    const phone = searchParams.get('phone') || undefined;
-    const brand = searchParams.get('brand') || undefined;
-    const campaign = searchParams.get('campaign') || undefined;
-    const eventName = searchParams.get('eventName') || 'Official Event Pass';
-    const venue = searchParams.get('venue') || '';
-    const eventDate = searchParams.get('eventDate') || '';
+    const rl = checkPublicIpRateLimit('badge', extractClientIp(req), { maxRequests: 40, windowMs: 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: 'Too many badge requests — please retry shortly' },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
 
-    let brandLabel = searchParams.get('brandLabel') || undefined;
+    const { searchParams } = new URL(req.url);
+    const name = capPublicField(searchParams.get('name'), 120) || 'Event Attendee';
+    const email = capPublicField(searchParams.get('email'), 160);
+    const phone = capPublicField(searchParams.get('phone'), 40);
+    const brand = capPublicField(searchParams.get('brand'), 64);
+    const campaign = capPublicField(searchParams.get('campaign'), 100);
+    const eventName = capPublicField(searchParams.get('eventName'), 160) || 'Official Event Pass';
+    const venue = capPublicField(searchParams.get('venue'), 160) || '';
+    const eventDate = capPublicField(searchParams.get('eventDate'), 80) || '';
+
+    let brandLabel = capPublicField(searchParams.get('brandLabel'), 120);
 
     if (brand) {
       const resolved = await resolveBrand(brand);
