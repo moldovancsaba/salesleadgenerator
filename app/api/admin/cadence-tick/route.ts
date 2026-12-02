@@ -35,8 +35,10 @@ import {
 } from '../../../../lib/scheduler-recovery'
 import { isRecipientSuppressed } from '../../../../lib/suppression'
 import { dispatchAutomatedWhatsAppStep } from '../../../../lib/whatsapp-automation'
+import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 // Matches MAX_SCAN_SIZE (app/api/admin/duplicate-scan/route.ts) / MAX_BULK_SIZE
 // (app/api/leads/bulk/route.ts)'s existing "cap a batch op, never silently
@@ -57,6 +59,7 @@ const REMINDER_NOTE_DEFAULTS: Record<'linkedin' | 'call' | 'whatsapp' | 'general
 type TickSummary = {
   processed: number
   emailsSent: number
+  whatsappSent?: number
   draftsCreated?: number
   branchesTaken?: number
   remindersSet: number
@@ -528,7 +531,7 @@ async function runCadenceTick(): Promise<TickSummary> {
           })
 
           if (waRes.sent) {
-            summary.emailsSent++
+            summary.whatsappSent = (summary.whatsappSent || 0) + 1
             const nextActive = advanceActiveCadence(cadenceForAdvance, activeForExec, now)
             const waStatus = {
               channel: 'whatsapp',
@@ -761,7 +764,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await runCadenceTick()
+    const client = await clientPromise
+    const summary = await runWithCronHeartbeat(client.db(), 'cadence-tick', () => runCadenceTick())
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/cadence-tick] GET error:', error)

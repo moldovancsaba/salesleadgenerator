@@ -6,8 +6,10 @@ import { discoverTenantIds, writeForecastSnapshot } from '../../../lib/forecast-
 import type { SnapshotSource, SnapshotWriteResult } from '../../../lib/forecast-snapshot'
 import { getAllBrandConfigs } from '../../../lib/brand'
 import type { Brand } from '../../../lib/brand'
+import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 // GET is the Vercel Cron target (automatic `Authorization: Bearer
 // $CRON_SECRET`) but also accepts the standard x-api-key admin auth for a
@@ -24,28 +26,28 @@ export async function GET(request: Request) {
   try {
     const client = await clientPromise
     const db = client.db()
-    const periodKey = isoWeekKey(new Date())
-    const source: SnapshotSource = isCronRequest(request) ? 'vercel-cron' : 'manual'
+    return await runWithCronHeartbeat(db, 'forecast-snapshot', async () => {
+      const periodKey = isoWeekKey(new Date())
+      const source: SnapshotSource = isCronRequest(request) ? 'vercel-cron' : 'manual'
 
-    // Issue #147 — derived from BRAND_CONFIG's own keys, not a hardcoded
-    // 2-brand array, so a future brand is picked up automatically.
-    const BRANDS = Object.keys(await getAllBrandConfigs()) as Brand[]
+      const BRANDS = Object.keys(await getAllBrandConfigs()) as Brand[]
 
-    const results: SnapshotWriteResult[] = []
-    for (const brand of BRANDS) {
-      const tenantIds = await discoverTenantIds(db, brand)
-      for (const tenantId of tenantIds) {
-        results.push(await writeForecastSnapshot(db, brand, tenantId, periodKey, source))
+      const results: SnapshotWriteResult[] = []
+      for (const brand of BRANDS) {
+        const tenantIds = await discoverTenantIds(db, brand)
+        for (const tenantId of tenantIds) {
+          results.push(await writeForecastSnapshot(db, brand, tenantId, periodKey, source))
+        }
       }
-    }
 
-    const failures = results.filter((r) => r.status === 'failed')
+      const failures = results.filter((r) => r.status === 'failed')
 
-    return NextResponse.json({
-      capturedAt: new Date().toISOString(),
-      periodKey,
-      results,
-      failures,
+      return NextResponse.json({
+        capturedAt: new Date().toISOString(),
+        periodKey,
+        results,
+        failures,
+      })
     })
   } catch (error: any) {
     console.error('[API:admin/forecast-snapshot] GET error:', error)

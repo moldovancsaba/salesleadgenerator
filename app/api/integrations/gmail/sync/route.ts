@@ -3,6 +3,9 @@ import clientPromise, { isMongoConfigured } from '../../../../../lib/mongodb';
 import { requireCronOrApiKey, requireApiKey } from '../../../../../lib/api-auth';
 import { getAllBrandConfigs } from '../../../../lib/brand';
 import { pollGmailForBrand } from '../../../../lib/gmail-sync-store';
+import { runWithCronHeartbeat } from '../../../../../lib/cron-heartbeats';
+
+export const maxDuration = 300;
 
 const TENANT_ID = 'default'; // matches cadence-tick's own convention
 
@@ -29,26 +32,29 @@ async function runSync() {
 
   const client = await clientPromise;
   const db = client.db();
-  const allBrandConfigs = await getAllBrandConfigs();
 
-  let processed = 0;
-  let ingested = 0;
-  let skipped = 0;
-  const failures: Array<{ brand: string; reason: string }> = [];
+  return runWithCronHeartbeat(db, 'gmail-sync', async () => {
+    const allBrandConfigs = await getAllBrandConfigs();
 
-  for (const brand of Object.keys(allBrandConfigs)) {
-    processed++;
-    try {
-      const result = await pollGmailForBrand(db, brand, TENANT_ID);
-      ingested += result.ingested;
-      skipped += result.skipped;
-      if (result.failure) failures.push({ brand, reason: result.failure });
-    } catch (error: any) {
-      failures.push({ brand, reason: error?.message || 'unexpected_error' });
+    let processed = 0;
+    let ingested = 0;
+    let skipped = 0;
+    const failures: Array<{ brand: string; reason: string }> = [];
+
+    for (const brand of Object.keys(allBrandConfigs)) {
+      processed++;
+      try {
+        const result = await pollGmailForBrand(db, brand, TENANT_ID);
+        ingested += result.ingested;
+        skipped += result.skipped;
+        if (result.failure) failures.push({ brand, reason: result.failure });
+      } catch (error: any) {
+        failures.push({ brand, reason: error?.message || 'unexpected_error' });
+      }
     }
-  }
 
-  return NextResponse.json({ ranAt: new Date().toISOString(), processed, ingested, skipped, failures });
+    return NextResponse.json({ ranAt: new Date().toISOString(), processed, ingested, skipped, failures });
+  });
 }
 
 export const dynamic = 'force-dynamic';

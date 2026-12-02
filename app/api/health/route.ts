@@ -3,6 +3,7 @@ import clientPromise from '../../../lib/mongodb'
 import { getAllBrandConfigs } from '../../lib/brand'
 import { tenantFilter } from '../../../lib/tenant'
 import { FORECAST_SNAPSHOT_COLLECTION } from '../../lib/forecast-snapshot'
+import { evaluateCronHeartbeatsHealth, type CronHeartbeatsHealthSummary } from '../../../lib/cron-heartbeats'
 
 function getTenantId(request: Request): string {
   const url = new URL(request.url);
@@ -122,7 +123,17 @@ export async function GET(request: Request) {
       // Non-fatal: snapshot freshness is informational
     }
 
-    status = dbLatencyMs > 2000 ? 'degraded' : 'ok'
+    let cronHeartbeats: CronHeartbeatsHealthSummary | null = null
+    try {
+      cronHeartbeats = await evaluateCronHeartbeatsHealth(db)
+    } catch {
+      // Non-fatal
+    }
+
+    status =
+      dbLatencyMs > 2000 || cronHeartbeats?.overall === 'degraded'
+        ? 'degraded'
+        : 'ok'
 
     return NextResponse.json({
       status,
@@ -132,6 +143,7 @@ export async function GET(request: Request) {
       tenantId: tenantId || undefined,
       tenantLeadCounts,
       lastForecastSnapshot,
+      cronHeartbeats,
       lastError,
       timestamp: new Date().toISOString(),
     })

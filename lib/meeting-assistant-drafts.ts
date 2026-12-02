@@ -4,6 +4,7 @@ import { getBrandConfig } from '@/app/lib/brand';
 import { ACTIVITY_LOG_COLLECTION } from '@/app/lib/activity-log-store';
 import { cleanHtmlBody, cleanMessageSnippet, isInternalOrSystemEmail } from './email-contact-extractor';
 import { resolveLinkedUserIdentities } from './sso-access';
+import { tenantFilter } from './tenant';
 import type { GmailDraftItem } from './gmail-drafts';
 
 export const EXTERNAL_ASSISTANT_DRAFTS_COLLECTION = 'external_assistant_drafts';
@@ -293,6 +294,7 @@ export async function listPendingExternalAssistantDraftsForUser(
 
   const cursor = db.collection(EXTERNAL_ASSISTANT_DRAFTS_COLLECTION).find({
     brand,
+    ...tenantFilter(tenantId),
     senderEmail: { $in: Array.from(allowedEmails) },
     status: 'pending',
   });
@@ -300,7 +302,6 @@ export async function listPendingExternalAssistantDraftsForUser(
     typeof cursor.sort === 'function'
       ? await cursor.sort({ updatedAt: -1 }).toArray().catch(() => [])
       : await cursor.toArray().catch(() => []);
-  void tenantId;
   return docs as unknown as ExternalAssistantDraftRecord[];
 }
 

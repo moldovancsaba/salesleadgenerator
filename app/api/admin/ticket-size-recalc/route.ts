@@ -5,8 +5,10 @@ import { getAllBrandConfigs } from '../../../lib/brand'
 import { defaultRevenueTargetCurrency } from '../../../lib/sales-settings'
 import type { SalesSettings } from '../../../lib/sales-settings'
 import { backfillTicketSizeCollection } from '../../../../lib/backfill-ticket-size'
+import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 const TENANT_ID = 'default'
 
@@ -61,7 +63,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await recalcAllBrands()
+    const client = await clientPromise
+    const result = await runWithCronHeartbeat(client.db(), 'ticket-size-recalc', () => recalcAllBrands())
     return NextResponse.json({ recalculatedAt: new Date().toISOString(), ...result })
   } catch (error: any) {
     console.error('[API:admin/ticket-size-recalc] GET error:', error)
@@ -81,7 +84,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await recalcAllBrands()
+    const client = await clientPromise
+    const result = await runWithCronHeartbeat(client.db(), 'ticket-size-recalc', () => recalcAllBrands())
     return NextResponse.json({ recalculatedAt: new Date().toISOString(), ...result })
   } catch (error: any) {
     console.error('[API:admin/ticket-size-recalc] POST error:', error)

@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.401
+
+### Autonomous Operations Wave 2: Staggered Hourly Crons, Job Heartbeats in `/api/health` & Inbox Query Pushdown (Issue #365)
+
+- **Staggered hourly cron schedules & `maxDuration = 300` (`vercel.json`, `app/api/integrations/gmail/sync/route.ts`, `app/api/admin/*-tick/route.ts`, `app/api/admin/forecast-snapshot/route.ts`, `app/api/admin/ticket-size-recalc/route.ts`):**
+  - Upgraded `cadence-tick` and `automation-tick` from once-daily (`08:00` / `09:00 UTC`) to staggered hourly schedules (`15 * * * *` and `35 * * * *`), staggered all 5 hourly crons across distinct minutes (`5`, `15`, `25`, `35`, `45 * * * *`), and added `export const maxDuration = 300` on all 7 scheduled routes.
+- **Explicit `cron_heartbeats` & silent-stop detection in `/api/health` and `/api/admin/cron-status` (`lib/cron-heartbeats.ts`, `app/api/health/route.ts`, `app/api/admin/cron-status/route.ts`, `app/api/leads/[id]/route.ts`):**
+  - Wrapped all 7 scheduled routes with `runWithCronHeartbeat` recording `lastStartedAt`, `lastSuccessAt`, `lastError`, and `lastDurationMs`, surfaced overdue crons and stale active Gmail sync cursors directly in `/api/health` (`status: 'degraded'`), and separated autonomous agent stage promotions (`actorType: 'AGENT'`) from human rep clicks in `outcomelogs`.
+- **Multi-rep Inbox query pushdown, tenant draft scoping & export truncation metadata (`app/lib/inbox-store.ts`, `app/lib/gmail-sync-store.ts`, `lib/meeting-assistant-drafts.ts`, `app/api/admin/cadence-tick/route.ts`, `app/api/outreach/engagement/route.ts`, `app/api/leads/export/route.ts`):**
+  - Resolved user mailbox identities first in `listInboxThreads` and pushed mailbox participant `$or` filters into MongoDB before `.limit(1000)` so busy team activity never evicts a rep's own threads; bounded `collectKnownBrandEmails`, enforced `tenantFilter` on `external_assistant_drafts`, added dedicated `whatsappSent` tick counting + body-projected `25,000`-row engagement analytics, and added `X-Export-Truncated` / `X-Export-Limit` headers on lead exports.
+  - Added unit tests in `tests/lib/wave2-autonomous-ops.test.ts`.
+
 ## 2.4.400
 
 ### Production Hardening Wave 1: Real Email Attachments, Rep Gmail Sequences, Safe HTTP Retries & Security Gates (Issue #364)

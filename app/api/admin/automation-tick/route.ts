@@ -3,8 +3,10 @@ import clientPromise from '../../../../lib/mongodb'
 import { requireCronOrApiKey, requireApiKey } from '../../../../lib/api-auth'
 import { getAllBrandConfigs } from '../../../lib/brand'
 import { runStaleTickForBrand } from '../../../lib/automation-store'
+import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 const TENANT_ID = 'default'
 // Same 200-per-brand-per-tick cap convention as cadence-tick's own
@@ -58,7 +60,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await runAutomationTick()
+    const client = await clientPromise
+    const summary = await runWithCronHeartbeat(client.db(), 'automation-tick', () => runAutomationTick())
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/automation-tick] GET error:', error)
@@ -78,7 +81,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const summary = await runAutomationTick()
+    const client = await clientPromise
+    const summary = await runWithCronHeartbeat(client.db(), 'automation-tick', () => runAutomationTick())
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/automation-tick] POST error:', error)

@@ -376,70 +376,9 @@ export async function listInboxThreads(
   const brandFilter: Record<string, any> = { brand };
   if (tenantId) brandFilter.tenantId = tenantId;
 
-  // 1. Fetch recent activityLog and outreach_logs entries
-  const [activityDocs, outreachDocs] = await Promise.all([
-    db.collection(ACTIVITY_LOG_COLLECTION)
-      .find(brandFilter)
-      .sort({ createdAt: -1 })
-      .limit(1000)
-      .toArray()
-      .catch(() => []),
-    db.collection('outreach_logs')
-      .find({
-        ...brandFilter,
-        activityLogWritten: { $ne: true },
-      })
-      .sort({ createdAt: -1 })
-      .limit(1000)
-      .toArray()
-      .catch(() => []),
-  ]);
-
-  // 2. Map and group messages into threads
-  const messagesByThread = new Map<string, InboxMessage[]>();
-
-  for (const doc of activityDocs) {
-    // Filter out purely internal team communications (e.g. staff weekly meetings, internal syncs)
-    if (doc.type === 'email-inbound' || doc.type === 'email-outbound') {
-      const fromAddr = doc.fromAddress || doc.from;
-      const toAddrs = parseAddressStrings(doc.toAddresses) || parseAddressStrings(doc.to) || [];
-      const ccAddrs = parseAddressStrings(doc.ccAddresses) || parseAddressStrings(doc.cc) || [];
-      const participants = [fromAddr, ...toAddrs, ...ccAddrs].filter(Boolean);
-      if (
-        fromAddr &&
-        toAddrs.length > 0 &&
-        participants.length >= 2 &&
-        participants.every((p) => isInternalOrSystemEmail(p, { brand }))
-      ) {
-        continue;
-      }
-    }
-    const msg = mapActivityToInboxMessage(doc);
-    const existing = messagesByThread.get(msg.threadId) || [];
-    existing.push(msg);
-    messagesByThread.set(msg.threadId, existing);
-  }
-
-  for (const log of outreachDocs) {
-    const msg = mapOutreachToInboxMessage(log);
-    const existing = messagesByThread.get(msg.threadId) || [];
-    existing.push(msg);
-    messagesByThread.set(msg.threadId, existing);
-  }
-
-  // If no communications exist, return empty
-  if (messagesByThread.size === 0) {
-    return {
-      threads: [],
-      counts: { all: 0, inbox: 0, sent: 0, needs_reply: 0, internal: 0, calls: 0, system: 0, unread: 0 },
-      unreadInboxCount: 0,
-      total: 0,
-      mailboxes: [],
-      activeScope: 'my',
-    };
-  }
-
-  // Load user's connected mailboxes and user IDs to power My Inbox scoping
+  // 1. Resolve user's connected mailboxes, linked aliases, and inbox policy FIRST (issue 365)
+  // so fail-closed privacy rejects unauthenticated requests immediately and MongoDB
+  // pushes mailbox participant scoping down BEFORE `.limit(1000)`.
   const userMailboxSet = new Set<string>();
   const candidateEmails = new Set<string>();
   const userIds = new Set<string>();
@@ -461,7 +400,7 @@ export async function listInboxThreads(
   }
 
   // Issue 271: Fail-Closed Privacy Guard — if no user identity or email is resolved,
-  // strictly return empty results rather than leaking team correspondence across reps.
+  // strictly return empty results before reading correspondence.
   if (userIds.size === 0 && candidateEmails.size === 0) {
     return {
       threads: [],
@@ -540,6 +479,116 @@ export async function listInboxThreads(
   const includeCcThreads = Boolean(
     (companySettingsDoc as any)?.inboxSettings?.includeCcThreads
   );
+
+  // Build MongoDB participant pushdown filter when Strict Mailbox Isolation is active (issue 365)
+  const mailboxArray = Array.from(userMailboxSet);
+  const userIdArray = Array.from(userIds);
+  const escapedMailboxes = mailboxArray.map((e) => e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const mailboxRegex =
+    escapedMailboxes.length > 0 ? new RegExp(escapedMailboxes.join('|'), 'i') : null;
+
+  const activityQuery: Record<string, any> =
+    !includeAssignedLeadThreads && (mailboxArray.length > 0 || userIdArray.length > 0)
+      ? {
+          ...brandFilter,
+          $or: [
+            { type: { $nin: ['email-inbound', 'email-outbound'] } },
+            ...(mailboxArray.length > 0
+              ? [
+                  { fromAddress: { $in: mailboxArray } },
+                  { toAddresses: { $in: mailboxArray } },
+                  { ccAddresses: { $in: mailboxArray } },
+                  { userEmail: { $in: mailboxArray } },
+                ]
+              : []),
+            ...(mailboxRegex
+              ? [
+                  { from: mailboxRegex },
+                  { to: mailboxRegex },
+                  { cc: mailboxRegex },
+                  { fromAddress: mailboxRegex },
+                ]
+              : []),
+            ...(userIdArray.length > 0 ? [{ actorId: { $in: userIdArray } }] : []),
+          ],
+        }
+      : brandFilter;
+
+  const outreachQuery: Record<string, any> =
+    !includeAssignedLeadThreads && (mailboxArray.length > 0 || userIdArray.length > 0)
+      ? {
+          ...brandFilter,
+          activityLogWritten: { $ne: true },
+          $or: [
+            ...(mailboxArray.length > 0 ? [{ from: { $in: mailboxArray } }] : []),
+            ...(mailboxRegex ? [{ from: mailboxRegex }, { to: mailboxRegex }] : []),
+            ...(userIdArray.length > 0 ? [{ senderUserId: { $in: userIdArray } }] : []),
+          ],
+        }
+      : {
+          ...brandFilter,
+          activityLogWritten: { $ne: true },
+        };
+
+  // 2. Fetch recent activityLog and outreach_logs entries (scoped in MongoDB)
+  const [activityDocs, outreachDocs] = await Promise.all([
+    db.collection(ACTIVITY_LOG_COLLECTION)
+      .find(activityQuery)
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .toArray()
+      .catch(() => []),
+    db.collection('outreach_logs')
+      .find(outreachQuery)
+      .sort({ createdAt: -1 })
+      .limit(1000)
+      .toArray()
+      .catch(() => []),
+  ]);
+
+  // 3. Map and group messages into threads
+  const messagesByThread = new Map<string, InboxMessage[]>();
+
+  for (const doc of activityDocs) {
+    // Filter out purely internal team communications (e.g. staff weekly meetings, internal syncs)
+    if (doc.type === 'email-inbound' || doc.type === 'email-outbound') {
+      const fromAddr = doc.fromAddress || doc.from;
+      const toAddrs = parseAddressStrings(doc.toAddresses) || parseAddressStrings(doc.to) || [];
+      const ccAddrs = parseAddressStrings(doc.ccAddresses) || parseAddressStrings(doc.cc) || [];
+      const participants = [fromAddr, ...toAddrs, ...ccAddrs].filter(Boolean);
+      if (
+        fromAddr &&
+        toAddrs.length > 0 &&
+        participants.length >= 2 &&
+        participants.every((p) => isInternalOrSystemEmail(p, { brand }))
+      ) {
+        continue;
+      }
+    }
+    const msg = mapActivityToInboxMessage(doc);
+    const existing = messagesByThread.get(msg.threadId) || [];
+    existing.push(msg);
+    messagesByThread.set(msg.threadId, existing);
+  }
+
+  for (const log of outreachDocs) {
+    const msg = mapOutreachToInboxMessage(log);
+    const existing = messagesByThread.get(msg.threadId) || [];
+    existing.push(msg);
+    messagesByThread.set(msg.threadId, existing);
+  }
+
+  // If no communications exist, return empty
+  if (messagesByThread.size === 0) {
+    return {
+      threads: [],
+      counts: { all: 0, inbox: 0, sent: 0, needs_reply: 0, internal: 0, calls: 0, system: 0, unread: 0 },
+      unreadInboxCount: 0,
+      total: 0,
+      mailboxes: [],
+      activeScope: 'my',
+    };
+  }
 
   // 3. Load thread states
   const threadIds = Array.from(messagesByThread.keys());

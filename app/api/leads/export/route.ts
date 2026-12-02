@@ -50,12 +50,15 @@ export async function GET(request: NextRequest) {
     if (region) filter.region = region;
     if (industry) filter.industry = industry;
 
-    const rawLeads = await db
+    const EXPORT_CAP = 10000;
+    const fetchedLeads = await db
       .collection(config.dbCollection)
       .find(filter)
       .sort({ sortOrder: 1, createdAt: -1 })
-      .limit(10000)
+      .limit(EXPORT_CAP + 1)
       .toArray();
+    const isTruncated = fetchedLeads.length > EXPORT_CAP;
+    const rawLeads = isTruncated ? fetchedLeads.slice(0, EXPORT_CAP) : fetchedLeads;
 
     const leads: Lead[] = rawLeads.map((l) => {
       const normalized = normalizeLead({ ...l, _id: l._id.toString() });
@@ -63,12 +66,18 @@ export async function GET(request: NextRequest) {
       return normalized as unknown as Lead;
     });
 
+    const truncationHeaders = {
+      'X-Export-Truncated': isTruncated ? 'true' : 'false',
+      'X-Export-Limit': String(EXPORT_CAP),
+    };
+
     if (format === 'tsv') {
       const tsvContent = exportLeadsToGoogleSheetsTsv(leads);
       return new Response(tsvContent, {
         headers: {
           'Content-Type': 'text/tab-separated-values; charset=utf-8',
           'Content-Disposition': `attachment; filename="${brand}-leads-${preset}.tsv"`,
+          ...truncationHeaders,
         },
       });
     }
@@ -78,6 +87,7 @@ export async function GET(request: NextRequest) {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="${brand}-leads-${preset}.csv"`,
+        ...truncationHeaders,
       },
     });
   } catch (error: any) {
@@ -117,12 +127,15 @@ export async function POST(request: NextRequest) {
       filter.$or = [{ _id: { $in: objectIds } }, { _id: { $in: leadIds } }, { id: { $in: leadIds } }];
     }
 
-    const rawLeads = await db
+    const EXPORT_CAP = 10000;
+    const fetchedLeads = await db
       .collection(config.dbCollection)
       .find(filter)
       .sort({ sortOrder: 1, createdAt: -1 })
-      .limit(10000)
+      .limit(EXPORT_CAP + 1)
       .toArray();
+    const isTruncated = fetchedLeads.length > EXPORT_CAP;
+    const rawLeads = isTruncated ? fetchedLeads.slice(0, EXPORT_CAP) : fetchedLeads;
 
     const leads: Lead[] = rawLeads.map((l) => {
       const normalized = normalizeLead({ ...l, _id: l._id.toString() });
@@ -130,12 +143,18 @@ export async function POST(request: NextRequest) {
       return normalized as unknown as Lead;
     });
 
+    const truncationHeaders = {
+      'X-Export-Truncated': isTruncated ? 'true' : 'false',
+      'X-Export-Limit': String(EXPORT_CAP),
+    };
+
     if (format === 'tsv') {
       const tsvContent = exportLeadsToGoogleSheetsTsv(leads);
       return new Response(tsvContent, {
         headers: {
           'Content-Type': 'text/tab-separated-values; charset=utf-8',
           'Content-Disposition': `attachment; filename="${brand}-leads-${preset}.tsv"`,
+          ...truncationHeaders,
         },
       });
     }
@@ -145,6 +164,7 @@ export async function POST(request: NextRequest) {
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
         'Content-Disposition': `attachment; filename="${brand}-leads-${preset}.csv"`,
+        ...truncationHeaders,
       },
     });
   } catch (error: any) {

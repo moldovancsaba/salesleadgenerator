@@ -602,12 +602,26 @@ async function collectKnownBrandEmails(
 ): Promise<Set<string>> {
   const knownEmails = new Set<string>();
   const leadsCollection = db.collection(leadsCollectionName);
-  const docs = await leadsCollection
-    .find(tenantFilter(tenantId) as any, {
-      projection: { contactEmails: 1, contacts: 1, general_contact: 1, decision_maker_contact: 1 },
-    })
-    .toArray()
-    .catch(() => [] as any[]);
+  const leadFilter = {
+    $and: [
+      tenantFilter(tenantId) as any,
+      {
+        $or: [
+          { 'contactEmails.0': { $exists: true } },
+          { 'contacts.0': { $exists: true } },
+          { general_contact: { $exists: true, $ne: '' } },
+          { decision_maker_contact: { $exists: true, $ne: '' } },
+        ],
+      },
+    ],
+  };
+  const leadCursor = leadsCollection.find(leadFilter, {
+    projection: { contactEmails: 1, contacts: 1, general_contact: 1, decision_maker_contact: 1 },
+  });
+  const docs = await (typeof leadCursor.limit === 'function'
+    ? leadCursor.limit(20000).toArray()
+    : leadCursor.toArray()
+  ).catch(() => [] as any[]);
 
   for (const doc of docs) {
     if (Array.isArray(doc.contactEmails)) {
@@ -640,10 +654,13 @@ async function collectKnownBrandEmails(
     }
   }
 
-  const outreachDocs = await db.collection('outreach_logs')
-    .find({ brand, ...(tenantId ? { tenantId } : {}) }, { projection: { to: 1 } })
-    .toArray()
-    .catch(() => [] as any[]);
+  const outreachCursor = db
+    .collection('outreach_logs')
+    .find({ brand, ...(tenantId ? { tenantId } : {}) }, { projection: { to: 1 } });
+  const outreachDocs = await (typeof outreachCursor.sort === 'function'
+    ? outreachCursor.sort({ createdAt: -1 }).limit(5000).toArray()
+    : outreachCursor.toArray()
+  ).catch(() => [] as any[]);
   for (const o of outreachDocs) {
     for (const e of parseAddressList(o.to)) {
       const norm = normalizeEmail(e);

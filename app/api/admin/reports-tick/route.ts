@@ -6,8 +6,10 @@ import { resolveOutboundFromAddress } from '../../../../lib/outreach-send'
 import { computeNextRunAt } from '../../../../lib/report-definitions'
 import { sendReportEmail, renderReportEmailHtml, isReportDeliveryConfigured } from '../../../../lib/report-delivery'
 import { REPORT_DEFINITIONS_COLLECTION, reportDocToDefinition, runReportDefinition } from '../../../lib/report-store'
+import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 300
 
 // Same per-tick cap convention as cadence-tick's MAX_CADENCE_SENDS_PER_TICK
 // — a due report simply picks up on the next tick rather than one
@@ -112,7 +114,8 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await runReportsTick()
+    const client = await clientPromise
+    const summary = await runWithCronHeartbeat(client.db(), 'reports-tick', () => runReportsTick())
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/reports-tick] GET error:', error)
@@ -129,7 +132,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const summary = await runReportsTick()
+    const client = await clientPromise
+    const summary = await runWithCronHeartbeat(client.db(), 'reports-tick', () => runReportsTick())
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/reports-tick] POST error:', error)

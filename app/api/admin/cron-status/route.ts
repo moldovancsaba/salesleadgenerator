@@ -4,6 +4,7 @@ import { requireApiKey } from '../../../../lib/api-auth'
 import { getTenantId } from '../../../../lib/tenant'
 import { getAllBrandConfigs } from '../../../lib/brand'
 import { getSchedulerState, downtimeExceeded } from '../../../../lib/scheduler-recovery'
+import { evaluateCronHeartbeatsHealth } from '../../../../lib/cron-heartbeats'
 
 const COLLECTION = 'outcomelogs'
 
@@ -119,12 +120,17 @@ export async function GET(request: Request) {
 
     const schedulerState = await getSchedulerState(db)
     const isDowntime = downtimeExceeded(schedulerState?.lastHeartbeatAt, new Date())
+    const heartbeats = await evaluateCronHeartbeatsHealth(db).catch(() => null)
+
+    const effectiveStatus =
+      heartbeats?.overall === 'degraded' || isDowntime ? 'degraded' : overallStatus
 
     return NextResponse.json({
-      status: overallStatus,
+      status: effectiveStatus,
       checkedAt: new Date().toISOString(),
       window: '24h',
       tenantId,
+      heartbeats,
       scheduler: {
         status: isDowntime ? 'downtime_detected' : 'healthy',
         lastHeartbeatAt: schedulerState?.lastHeartbeatAt || null,

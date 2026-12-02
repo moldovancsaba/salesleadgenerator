@@ -43,9 +43,34 @@ export async function GET(request: NextRequest) {
 
     const logs = await db
       .collection('outreach_logs')
-      .find({ brand, tenantId })
+      .find(
+        { brand, tenantId },
+        {
+          projection: {
+            to: 1,
+            leadId: 1,
+            createdAt: 1,
+            sendAttempted: 1,
+            routingAllowed: 1,
+            routingReason: 1,
+            deliveryStatus: 1,
+            openCount: 1,
+            clickCount: 1,
+            openedMachine: 1,
+            openedAt: 1,
+            clickedAt: 1,
+            repliedAt: 1,
+            replyClass: 1,
+            bouncedAt: 1,
+            cancelledAt: 1,
+            cadenceId: 1,
+            stepIndex: 1,
+            cadenceVariant: 1,
+          },
+        }
+      )
       .sort({ createdAt: -1 })
-      .limit(5000)
+      .limit(25000)
       .toArray();
 
     const outreachItems: OutreachLogItem[] = logs.map((log) => ({

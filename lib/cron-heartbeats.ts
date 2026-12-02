@@ -1,0 +1,295 @@
+import type { Db } from 'mongodb';
+import { GMAIL_SYNC_CURSORS_COLLECTION } from '@/app/lib/gmail-sync-store';
+import { INTEGRATION_CONNECTIONS_COLLECTION } from '@/app/lib/integration-store';
+
+export const CRON_HEARTBEATS_COLLECTION = 'cron_heartbeats';
+
+export type CronJobId =
+  | 'gmail-sync'
+  | 'cadence-tick'
+  | 'webhook-delivery-tick'
+  | 'automation-tick'
+  | 'reports-tick'
+  | 'forecast-snapshot'
+  | 'ticket-size-recalc';
+
+const TWO_POINT_FIVE_HOURS_MS = Math.round(2.5 * 60 * 60 * 1000);
+const NINE_DAYS_MS = 9 * 24 * 60 * 60 * 1000;
+
+export const CRON_JOB_SPECS: Record<
+  CronJobId,
+  { schedule: string; maxStaleMs: number; description: string }
+> = {
+  'gmail-sync': {
+    schedule: '5 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly Gmail inbox/sent sync & signature refresh',
+  },
+  'cadence-tick': {
+    schedule: '15 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly sequence step, decision-timeout & WhatsApp/email execution',
+  },
+  'webhook-delivery-tick': {
+    schedule: '25 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly outbound webhook delivery & retry worker',
+  },
+  'automation-tick': {
+    schedule: '35 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly stale-lead workflow automation evaluator',
+  },
+  'reports-tick': {
+    schedule: '45 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly scheduled analytics report delivery',
+  },
+  'forecast-snapshot': {
+    schedule: '0 6 * * 1',
+    maxStaleMs: NINE_DAYS_MS,
+    description: 'Weekly pipeline & forecast waterfall snapshot',
+  },
+  'ticket-size-recalc': {
+    schedule: '0 7 * * 1',
+    maxStaleMs: NINE_DAYS_MS,
+    description: 'Weekly deal-size band calibration sweep',
+  },
+};
+
+export type CronHeartbeatDoc = {
+  jobId: CronJobId;
+  lastStartedAt: string;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  lastDurationMs: number;
+  updatedAt: string;
+};
+
+export type CronJobHealthEntry = {
+  state: 'healthy' | 'stale' | 'failed' | 'never';
+  schedule: string;
+  lastStartedAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  lastDurationMs: number | null;
+};
+
+export type CronHeartbeatsHealthSummary = {
+  overall: 'ok' | 'degraded';
+  staleOrFailedJobs: CronJobId[];
+  staleGmailConnections: number;
+  jobs: Record<CronJobId, CronJobHealthEntry>;
+};
+
+let heartbeatIndexesEnsured = false;
+async function ensureCronHeartbeatIndexes(db: Db): Promise<void> {
+  if (heartbeatIndexesEnsured) return;
+  try {
+    const col = db.collection(CRON_HEARTBEATS_COLLECTION);
+    if (typeof col?.createIndex === 'function') {
+      await col.createIndex({ jobId: 1 }, { unique: true });
+      heartbeatIndexesEnsured = true;
+    }
+  } catch {
+    // Non-fatal in mock DBs
+  }
+}
+
+/**
+ * Wraps a scheduled cron job execution, recording start, duration, success,
+ * and failure in `cron_heartbeats` without masking the job's return value or errors.
+ */
+export async function runWithCronHeartbeat<T>(
+  db: Db | null | undefined,
+  jobId: CronJobId,
+  fn: () => Promise<T>
+): Promise<T> {
+  const startedMs = Date.now();
+  const startedIso = new Date(startedMs).toISOString();
+
+  if (db && typeof db.collection === 'function') {
+    await ensureCronHeartbeatIndexes(db);
+    await db
+      .collection(CRON_HEARTBEATS_COLLECTION)
+      .updateOne(
+        { jobId },
+        {
+          $set: {
+            jobId,
+            lastStartedAt: startedIso,
+            updatedAt: startedIso,
+          },
+          $setOnInsert: {
+            lastSuccessAt: null,
+            lastError: null,
+            lastDurationMs: 0,
+          },
+        },
+        { upsert: true }
+      )
+      .catch(() => {});
+  }
+
+  try {
+    const result = await fn();
+    const finishedMs = Date.now();
+    const finishedIso = new Date(finishedMs).toISOString();
+    if (db && typeof db.collection === 'function') {
+      await db
+        .collection(CRON_HEARTBEATS_COLLECTION)
+        .updateOne(
+          { jobId },
+          {
+            $set: {
+              jobId,
+              lastStartedAt: startedIso,
+              lastSuccessAt: finishedIso,
+              lastError: null,
+              lastDurationMs: finishedMs - startedMs,
+              updatedAt: finishedIso,
+            },
+          },
+          { upsert: true }
+        )
+        .catch(() => {});
+    }
+    return result;
+  } catch (err: any) {
+    const finishedMs = Date.now();
+    const finishedIso = new Date(finishedMs).toISOString();
+    if (db && typeof db.collection === 'function') {
+      await db
+        .collection(CRON_HEARTBEATS_COLLECTION)
+        .updateOne(
+          { jobId },
+          {
+            $set: {
+              jobId,
+              lastStartedAt: startedIso,
+              lastError: String(err?.message || err || 'cron_execution_failed').slice(0, 500),
+              lastDurationMs: finishedMs - startedMs,
+              updatedAt: finishedIso,
+            },
+          },
+          { upsert: true }
+        )
+        .catch(() => {});
+    }
+    throw err;
+  }
+}
+
+/**
+ * Evaluates all 7 scheduled cron heartbeats plus active Gmail sync cursors so `/api/health`
+ * and `/api/admin/cron-status` surface stuck or failing background jobs immediately.
+ */
+export async function evaluateCronHeartbeatsHealth(
+  db: Db,
+  now: Date = new Date()
+): Promise<CronHeartbeatsHealthSummary> {
+  const nowMs = now.getTime();
+  const docs = (await db
+    .collection(CRON_HEARTBEATS_COLLECTION)
+    .find({})
+    .toArray()
+    .catch(() => [])) as unknown as CronHeartbeatDoc[];
+
+  const byId = new Map<string, CronHeartbeatDoc>();
+  for (const d of docs) {
+    if (d?.jobId) byId.set(d.jobId, d);
+  }
+
+  const jobs = {} as Record<CronJobId, CronJobHealthEntry>;
+  const staleOrFailedJobs: CronJobId[] = [];
+
+  for (const [jobId, spec] of Object.entries(CRON_JOB_SPECS) as Array<
+    [CronJobId, (typeof CRON_JOB_SPECS)[CronJobId]]
+  >) {
+    const rec = byId.get(jobId);
+    if (!rec) {
+      jobs[jobId] = {
+        state: 'never',
+        schedule: spec.schedule,
+        lastStartedAt: null,
+        lastSuccessAt: null,
+        lastError: null,
+        lastDurationMs: null,
+      };
+      continue;
+    }
+
+    let state: CronJobHealthEntry['state'] = 'healthy';
+    if (rec.lastError) {
+      state = 'failed';
+    } else if (!rec.lastSuccessAt) {
+      const startedAge = nowMs - new Date(rec.lastStartedAt).getTime();
+      state = startedAge > spec.maxStaleMs ? 'stale' : 'healthy';
+    } else {
+      const ageMs = nowMs - new Date(rec.lastSuccessAt).getTime();
+      if (Number.isNaN(ageMs) || ageMs > spec.maxStaleMs) {
+        state = 'stale';
+      }
+    }
+
+    if (state === 'stale' || state === 'failed') {
+      staleOrFailedJobs.push(jobId);
+    }
+
+    jobs[jobId] = {
+      state,
+      schedule: spec.schedule,
+      lastStartedAt: rec.lastStartedAt || null,
+      lastSuccessAt: rec.lastSuccessAt || null,
+      lastError: rec.lastError || null,
+      lastDurationMs: typeof rec.lastDurationMs === 'number' ? rec.lastDurationMs : null,
+    };
+  }
+
+  let staleGmailConnections = 0;
+  try {
+    const activeGmailConns = await db
+      .collection(INTEGRATION_CONNECTIONS_COLLECTION)
+      .find({ provider: 'gmail', status: 'active' }, { projection: { id: 1 } })
+      .toArray();
+
+    if (activeGmailConns.length > 0) {
+      const connIds = activeGmailConns.map((c: any) => c.id).filter(Boolean);
+      const cursors = await db
+        .collection(GMAIL_SYNC_CURSORS_COLLECTION)
+        .find({ connectionId: { $in: connIds } })
+        .toArray();
+      const latestByConn = new Map<string, { lastSuccessMs: number; hasError: boolean }>();
+      for (const cur of cursors) {
+        const cid = String(cur.connectionId || '');
+        if (!cid) continue;
+        const ts = cur.lastSuccessAt || cur.lastSyncedAt;
+        const ms = ts ? new Date(ts).getTime() : 0;
+        const prev = latestByConn.get(cid);
+        if (!prev || ms > prev.lastSuccessMs) {
+          latestByConn.set(cid, {
+            lastSuccessMs: Number.isFinite(ms) ? ms : 0,
+            hasError: Boolean(cur.lastError),
+          });
+        }
+      }
+      for (const [, info] of latestByConn.entries()) {
+        if (info.hasError || (info.lastSuccessMs > 0 && nowMs - info.lastSuccessMs > TWO_POINT_FIVE_HOURS_MS)) {
+          staleGmailConnections++;
+        }
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  const overall =
+    staleOrFailedJobs.length > 0 || staleGmailConnections > 0 ? 'degraded' : 'ok';
+
+  return {
+    overall,
+    staleOrFailedJobs,
+    staleGmailConnections,
+    jobs,
+  };
+}
