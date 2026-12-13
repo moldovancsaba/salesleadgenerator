@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperAdminSession } from '@/lib/session';
-import { isMongoConfigured } from '@/lib/mongodb';
+import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import {
-  getAllBrandConfigs, getAllBrandRecords, createBrand, CURRENCY_CODES,
+  getAllBrandConfigs, getAllBrandRecords, createBrand, CURRENCY_CODES, FALLBACK_BRAND_CONFIG,
   type BrandRecord, type ForecastModel, type BrandSalesVocabulary,
 } from '@/app/lib/brand';
 import { CLIENT_SLUG_RE, CLIENT_FORECAST_MODELS, sanitizeStringArray, parseCurrency, parseSalesVocabulary } from '@/lib/admin-client-input';
+import { bootstrapNewClientWorkspace } from '@/lib/client-onboarding';
 
 // Issue #196 — the actual "add a client" surface on top of issue #195's
 // Mongo-backed brand registry. Super-admin-only, session-based (a human
@@ -26,16 +27,19 @@ export async function GET(request: NextRequest) {
   // Persisted records carry createdAt/createdBy/updatedAt. When the registry
   // collection is empty the built-in fallback list is shown read-only
   // (`persisted: false`) because there is nothing to edit or delete yet.
+  const builtinSlugs = Object.keys(FALLBACK_BRAND_CONFIG);
   const records = await getAllBrandRecords();
   if (records.length > 0) {
     const brands = records.sort((a, b) => a.slug.localeCompare(b.slug));
-    return NextResponse.json({ brands, persisted: true });
+    const existingSlugs = new Set(brands.map((b) => b.slug));
+    const missingBuiltins = builtinSlugs.filter((s) => !existingSlugs.has(s));
+    return NextResponse.json({ brands, persisted: true, missingBuiltins });
   }
   const all = await getAllBrandConfigs();
   const brands = Object.entries(all)
     .map(([slug, config]) => ({ slug, ...config }))
     .sort((a, b) => a.slug.localeCompare(b.slug));
-  return NextResponse.json({ brands, persisted: false });
+  return NextResponse.json({ brands, persisted: false, missingBuiltins: builtinSlugs });
 }
 
 export async function POST(request: NextRequest) {
@@ -116,6 +120,21 @@ export async function POST(request: NextRequest) {
     }
     console.error('[API:admin/clients] POST error:', err);
     return NextResponse.json({ error: 'Failed to create brand' }, { status: 500 });
+  }
+
+  // Provision initial company_settings, creator admin orgAccess, and starter
+  // discovery/enrichment prompts so the new workspace is usable immediately (issue 368).
+  try {
+    const client = await clientPromise;
+    await bootstrapNewClientWorkspace(client.db(), {
+      slug,
+      label,
+      currency,
+      creatorEmail: claimsOrResponse.email,
+      now,
+    });
+  } catch (bootstrapErr) {
+    console.error('[API:admin/clients] workspace bootstrap warning:', bootstrapErr);
   }
 
   return NextResponse.json({ brand: record }, { status: 201 });

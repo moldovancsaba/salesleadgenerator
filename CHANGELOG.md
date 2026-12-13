@@ -1,5 +1,21 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.404
+
+### Frictionless Mobile Client Creation, Instant Navigation Refresh, Workspace Provisioning & Serverless Prompt Safety (Issue #368)
+
+- **Frictionless mobile & desktop client creation in `/admin/clients` (`app/admin/clients/admin-clients-client.tsx`, `lib/admin-client-input.ts`):**
+  - Placed **Display name** first inside a responsive mobile/desktop grid and auto-derived **Slug** (`slugifyClientName`) plus conventional **Aliases** (`[slug, `${slug}sales`]`) live as the display name is typed, so **Create client** activates immediately without fighting slug validation.
+  - Added iOS keyboard hygiene (`autoCapitalize="none"`, `autoCorrect="off"`, `spellCheck={false}`), live slug normalization (`normalizeClientSlugInput` converting uppercase, spaces, dots, and underscores to hyphens), modal combobox portal z-index (`zIndex: 400`), and comma tag splitting.
+  - Wired `useAuth().refresh()` immediately after create, edit, delete, and built-in sync so newly created or renamed clients appear instantly in the Header and Sidebar/Drawer Organization Switchers without reloading the page.
+  - Added a post-creation workspace launch bar (**Open Pipeline**, **Configure Sales Settings**, **Research Prompts**) and responsive mobile client cards (`hiddenFrom="sm"`) alongside the desktop table (`visibleFrom="sm"`).
+- **Automatic workspace provisioning & 1-tap built-in registry sync (`lib/client-onboarding.ts`, `app/api/admin/clients/route.ts`, `app/api/admin/clients/sync-builtin/route.ts`):**
+  - `POST /api/admin/clients` now idempotently provisions initial `company_settings`, creator `sso_user_access` (`admin`), and starter `discovery`/`enrichment` `prompts` (`$setOnInsert`).
+  - Added `POST /api/admin/clients/sync-builtin` and a conditional **Sync built-in workspaces** button in `/admin/clients` to persist any missing built-in workspaces (`FALLBACK_BRAND_CONFIG`) and backfill missing `createdAt` timestamps on legacy records.
+- **Serverless read-only filesystem safety for `/api/prompts` & dynamic standard forecast stats (`app/api/prompts/route.ts`, `app/api/stats/route.ts`):**
+  - Guarded local disk prompt mirroring (`mkdirSync` / `writeFileSync`) so MongoDB-backed prompt saves succeed cleanly on Vercel Serverless (`/var/task` read-only FS) instead of throwing `EROFS`, returned a clean `200` empty default prompt on `GET /api/prompts` when none is saved yet, and updated `GET /api/stats` to evaluate `config.forecastModel === 'dealSizeBand'` dynamically for all standard clients.
+  - Added unit and integration tests in `tests/lib/admin-client-input.test.ts`, `tests/lib/client-onboarding-prompts.test.ts`, and `tests/integration/admin-clients.integration.test.ts`.
+
 ## 2.4.403
 
 ### Built-In Health & Cron Email Alerting, Mobile Admin Operations Cockpit & Production Webhook Readiness (Issue #367)

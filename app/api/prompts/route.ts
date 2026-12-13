@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       if (exists) {
         return NextResponse.json({ prompt: readFileSync(diskPath, 'utf-8'), source: 'disk' })
       }
-      return NextResponse.json({ prompt: '', source: 'default', error: 'not found on disk' }, { status: 404 })
+      return NextResponse.json({ prompt: '', source: 'default' })
     }
 
     const client = await clientPromise
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
       if (exists) {
         return NextResponse.json({ prompt: readFileSync(diskPath, 'utf-8'), source: 'disk' })
       }
-      return NextResponse.json({ prompt: '', source: 'default', error: 'not found' }, { status: 404 })
+      return NextResponse.json({ prompt: '', source: 'default' })
     }
 
     const { _id, ...prompt } = doc as any
@@ -107,6 +107,7 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: 'tenantId must contain only letters, digits, hyphens, and underscores' }, { status: 400 })
     }
 
+    let persistedToMongo = false
     if (process.env.MONGODB_URI) {
       const client = await clientPromise
       const db = client.db()
@@ -117,15 +118,33 @@ export async function PUT(request: NextRequest) {
         { $set: { content, source: 'mongodb', updatedAt: new Date().toISOString() } },
         { upsert: true }
       )
+      persistedToMongo = true
     }
 
-    // Also write to disk for cron jobs that read files directly
-    const { path: diskPath } = diskPromptExists(tenantId, type as 'discovery' | 'enrichment')
-    const dir = join(diskPath, '..')
-    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
-    writeFileSync(diskPath, content, 'utf-8')
+    // Best-effort local disk mirror for local CLI cron runners; Vercel Serverless
+    // mounts `/var/task` read-only (EROFS), so disk write errors must never fail
+    // a request once MongoDB persistence succeeded (issue 368).
+    let persistedToDisk = false
+    try {
+      const { path: diskPath } = diskPromptExists(tenantId, type as 'discovery' | 'enrichment')
+      const dir = join(diskPath, '..')
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+      writeFileSync(diskPath, content, 'utf-8')
+      persistedToDisk = true
+    } catch (diskErr: any) {
+      if (!persistedToMongo) {
+        throw diskErr
+      }
+    }
 
-    return NextResponse.json({ ok: true, brand, tenantId, type, source: 'mongodb', updatedAt: new Date().toISOString() })
+    return NextResponse.json({
+      ok: true,
+      brand,
+      tenantId,
+      type,
+      source: persistedToMongo ? 'mongodb' : (persistedToDisk ? 'disk' : 'default'),
+      updatedAt: new Date().toISOString(),
+    })
   } catch (error: any) {
     console.error('[API:prompts] PUT error:', error)
     return NextResponse.json({ error: 'Failed to save prompt' }, { status: 500 })

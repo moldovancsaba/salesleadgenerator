@@ -278,3 +278,46 @@ describe('DELETE /api/admin/clients/[slug] — guarded delete (issue 363)', () =
     expect((await del('ghost')).status).toBe(404);
   });
 });
+
+describe('workspace bootstrap and built-in sync (issue 368)', () => {
+  it('bootstraps company_settings, sso_user_access admin role, and starter prompts on POST /api/admin/clients', async () => {
+    const clientPromise = (await import('../../lib/mongodb')).default;
+    const db = (await clientPromise).db();
+    await db.collection('company_settings').deleteMany({});
+    await db.collection('prompts').deleteMany({});
+    await db.collection('sso_user_access').deleteMany({});
+    await db.collection('sso_user_access').insertOne({
+      ssoUserId: 'admin-sub',
+      email: 'admin@test.example.com',
+      orgAccess: {},
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    const res = await POST(postBody({ slug: 'newclient', label: 'New Client', currency: 'EUR' }));
+    expect(res.status).toBe(201);
+
+    const settings = await db.collection('company_settings').findOne({ brand: 'newclient', tenantId: 'default' });
+    expect(settings?.companyName).toBe('New Client');
+    expect(settings?.revenueTarget?.currency).toBe('EUR');
+
+    const userAccess = await db.collection('sso_user_access').findOne({ ssoUserId: 'admin-sub' });
+    expect(userAccess?.orgAccess?.newclient).toBe('admin');
+
+    const prompts = await db.collection('prompts').find({ brand: 'newclient', tenantId: 'newclient' }).toArray();
+    expect(prompts.map((p) => p.type).sort()).toEqual(['discovery', 'enrichment']);
+  });
+
+  it('idempotently seeds missing built-in clients via POST /api/admin/clients/sync-builtin', async () => {
+    const { POST: syncPOST } = await import('../../app/api/admin/clients/sync-builtin/route');
+    await POST(postBody({ slug: 'customco', label: 'CustomCo', currency: 'USD' }));
+
+    const syncRes = await syncPOST(req('/api/admin/clients/sync-builtin', { method: 'POST' }));
+    expect(syncRes.status).toBe(200);
+    const body = await syncRes.json();
+    expect(body.ok).toBe(true);
+    expect(body.seededSlugs.sort()).toEqual(['cogmap', 'dvsc', 'egm', 'racket-land', 'seyu', 'vegas']);
+    expect(body.brands.map((b: any) => b.slug)).toContain('customco');
+    expect(body.brands.map((b: any) => b.slug)).toContain('egm');
+  });
+});

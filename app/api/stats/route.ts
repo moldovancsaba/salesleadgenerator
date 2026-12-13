@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       // reasoning); this route's own independent aggregation (issue #111's
       // documented pre-existing drift risk vs. computeForecast(), not
       // introduced or resolved here) gets the same brand condition applied.
-      if (brandKey === 'cogmap' || brandKey === 'dvsc') {
+      if (config.forecastModel === 'dealSizeBand') {
         const pipelineForecast = await collection.aggregate([
           { $match: filter },
           {
