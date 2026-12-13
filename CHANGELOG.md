@@ -1,5 +1,19 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.403
+
+### Built-In Health & Cron Email Alerting, Mobile Admin Operations Cockpit & Production Webhook Readiness (Issue #367)
+
+- **Built-in self-monitoring health & cron degradation email alerting (`lib/health-alerting.ts`, `app/api/admin/health-alert-tick/route.ts`, `lib/cron-heartbeats.ts`, `vercel.json`):**
+  - Added the 8th scheduled cron (`55 * * * *`, `maxDuration = 300`) evaluating all scheduled cron heartbeats, active Gmail sync cursors, and MongoDB ping latency every hour.
+  - Automatically dispatches Resend degradation alerts (`[ALERT] Sales Haho production health degraded`) to `SSO_SUPER_ADMIN_EMAILS` (`HEALTH_ALERT_EMAILS` override) with a 6-hour deduplication cooldown in `system_health_alerts` (`_id: 'global'`) so operators are never spammed, plus an automatic `[RESOLVED]` recovery email once all checks return healthy.
+- **Mobile-first Super-Admin Operations & Health Cockpit (`app/admin/operations/page.tsx`, `app/admin/operations/admin-operations-client.tsx`, `app/api/admin/operations/route.ts`, `app/components/AppNav.tsx`):**
+  - Added **Operations & Health** (`/admin/operations`) under `Admin` navigation for super-admins working on mobile/iOS without CLI access.
+  - Displays live overall health status, MongoDB ping latency, per-workspace lead counts, all 8 scheduled cron heartbeats with 1-tap **Run now** triggers, **Send Test Alert** email verification, and boolean-only environment/integration readiness badges (zero secret leakage).
+- **Production Meeting-Assistant webhook secret provisioning & copy-ready Integrations endpoint helper (`app/salessettings/[client]/integrations/integrations-client.tsx`):**
+  - Provisioned `MEETING_ASSISTANT_WEBHOOK_SECRET` in Vercel Production and surfaced copy-ready `POST https://sales.haho.ai/api/webhooks/meeting-assistant?brand={brand}` endpoint instructions directly inside each workspace's Integrations Hub.
+  - Added unit tests in `tests/lib/health-alerting-operations.test.ts`.
+
 ## 2.4.402
 
 ### Privacy cleanup: no third-party personal data in the repository (2026-12-02)

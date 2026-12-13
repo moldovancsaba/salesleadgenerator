@@ -1,6 +1,6 @@
 # Sales Lead Generator
 
-**Version:** 2.4.402  
+**Version:** 2.4.403  
 **Production:** https://sales.haho.ai (Legacy alias: salesleadgenerator.vercel.app)
 
 Sales Lead Generator is a Next.js sales intelligence app for managing sports organization leads across multiple brands on a kanban board. It supports lead discovery, enrichment, ICE scoring, outreach, and operator feedback learning.
@@ -29,6 +29,7 @@ Sales Lead Generator is a Next.js sales intelligence app for managing sports org
 - Interactive Report Templates Gallery and View Switcher (`/reports/[brand]`, `/api/reports/templates`, `/api/reports/seed`) with Bar, Line, and Data Table visualizations
 - Document Library Management UI (`/documents/[brand]`) with workspace-wide collateral uploads, rename, deletion conflict protection, and inline attachment picker in outreach compose
 - Automated Scheduler Offline Recovery & Pacing Throttles (`lib/scheduler-recovery.ts`, `/api/admin/scheduler-recovery`) with downtime detection, slot redistribution, and cadence catch-up pacing
+- Built-in Self-Monitoring Health & Cron Degradation Email Alerting (`lib/health-alerting.ts`, `/api/admin/health-alert-tick`) and mobile-friendly Super-Admin Operations & Health Cockpit (`/admin/operations`, `/api/admin/operations`) with 1-tap cron execution, test alert verification, and integration readiness indicators
 - Pipeline Stage Management Modal (`PipelineManagerModal`, `/api/pipelines`) for creating custom pipelines, stages, win probabilities, and default pipeline customization
 - Today rep execution surface and unified daily action queue (`/today/[brand]`) with inline complete/snooze/call-log actions
 - Product catalog and CPQ quote generation (`/salessettings/[client]?tab=products`, `/api/quotes`) with multi-line PDF quotes, interactive public buyer quote portal (`/quotes/[quoteId]`), and self-service e-signature acceptance (`POST /api/quotes/[quoteId]/accept`)

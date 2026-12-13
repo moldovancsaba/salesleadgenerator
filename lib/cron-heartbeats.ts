@@ -10,6 +10,7 @@ export type CronJobId =
   | 'webhook-delivery-tick'
   | 'automation-tick'
   | 'reports-tick'
+  | 'health-alert-tick'
   | 'forecast-snapshot'
   | 'ticket-size-recalc';
 
@@ -44,6 +45,11 @@ export const CRON_JOB_SPECS: Record<
     schedule: '45 * * * *',
     maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
     description: 'Hourly scheduled analytics report delivery',
+  },
+  'health-alert-tick': {
+    schedule: '55 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly system health & cron staleness email alerter',
   },
   'forecast-snapshot': {
     schedule: '0 6 * * 1',

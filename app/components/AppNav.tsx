@@ -597,6 +597,14 @@ export function AppNavContent({ onClose }: { onClose?: () => void }) {
                   active={pathname === '/admin/api-keys'}
                   onClick={handleLinkClick}
                 />
+                <NavLink
+                  component={Link}
+                  href="/admin/operations"
+                  label="Operations & Health"
+                  leftSection={<IconBolt size={18} />}
+                  active={pathname === '/admin/operations'}
+                  onClick={handleLinkClick}
+                />
               </NavLink>
             </>
           )}

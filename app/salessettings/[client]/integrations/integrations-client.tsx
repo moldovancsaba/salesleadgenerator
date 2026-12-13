@@ -386,6 +386,16 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
         )}
 
         <Box p="md" style={{ border: '1px solid var(--gds-border-card)', borderRadius: '8px', background: 'var(--gds-bg-card)' }}>
+          <Stack gap={4}>
+            <Title order={3} size="h4">Meeting-Assistant Follow-Up Draft Webhook</Title>
+            <Text size="xs" c="dimmed">
+              Assistants that write directly to Gmail Drafts sync automatically into Inbox → Gmail Drafts. For assistants pushing via webhook, point them to{' '}
+              <code>POST https://sales.haho.ai/api/webhooks/meeting-assistant?brand={brand}</code> signed with <code>X-Assistant-Signature</code> (HMAC-SHA256) or a workspace <code>x-api-key</code>.
+            </Text>
+          </Stack>
+        </Box>
+
+        <Box p="md" style={{ border: '1px solid var(--gds-border-card)', borderRadius: '8px', background: 'var(--gds-bg-card)' }}>
           <Stack gap="xs">
             <Title order={3} size="h4">LinkedIn Prospect Capture (Browser Extension)</Title>
             <Text size="sm" c="dimmed">

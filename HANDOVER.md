@@ -1,6 +1,6 @@
-# HANDOVER — Sales Lead Generator (`v2.4.402`)
+# HANDOVER — Sales Lead Generator (`v2.4.403`)
 
-**Date:** 2026-12-02  
+**Date:** 2026-12-13  
 **Owner:** `moldovancsaba` (`moldovancsaba@gmail.com`)  
 **Repository:** `https://github.com/moldovancsaba/salesleadgenerator`  
 **Canonical Production URL:** `https://sales.haho.ai` (Legacy alias: `https://salesleadgenerator.vercel.app`)  
@@ -12,13 +12,13 @@
 
 Sales Lead Generator (Sales Haho) is a multi-tenant Next.js 16 App Router B2B sales workspace and execution platform operating across runtime-registered client workspaces (`cogmap`, `seyu`, `dvsc`, `racket-land`, `vegas`, `egm`, plus any workspace created in `/admin/clients`).
 
-### Core Production Capabilities (`v2.4.402`)
+### Core Production Capabilities (`v2.4.403`)
 - **Daily Execution (`/today/[brand]`):** Native outreach action queue, editable sequence Approval Drafts, manual `wa.me` tasks, personal unread Gmail summary tile, and connected **Asana** assigned open to-dos.
 - **3-Pane Communication Center (`/inbox/[brand]`):** Strict per-user mailbox isolation (`From`/`To` participant MongoDB pushdown), paginated chronological Gmail sync, `sendAs` alias signatures, CRM Lead badges, and **Gmail Drafts + external Meeting-Assistant webhook drafts** (`POST /api/webhooks/meeting-assistant`) with deduplication and mandatory human review before Google dispatch.
 - **Pipeline, Contacts & Accounts (`/sales/[brand]`, `/contacts/[brand]`, `/accounts/[brand]`):** Container-first Kanban drag-and-drop, bulk sequence enrollment, un-capped server-paginated Contacts directory, per-person landing-page consent tracking, and multi-CRM CSV/TSV Import/Export (Apollo, HubSpot, Salesforce, Pipedrive, Google Sheets).
 - **Visual Sequences & Omnichannel Outreach (`/outreach/cadences/[brand]`, `/documents/[brand]`):** Connected visual sequence builder with Decision Gates (reply vs timeout branching), incomplete-branch activation guard, Document Library binary attachments (RFC 2046 `multipart/mixed` Gmail MIME + Resend), assigned-rep Google mailbox sequence sending, and **Meta WhatsApp Business Cloud / Twilio WhatsApp** opt-in messaging with signed inbound reply routing (`/api/webhooks/whatsapp`).
-- **CRM & Workspace Integrations (`/salessettings/[client]/integrations`):** Google Calendar, Gmail, Google Contacts, Calendly, **Apollo.io** (`x-api-key` health/entitlements + search/import), **Pipedrive CRM** (`x-api-token` idempotent Org/Person/Deal/Activity sync wired to Kanban stage moves & outreach), and **WhatsApp Business**.
-- **Autonomous Operations & Health (`/api/health`, `/api/admin/cron-status`, `vercel.json`):** 5 staggered hourly crons (`5`, `15`, `25`, `35`, `45 * * * *`) + 2 weekly Monday crons (`06:00`, `07:00 UTC`), all with `maxDuration = 300` and explicit `cron_heartbeats` + Gmail sync cursor staleness reporting in `/api/health`.
+- **CRM & Workspace Integrations (`/salessettings/[client]/integrations`):** Google Calendar, Gmail, Google Contacts, Calendly, **Apollo.io** (`x-api-key` health/entitlements + search/import), **Pipedrive CRM** (`x-api-token` idempotent Org/Person/Deal/Activity sync wired to Kanban stage moves & outreach), **WhatsApp Business**, and copy-ready **Meeting-Assistant Follow-Up Draft Webhook** endpoint URLs.
+- **Autonomous Operations, Self-Alerting & Mobile Cockpit (`/admin/operations`, `/api/health`, `/api/admin/health-alert-tick`, `vercel.json`):** 6 staggered hourly crons (`5`, `15`, `25`, `35`, `45`, `55 * * * *`) + 2 weekly Monday crons (`06:00`, `07:00 UTC`), all with `maxDuration = 300`, explicit `cron_heartbeats` + Gmail sync cursor staleness checks, automatic Resend degradation/recovery alerts to `SSO_SUPER_ADMIN_EMAILS` with a 6-hour deduplication cooldown (`system_health_alerts`), and a mobile-first Super-Admin Operations Cockpit (`/admin/operations`) for 1-tap cron runs, test alerts, and live environment readiness inspection.
 
 ---
 
@@ -53,10 +53,9 @@ Pushing to `main` deploys automatically to Vercel Production (`https://sales.hah
 ## 4. Steady-State Maintenance & Owner Environment Checklist
 
 ### One-Time Production Environment Checklist (Vercel Settings)
-- Confirm `CRON_SECRET`, `INTEGRATION_CREDENTIALS_ENCRYPTION_KEY`, `RESEND_API_KEY`, and `GOOGLE_OAUTH_*` are set (see `.env.example` for full inventory).
-- Set `MEETING_ASSISTANT_WEBHOOK_SECRET` when enabling external meeting-assistant webhook push (`POST /api/webhooks/meeting-assistant`).
-- Set `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY` when ready to close `#345` (the sole remaining owner-credential backlog item).
-- Point an external uptime monitor (e.g. BetterStack / UptimeRobot) at `GET https://sales.haho.ai/api/health` — it returns `"status": "degraded"` whenever DB latency exceeds 2s, any scheduled cron misses its window, or an active Gmail sync cursor goes stale (>2.5h).
+- `CRON_SECRET`, `INTEGRATION_CREDENTIALS_ENCRYPTION_KEY`, `RESEND_API_KEY`, `GOOGLE_OAUTH_*`, and `MEETING_ASSISTANT_WEBHOOK_SECRET` are provisioned in Vercel Production (live readiness badges visible on `/admin/operations`).
+- Built-in hourly health & cron degradation email alerting (`/api/admin/health-alert-tick` at `55 * * * *`) automatically emails `SSO_SUPER_ADMIN_EMAILS` via Resend on degradation or recovery; an external uptime monitor against `GET https://sales.haho.ai/api/health` remains optional defense-in-depth.
+- Set `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY` only if enabling native Android Google Wallet passes (`#345`; Apple Wallet `.pkpass` and universal SVG QR badges work without it).
 
 ### Routine Maintenance Cadence
 - **Per Fix / Deliverable:** Ship as one atomic issue + commit on `main` passing the CI quality gate and updating docs/`roadmap.md` in the same commit.
