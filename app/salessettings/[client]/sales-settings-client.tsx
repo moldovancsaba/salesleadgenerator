@@ -24,6 +24,7 @@ import {
   getCustomerTypeOptions, getBuyerRoleOptions, CUSTOMER_SIZE_OPTIONS, PRICING_MODEL_OPTIONS,
   PURCHASE_FREQUENCY_OPTIONS, SALES_CYCLE_OPTIONS, REVENUE_PREDICTABILITY_OPTIONS, QUARTER_OPTIONS,
   REVENUE_TARGET_CURRENCY_OPTIONS, REVENUE_TARGET_PERIOD_OPTIONS,
+  INBOUND_FORM_SLUG_RE, normalizeInboundFormSlugInput, effectiveInboundFormSlug,
 } from '@/app/lib/sales-settings'
 
 const PRICING_FIELD_MAP: Record<PricingModel, { key: keyof ProductLine['pricing']; label: string; isMoney?: boolean }[]> = {
@@ -90,8 +91,10 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([])
   const [usersLoading, setUsersLoading] = useState(false)
 
-  // Dirty tracking
+  // Dirty tracking & live Inbound Form slug editing state (issue 369)
   const [lastSavedSnapshot, setLastSavedSnapshot] = useState<string>('')
+  const [savedInboundFormSlug, setSavedInboundFormSlug] = useState<string>('')
+  const [formSlugInput, setFormSlugInput] = useState<string>(brand)
 
   useEffect(() => {
     try {
@@ -114,6 +117,8 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
       const data = await res.json()
       const loaded = data.settings || emptySalesSettings(brand, tenantId, currency)
       setSettings(loaded)
+      setSavedInboundFormSlug(loaded.inboundFormSlug || '')
+      setFormSlugInput(loaded.inboundFormSlug || brand)
       const rows = rowsFromRegionMultipliers(loaded.regionMultipliers)
       setRegionRows(rows)
       setLastSavedSnapshot(JSON.stringify({ ...loaded, regionMultipliers: loaded.regionMultipliers }))
@@ -183,7 +188,12 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
         const key = row.region.trim().toUpperCase()
         if (key && typeof row.multiplier === 'number' && row.multiplier > 0) regionMultipliers[key] = row.multiplier
       }
-      const payload = { ...settings, regionMultipliers }
+      const cleanedFormSlug = formSlugInput.trim().replace(/-+$/, '')
+      if (cleanedFormSlug && !INBOUND_FORM_SLUG_RE.test(cleanedFormSlug)) {
+        throw new Error('Form slug must be 2–64 lowercase letters, numbers, or hyphens')
+      }
+      const normalizedInboundFormSlug = !cleanedFormSlug || cleanedFormSlug === brand ? '' : cleanedFormSlug
+      const payload = { ...settings, inboundFormSlug: normalizedInboundFormSlug, regionMultipliers }
       const res = await fetch(`/api/sales-settings/${brand}?tenantId=${encodeURIComponent(tenantId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -195,6 +205,8 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
       }
       const data = await res.json()
       setSettings(data.settings)
+      setSavedInboundFormSlug(data.settings.inboundFormSlug || '')
+      setFormSlugInput(data.settings.inboundFormSlug || brand)
       setRegionRows(rowsFromRegionMultipliers(data.settings.regionMultipliers))
       setLastSavedSnapshot(JSON.stringify({ ...data.settings, regionMultipliers: data.settings.regionMultipliers }))
       showNotification({
@@ -348,6 +360,11 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
 
   const assignedCount = settings.assignedUserIds?.length || 0
   const productCount = settings.products?.length || 0
+  const activeFormSlug = effectiveInboundFormSlug(brand, savedInboundFormSlug)
+  const trimmedCandidateFormSlug = formSlugInput.trim().replace(/-+$/, '')
+  const candidateFormSlugValid = !trimmedCandidateFormSlug || INBOUND_FORM_SLUG_RE.test(trimmedCandidateFormSlug)
+  const desiredCustomFormSlug = !trimmedCandidateFormSlug || trimmedCandidateFormSlug === brand ? '' : trimmedCandidateFormSlug
+  const isFormSlugDirty = desiredCustomFormSlug !== savedInboundFormSlug
 
   return (
     <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" style={{ flex: 1, minWidth: 0 }}>
@@ -506,7 +523,7 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                   <Group gap="xs">
                     <Button
                       component={Link}
-                      href={`/forms/${brand}`}
+                      href={`/forms/${activeFormSlug}`}
                       target="_blank"
                       variant="light"
                       color="indigo"
@@ -612,7 +629,7 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                 </Stack>
               </Paper>
 
-              {/* Issue #284: Inbound Web Lead Capture Form (Share & Embed) */}
+              {/* Issue 284 & issue 369: Inbound Web Lead Capture Form (Share, Embed & Custom URL Slug) */}
               <Paper withBorder p="md" radius="md">
                 <Stack gap="sm">
                   <Group justify="space-between" align="center" wrap="wrap">
@@ -625,14 +642,26 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                         Public and embeddable web form that creates DISCOVERED leads with source=&apos;inbound&apos;, deduplicates contacts, and triggers lead.created automations.
                       </Text>
                     </div>
-                    <Group gap="xs">
+                    <Group gap="xs" wrap="wrap">
+                      <Button
+                        component={Link}
+                        href={`/forms/${activeFormSlug}`}
+                        target="_blank"
+                        size="xs"
+                        variant="subtle"
+                        color="indigo"
+                        leftSection={<IconExternalLink size={14} />}
+                      >
+                        Open Form
+                      </Button>
                       <Button
                         size="xs"
                         variant="light"
+                        disabled={isFormSlugDirty}
                         onClick={() => {
-                          const url = `${window.location.origin}/forms/${brand}`;
+                          const url = `${window.location.origin}/forms/${activeFormSlug}`;
                           navigator.clipboard?.writeText(url);
-                          showNotification({ title: 'Copied', message: 'Public form URL copied to clipboard.', color: 'teal' });
+                          showNotification({ title: 'Copied', message: `Public form URL (/forms/${activeFormSlug}) copied to clipboard.`, color: 'teal' });
                         }}
                       >
                         Copy Public URL
@@ -640,8 +669,9 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                       <Button
                         size="xs"
                         variant="default"
+                        disabled={isFormSlugDirty}
                         onClick={() => {
-                          const snippet = `<iframe src="${window.location.origin}/forms/${brand}?embed=1" width="100%" height="680" style="border:0;border-radius:8px;" loading="lazy"></iframe>`;
+                          const snippet = `<iframe src="${window.location.origin}/forms/${activeFormSlug}?embed=1" width="100%" height="680" style="border:0;border-radius:8px;" loading="lazy"></iframe>`;
                           navigator.clipboard?.writeText(snippet);
                           showNotification({ title: 'Copied', message: 'HTML iframe embed snippet copied to clipboard.', color: 'teal' });
                         }}
@@ -650,12 +680,71 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                       </Button>
                     </Group>
                   </Group>
-                  <TextInput
-                    label="Direct Public URL"
-                    readOnly
-                    value={`/forms/${brand}`}
-                    description="Share on social bio links, event QR codes, or partner portals."
-                  />
+
+                  <Group align="flex-start" gap="xs" wrap="wrap">
+                    <TextInput
+                      style={{ flex: 1, minWidth: 220 }}
+                      label="Direct Public URL"
+                      description={
+                        isFormSlugDirty
+                          ? `Currently live at /forms/${activeFormSlug} — tap Save Slug to activate /forms/${desiredCustomFormSlug || brand}.`
+                          : `Share /forms/${activeFormSlug} on social bio links, event QR codes, or partner portals.`
+                      }
+                      leftSection={
+                        <Text size="xs" c="dimmed" ff="monospace" style={{ userSelect: 'none' }}>
+                          /forms/
+                        </Text>
+                      }
+                      leftSectionWidth={62}
+                      value={formSlugInput}
+                      placeholder={brand}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      error={
+                        !candidateFormSlugValid
+                          ? 'Use 2–64 lowercase letters, numbers, or hyphens (start and end with a letter or number)'
+                          : undefined
+                      }
+                      onChange={(e) => {
+                        const normalized = normalizeInboundFormSlugInput(e.currentTarget.value)
+                        setFormSlugInput(normalized)
+                        const cleaned = normalized.replace(/-+$/, '')
+                        setSettings((s) => ({
+                          ...s,
+                          inboundFormSlug: !cleaned || cleaned === brand ? '' : cleaned,
+                        }))
+                      }}
+                    />
+                    <Group gap="xs" mt={24}>
+                      {isFormSlugDirty && (
+                        <Button
+                          size="sm"
+                          color="indigo"
+                          loading={saving}
+                          disabled={!candidateFormSlugValid}
+                          leftSection={<IconDeviceFloppy size={15} />}
+                          onClick={save}
+                        >
+                          Save Slug
+                        </Button>
+                      )}
+                      {(Boolean(savedInboundFormSlug) || formSlugInput !== brand) && (
+                        <Button
+                          size="sm"
+                          variant="subtle"
+                          color="gray"
+                          disabled={saving}
+                          onClick={() => {
+                            setFormSlugInput(brand)
+                            setSettings((s) => ({ ...s, inboundFormSlug: '' }))
+                          }}
+                        >
+                          Reset to default
+                        </Button>
+                      )}
+                    </Group>
+                  </Group>
                 </Stack>
               </Paper>
             </Stack>

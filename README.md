@@ -1,6 +1,6 @@
 # Sales Lead Generator
 
-**Version:** 2.4.404  
+**Version:** 2.4.405  
 **Production:** https://sales.haho.ai (Legacy alias: salesleadgenerator.vercel.app)
 
 Sales Lead Generator is a Next.js sales intelligence app for managing sports organization leads across multiple brands on a kanban board. It supports lead discovery, enrichment, ICE scoring, outreach, and operator feedback learning.
@@ -36,7 +36,7 @@ Sales Lead Generator is a Next.js sales intelligence app for managing sports org
 - Revenue intelligence & pipeline inspection (`/forecast/[brand]`, `/api/forecast/inspection`) with deal movement waterfalls (New, Advanced, Regressed, Slipped, Won, Lost), engagement-weighted Deal Health Score (0–100 across Kanban, Table, and Lead Detail), and multi-rep opportunity splits (`Deal.splits[]`) with split-adjusted quota attainment
 - Visual Sales Path stepper, interactive BANT/MEDDPICC/Sports Activation discovery playbooks (`SalesPathPlaybookBar`), and call/meeting transcript intelligence analyzer (`lib/transcript-intelligence.ts`) auto-detecting competitor Battlecards, action items, and buying signals
 - Sequences and outreach cadences with 50/50 step A/B testing (`variantTemplateId`) and variant lift analytics, manual task completion gating (`call`, `linkedin`, `general`), stop-on-reply, and last-mile suppression
-- Public & embeddable inbound web lead capture forms (`/forms/[brand]`, `POST /api/forms/[brand]/submit`) and Google Calendar public booking links (`/schedule/[brand]`) with automatic Google Meet video link provisioning and assigned-rep calendar routing
+- Public & embeddable inbound web lead capture forms (`/forms/[brand]` with customizable per-workspace URL slugs `/forms/<slug>`, `POST /api/forms/[brand]/submit`) and Google Calendar public booking links (`/schedule/[brand]`) with automatic Google Meet video link provisioning and assigned-rep calendar routing
 - RFC 2822 Threaded Email Follow-Ups with `In-Reply-To` and `References` chaining in Outreach Compose and Gmail sync
 - Interactive Merge Token Inserter toolbar in Outreach Compose with live variable hover preview tooltips
 - Lead timeline noise filtering with 48h grace window to suppress historical correspondence predating contact creation

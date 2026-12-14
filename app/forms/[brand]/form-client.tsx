@@ -22,6 +22,7 @@ import type { Brand } from '@/app/lib/brand';
 
 type Props = {
   brand: Brand;
+  formSlug?: string;
   label: string;
   subtitle?: string;
   embed?: boolean;
@@ -34,7 +35,7 @@ const SIZE_OPTIONS = [
   { value: 'Enterprise', label: 'Enterprise / National Federation (1,000+)' },
 ];
 
-export function InboundFormClient({ brand, label, subtitle, embed }: Props) {
+export function InboundFormClient({ brand, formSlug, label, subtitle, embed }: Props) {
   const [entityName, setEntityName] = useState('');
   const [websiteUrl, setWebsiteUrl] = useState('');
   const [country, setCountry] = useState('');
@@ -56,7 +57,8 @@ export function InboundFormClient({ brand, label, subtitle, embed }: Props) {
     setSubmitting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/forms/${encodeURIComponent(brand)}/submit`, {
+      const submitSlug = (formSlug || brand).trim();
+      const res = await fetch(`/api/forms/${encodeURIComponent(submitSlug)}/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -172,12 +172,41 @@ export interface SalesSettings {
   seasonality: Seasonality;
   notes: string;
   revenueTarget: RevenueTarget;
+  // Custom public URL slug for `/forms/<slug>` (issue 369). Empty/omitted uses `brand`.
+  inboundFormSlug?: string;
   // Issue 271: Scoping policy for Communication Center (/inbox/[brand])
   inboxSettings?: {
     includeAssignedLeadThreads?: boolean;
     includeCcThreads?: boolean;
   };
   updatedAt?: string;
+}
+
+export const INBOUND_FORM_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
+
+export function normalizeInboundFormSlugInput(raw: string): string {
+  const ascii = String(raw || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  return ascii
+    .replace(/^\/?(?:forms\/)?/, '')
+    .replace(/[\s._/]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/^-+/, '')
+    .replace(/-+/g, '-')
+    .slice(0, 64);
+}
+
+export function sanitizeInboundFormSlug(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = normalizeInboundFormSlugInput(raw).replace(/-+$/, '');
+  return INBOUND_FORM_SLUG_RE.test(cleaned) ? cleaned : '';
+}
+
+export function effectiveInboundFormSlug(brand: string, inboundFormSlug?: string | null): string {
+  const sanitized = sanitizeInboundFormSlug(inboundFormSlug);
+  return sanitized || brand;
 }
 
 export function emptyProductLine(id: string): ProductLine {
@@ -288,6 +317,7 @@ export function emptySalesSettings(brand: string, tenantId = 'default', currency
     seasonality: { quarters: [], specificMonths: '' },
     notes: '',
     revenueTarget: { currency: defaultRevenueTargetCurrency(currency), period: 'annual' },
+    inboundFormSlug: '',
     inboxSettings: { includeAssignedLeadThreads: false, includeCcThreads: false },
   };
 }
@@ -540,6 +570,7 @@ export function sanitizeSalesSettings(
     },
     notes: sanitizeString(raw.notes, 4000),
     revenueTarget: sanitizeRevenueTarget(raw.revenueTarget, currency),
+    inboundFormSlug: sanitizeInboundFormSlug(raw.inboundFormSlug),
     inboxSettings: {
       includeAssignedLeadThreads: Boolean((raw.inboxSettings as any)?.includeAssignedLeadThreads),
       includeCcThreads: Boolean((raw.inboxSettings as any)?.includeCcThreads),

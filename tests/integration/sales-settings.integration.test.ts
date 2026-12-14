@@ -145,4 +145,58 @@ describe('PUT then GET /api/sales-settings/[brand] — real round trip', () => {
     );
     expect(res.status).toBe(200);
   });
+
+  it('saves custom inboundFormSlug, blocks cross-brand collisions, and accepts submissions at /api/forms/<custom-slug>/submit (issue 369)', async () => {
+    const saveSlug = await PUT(
+      req('/api/sales-settings/cogmap?tenantId=default', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyName: 'CogMap', inboundFormSlug: 'request-cogmap-demo' }),
+      }),
+      { params: Promise.resolve({ brand: 'cogmap' }) }
+    );
+    expect(saveSlug.status).toBe(200);
+    expect((await saveSlug.json()).settings.inboundFormSlug).toBe('request-cogmap-demo');
+
+    // Another brand cannot claim the same form slug
+    const duplicateAcrossBrand = await PUT(
+      req('/api/sales-settings/seyu?tenantId=default', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyName: 'Seyu', inboundFormSlug: 'request-cogmap-demo' }),
+      }),
+      { params: Promise.resolve({ brand: 'seyu' }) }
+    );
+    expect(duplicateAcrossBrand.status).toBe(409);
+
+    // Cannot claim another workspace's canonical brand slug
+    const reservedBrandSlug = await PUT(
+      req('/api/sales-settings/cogmap?tenantId=default', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ companyName: 'CogMap', inboundFormSlug: 'seyu' }),
+      }),
+      { params: Promise.resolve({ brand: 'cogmap' }) }
+    );
+    expect(reservedBrandSlug.status).toBe(409);
+
+    // Submitting to the custom slug creates a real lead in cogmap's collection
+    const { POST: submitForm } = await import('../../app/api/forms/[brand]/submit/route');
+    const submitRes = await submitForm(
+      req('/api/forms/request-cogmap-demo/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entityName: 'Custom Slug United FC',
+          contactName: 'Jordan Lee',
+          contactEmail: 'jordan@customslugfc.example',
+          country: 'GB',
+        }),
+      }),
+      { params: Promise.resolve({ brand: 'request-cogmap-demo' }) }
+    );
+    expect(submitRes.status).toBe(201);
+    const submitBody = await submitRes.json();
+    expect(submitBody.submitted).toBe(true);
+  });
 });

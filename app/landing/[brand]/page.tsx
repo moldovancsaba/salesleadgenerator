@@ -1,6 +1,6 @@
-import { redirect } from 'next/navigation';
+import { redirect, notFound } from 'next/navigation';
 import { resolveBrand } from '@/app/lib/brand';
-import { notFound } from 'next/navigation';
+import { getEffectiveInboundFormSlugForBrand } from '@/lib/inbound-form-slug';
 
 export default async function BrandLandingRootPage({
   params,
@@ -15,5 +15,6 @@ export default async function BrandLandingRootPage({
     redirect('/landing/vegas/grand-slam-of-darts');
   }
 
-  redirect(`/forms/${brand}`);
+  const formSlug = await getEffectiveInboundFormSlugForBrand(brand);
+  redirect(`/forms/${formSlug}`);
 }

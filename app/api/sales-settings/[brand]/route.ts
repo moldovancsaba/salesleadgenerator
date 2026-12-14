@@ -6,6 +6,7 @@ import { sanitizeSalesSettings, emptySalesSettings } from '@/app/lib/sales-setti
 import { backfillTicketSizeCollection } from '@/lib/backfill-ticket-size'
 import { syncSalesSettingsProductsToCatalog } from '@/lib/product-catalog-sync'
 import { requireBrandAccessApi } from '@/lib/require-brand-access-api'
+import { validateCustomInboundFormSlugForBrand } from '@/lib/inbound-form-slug'
 
 const COLLECTION = 'company_settings'
 
@@ -74,12 +75,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const config = await getBrandConfig(brand)
     const body = await request.json()
-    const sanitized = sanitizeSalesSettings(body, brand, tenantId, config?.currency, config?.salesVocabulary)
-    const updatedAt = new Date().toISOString()
 
     const client = await clientPromise
     const db = client.db()
     const collection = db.collection(COLLECTION)
+
+    const slugValidation = await validateCustomInboundFormSlugForBrand(db, brand, body?.inboundFormSlug)
+    if (!slugValidation.ok) {
+      return NextResponse.json({ error: slugValidation.error }, { status: slugValidation.status })
+    }
+
+    const sanitized = {
+      ...sanitizeSalesSettings(body, brand, tenantId, config?.currency, config?.salesVocabulary),
+      inboundFormSlug: slugValidation.slug,
+    }
+    const updatedAt = new Date().toISOString()
 
     await collection.updateOne(
       { brand, tenantId },

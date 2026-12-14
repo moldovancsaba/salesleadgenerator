@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { isMongoConfigured } from '../../../../../lib/mongodb';
-import { resolveBrand, getBrandConfig } from '../../../../lib/brand';
+import { getBrandConfig } from '../../../../lib/brand';
+import { resolveBrandForInboundForm } from '../../../../../lib/inbound-form-slug';
 import { checkAndRecordRateLimit } from '../../../../lib/scheduling-store';
 import { buildFingerprint } from '../../../../../lib/fingerprint';
 import { computeTicketSizeForLead } from '../../../../lib/ticket-size-store';
@@ -26,7 +27,7 @@ export async function POST(
 ) {
   try {
     const { brand: brandParam } = await params;
-    const brand = await resolveBrand(brandParam);
+    const brand = await resolveBrandForInboundForm(brandParam);
     if (!brand) {
       return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
     }

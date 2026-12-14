@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.405
+
+### Editable Custom URL Slug for Inbound Web Lead Capture Form (Issue #369)
+
+- **Customizable public Inbound Web Lead Capture Form URL slug (`app/salessettings/[client]/sales-settings-client.tsx`, `app/lib/sales-settings.ts`, `app/api/sales-settings/[brand]/route.ts`, `lib/inbound-form-slug.ts`):**
+  - Replaced the read-only `/forms/${brand}` display in **Sales Settings → Inbound Web Lead Capture Form (Share & Embed)** with an editable `/forms/<slug>` control featuring live iOS/desktop slug normalization, inline **Save Slug** and **Reset to default** buttons, **Open Form**, and dynamic **Copy Public URL** / **Copy Embed `<iframe>`** actions bound to the active saved slug.
+  - Added cross-workspace uniqueness and reserved brand-alias validation on `PUT /api/sales-settings/[brand]` (`409` on collisions with another client's slug/alias or custom form slug; `400` on malformed slugs).
+- **Backward-compatible public form & submission resolution (`app/forms/[brand]/page.tsx`, `app/forms/[brand]/form-client.tsx`, `app/api/forms/[brand]/submit/route.ts`, `app/landing/[brand]/page.tsx`):**
+  - `GET /forms/<slug>` and `POST /api/forms/<slug>/submit` now resolve custom `company_settings.inboundFormSlug` routes first and fall back to canonical brand slugs/aliases so existing `/forms/<brand>` embeds keep working without interruption.
+  - Added unit and real-Mongo integration tests in `tests/lib/inbound-form-slug.test.ts` and `tests/integration/sales-settings.integration.test.ts`.
+
 ## 2.4.404
 
 ### Frictionless Mobile Client Creation, Instant Navigation Refresh, Workspace Provisioning & Serverless Prompt Safety (Issue #368)
