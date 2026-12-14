@@ -243,6 +243,61 @@ describe('PATCH /api/admin/clients/[slug] — update (issue 363)', () => {
     expect(brand.slug).toBe('testco');
     expect(brand.dbCollection).toBe('testco_leads');
   });
+
+  it('renames slug cleanly via explicit newSlug while keeping dbCollection intact, retaining old slug alias, and cascading brand data (issue 370)', async () => {
+    await POST(postBody({ slug: 'testco', label: 'TestCo', currency: 'USD' }));
+    await POST(postBody({ slug: 'other', label: 'Other', currency: 'EUR', aliases: ['othersales'] }));
+
+    const clientPromise = (await import('../../lib/mongodb')).default;
+    const db = (await clientPromise).db();
+    await db.collection('testco_leads').deleteMany({});
+    await db.collection('testco_leads').insertOne({ entity_name: 'Preserved Lead FC' });
+    await db.collection('sso_user_access').deleteMany({});
+    await db.collection('sso_user_access').insertOne({
+      ssoUserId: 'u-rename',
+      email: 'rep@testco.example',
+      orgAccess: { testco: 'admin' },
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    // Reject collision with another brand's alias
+    expect((await patchBody('testco', { newSlug: 'othersales' })).status).toBe(409);
+    // Reject malformed newSlug
+    expect((await patchBody('testco', { newSlug: 'x' })).status).toBe(400);
+
+    const renameRes = await patchBody('testco', {
+      newSlug: 'testco-global',
+      label: 'TestCo Global',
+      dbCollection: 'hijack_leads',
+    });
+    expect(renameRes.status).toBe(200);
+    const renameBody = await renameRes.json();
+    expect(renameBody.renamedFrom).toBe('testco');
+    expect(renameBody.brand.slug).toBe('testco-global');
+    expect(renameBody.brand.label).toBe('TestCo Global');
+    // dbCollection stays strictly immutable so existing leads remain attached
+    expect(renameBody.brand.dbCollection).toBe('testco_leads');
+    expect(renameBody.brand.aliases).toContain('testco-global');
+    expect(renameBody.brand.aliases).toContain('testco');
+
+    const { resolveBrand } = await import('../../app/lib/brand');
+    expect(await resolveBrand('testco-global')).toBe('testco-global');
+    expect(await resolveBrand('testco')).toBe('testco-global');
+
+    const migratedSettings = await db.collection('company_settings').findOne({ brand: 'testco-global' });
+    expect(migratedSettings).toBeTruthy();
+
+    const migratedPrompts = await db.collection('prompts').find({ brand: 'testco-global', tenantId: 'testco-global' }).toArray();
+    expect(migratedPrompts).toHaveLength(2);
+
+    const migratedUser = await db.collection('sso_user_access').findOne({ ssoUserId: 'u-rename' });
+    expect(migratedUser?.orgAccess?.['testco-global']).toBe('admin');
+    expect(migratedUser?.orgAccess?.testco).toBeUndefined();
+
+    expect(await db.collection('testco_leads').countDocuments({})).toBe(1);
+    await db.collection('testco_leads').deleteMany({});
+  });
 });
 
 describe('DELETE /api/admin/clients/[slug] — guarded delete (issue 363)', () => {

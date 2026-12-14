@@ -204,17 +204,30 @@ export function AdminClientsClient() {
     setSlugTouched(rawValue.trim().length > 0)
     const normalized = normalizeClientSlugInput(rawValue)
     const cleanForAliases = normalized.replace(/-+$/, '')
-    setForm((f) => ({
-      ...f,
-      slug: normalized,
-      aliases: aliasesTouched ? f.aliases : (cleanForAliases ? [cleanForAliases, `${cleanForAliases}sales`] : []),
-    }))
+    setForm((f) => {
+      if (editingSlug) {
+        const preserved = cleanForAliases
+          ? Array.from(new Set([cleanForAliases, editingSlug, ...f.aliases]))
+          : f.aliases
+        return {
+          ...f,
+          slug: normalized,
+          aliases: preserved,
+        }
+      }
+      return {
+        ...f,
+        slug: normalized,
+        aliases: aliasesTouched ? f.aliases : (cleanForAliases ? [cleanForAliases, `${cleanForAliases}sales`] : []),
+      }
+    })
   }
 
   const finalSlug = form.slug.trim().toLowerCase().replace(/-+$/, '')
   const slugValid = CLIENT_SLUG_RE.test(finalSlug)
   const labelValid = form.label.trim().length > 0
-  const canSave = (editingSlug ? true : slugValid) && labelValid
+  const canSave = slugValid && labelValid
+  const isRenamingExistingSlug = Boolean(editingSlug && finalSlug && finalSlug !== editingSlug)
 
   async function saveBrand() {
     setSaving(true)
@@ -233,7 +246,11 @@ export function AdminClientsClient() {
         ? await fetch(`/api/admin/clients/${encodeURIComponent(editingSlug)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...common, fromEmail: form.fromEmail.trim() }),
+            body: JSON.stringify({
+              ...common,
+              fromEmail: form.fromEmail.trim(),
+              ...(finalSlug !== editingSlug ? { newSlug: finalSlug } : {}),
+            }),
           })
         : await fetch('/api/admin/clients', {
             method: 'POST',
@@ -244,15 +261,15 @@ export function AdminClientsClient() {
         const data = await res.json().catch(() => ({}))
         throw new Error(data?.error || `Failed to ${editingSlug ? 'update' : 'create'} client (${res.status})`)
       }
-      const wasCreate = !editingSlug
-      const createdInfo = wasCreate ? { slug: finalSlug, label: form.label.trim() } : null
+      const wasCreateOrRename = !editingSlug || finalSlug !== editingSlug
+      const readyInfo = wasCreateOrRename ? { slug: finalSlug, label: form.label.trim() } : null
       setDialogOpen(false)
       setEditingSlug(null)
       resetForm()
       await loadBrands()
       await refreshAuth()
-      if (createdInfo) {
-        setRecentCreated(createdInfo)
+      if (readyInfo) {
+        setRecentCreated(readyInfo)
       }
     } catch (err: any) {
       setSaveError(err?.message || `Failed to ${editingSlug ? 'update' : 'create'} client`)
@@ -528,17 +545,29 @@ export function AdminClientsClient() {
               />
               <TextInput
                 label="Slug"
-                description={editingSlug ? 'Fixed after creation — it names the client\'s lead collection' : 'Auto-generated from name (2–32 lowercase letters, numbers, or hyphens)'}
+                description={
+                  editingSlug
+                    ? 'Used in workspace URLs — lead collection stays intact and previous slug is kept as an alias'
+                    : 'Auto-generated from name (2–32 lowercase letters, numbers, or hyphens)'
+                }
                 value={form.slug}
                 onChange={(e) => updateSlug(e.currentTarget.value)}
                 placeholder="acme-sports"
-                disabled={!!editingSlug}
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                error={!editingSlug && form.slug.trim() && !slugValid ? 'Start with a letter; 2–32 lowercase letters, numbers, or hyphens' : undefined}
+                error={form.slug.trim() && !slugValid ? 'Start with a letter; 2–32 lowercase letters, numbers, or hyphens' : undefined}
               />
             </SimpleGrid>
+
+            {isRenamingExistingSlug && (
+              <Alert color="blue" variant="light">
+                Renaming slug from <Text span ff="monospace" fw={600}>{editingSlug}</Text> to{' '}
+                <Text span ff="monospace" fw={600}>{finalSlug}</Text> updates workspace settings, prompts, and user
+                permissions automatically while keeping existing leads safely in their current database collection and
+                retaining <Text span ff="monospace">{editingSlug}</Text> in Aliases.
+              </Alert>
+            )}
 
             <Select
               label="Reporting currency"
@@ -640,7 +669,9 @@ export function AdminClientsClient() {
 
             {!canSave && (
               <Text size="xs" c="dimmed">
-                {editingSlug ? 'Enter a display name to save.' : 'Enter a display name (2+ characters) to auto-generate the slug and enable Create client.'}
+                {editingSlug
+                  ? 'Enter a valid 2–32 character slug and a display name to save.'
+                  : 'Enter a display name (2+ characters) to auto-generate the slug and enable Create client.'}
               </Text>
             )}
             {saveError && <Text c="red" size="sm" role="alert">{saveError}</Text>}

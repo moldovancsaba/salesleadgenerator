@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.406
+
+### Editable Client Workspace Slug in `/admin/clients` with Automatic Brand Cascade (Issue #370)
+
+- **Editable `Slug` in Admin Clients (`app/admin/clients/admin-clients-client.tsx`, `app/api/admin/clients/[slug]/route.ts`, `lib/client-slug-rename.ts`):**
+  - Unlocked the **Slug** input inside `/admin/clients` → **Edit client** so super-admins can change any existing client workspace slug (`PATCH /api/admin/clients/[slug]` with `newSlug`).
+  - Preserves `BrandRecord.dbCollection` strictly unchanged so existing leads remain safely in their database collection with zero data movement or orphaning, automatically retains the previous slug in `aliases` so legacy bookmarks and webhooks continue resolving via `resolveBrand()`, and refreshes `AuthProvider` navigation switchers immediately.
+  - Validates `newSlug` format (`400`) and blocks collisions with any other client's slug, aliases, or custom inbound form slug (`409`), while cascading `brand: oldSlug -> newSlug` across all 38 brand-scoped collections, `prompts`, `tenant_operations`, and `sso_user_access` (`$rename` on `orgAccess` and `hideNeedsReplyByBrand`).
+  - Added unit and real-Mongo integration tests in `tests/lib/client-slug-rename.test.ts` and `tests/integration/admin-clients.integration.test.ts`.
+
 ## 2.4.405
 
 ### Editable Custom URL Slug for Inbound Web Lead Capture Form (Issue #369)

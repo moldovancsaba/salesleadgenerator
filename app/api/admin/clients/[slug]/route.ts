@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperAdminSession } from '@/lib/session';
-import { isMongoConfigured } from '@/lib/mongodb';
+import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import {
   getAllBrandRecords, updateBrand, deleteBrand, countBrandLeads,
   type BrandUpdate, type ForecastModel,
@@ -8,10 +8,12 @@ import {
 import {
   CLIENT_FORECAST_MODELS, sanitizeStringArray, parseCurrency, parseSalesVocabulary,
 } from '@/lib/admin-client-input';
+import { validateAndRenameClientSlug } from '@/lib/client-slug-rename';
 
-// Issue #363 — update and delete for the client registry. Super-admin only.
-// The slug and lead collection name are immutable: renaming either would
-// orphan the client's lead data.
+// Issue 363 & issue 370 — update (including safe slug rename) and delete for
+// the client registry. Super-admin only. The lead `dbCollection` name remains
+// strictly immutable on the BrandRecord so renaming a client's URL/workspace
+// slug never orphans or copies lead documents.
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +35,13 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   }
 
   const body = await request.json().catch(() => ({}));
+  const requestedNewSlug =
+    body.newSlug !== undefined
+      ? (typeof body.newSlug === 'string' ? body.newSlug.trim().toLowerCase() : '')
+      : undefined;
+  const isRenamingSlug = requestedNewSlug !== undefined && requestedNewSlug !== slug;
+  const effectiveSlug = isRenamingSlug ? requestedNewSlug : slug;
+
   const update: BrandUpdate = {};
 
   if (body.label !== undefined) {
@@ -51,7 +60,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     }
     update.forecastModel = body.forecastModel as ForecastModel;
   }
-  if (body.aliases !== undefined) {
+  if (body.aliases !== undefined && !isRenamingSlug) {
     const aliases = Array.from(new Set([slug, ...sanitizeStringArray(body.aliases)]));
     for (const other of records) {
       if (other.slug === slug) continue;
@@ -63,7 +72,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     update.aliases = aliases;
   }
   if (body.ownNameTerms !== undefined) {
-    update.ownNameTerms = Array.from(new Set([slug, ...sanitizeStringArray(body.ownNameTerms)]));
+    update.ownNameTerms = Array.from(new Set([effectiveSlug, ...sanitizeStringArray(body.ownNameTerms)]));
   }
   if (body.salesVocabulary !== undefined) {
     update.salesVocabulary = parseSalesVocabulary(body.salesVocabulary);
@@ -73,10 +82,26 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   }
 
   try {
+    if (isRenamingSlug) {
+      const client = await clientPromise;
+      const renameResult = await validateAndRenameClientSlug(client.db(), {
+        current,
+        allRecords: records,
+        rawNewSlug: body.newSlug,
+        rawAliases: body.aliases,
+        update,
+      });
+      if (!renameResult.ok) {
+        return NextResponse.json({ error: renameResult.error }, { status: renameResult.status });
+      }
+      const refreshed = (await getAllBrandRecords()).find((r) => r.slug === renameResult.newSlug);
+      return NextResponse.json({ brand: refreshed, renamedFrom: slug });
+    }
+
     await updateBrand(slug, update);
   } catch (err: any) {
     if (err?.code === 11000 || /E11000/.test(String(err?.message))) {
-      return NextResponse.json({ error: 'Alias already in use by another client' }, { status: 409 });
+      return NextResponse.json({ error: 'Slug or alias already in use by another client' }, { status: 409 });
     }
     console.error('[API:admin/clients/[slug]] PATCH error:', err);
     return NextResponse.json({ error: 'Failed to update client' }, { status: 500 });
