@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.407
+
+### User Account Deletion in `/admin/users` with Full Referential Cleanup (Issue #371)
+
+- **Delete User action & confirmation dialog in `/admin/users` (`app/admin/users/admin-users-client.tsx`, `app/api/admin/users/[userId]/route.ts`, `lib/user-deletion.ts`):**
+  - Added a **Delete** button directly inside the leftmost **User** column on `/admin/users` (immediately accessible on mobile, tablet, and desktop without horizontal scrolling past workspace columns) for all non-super-admin accounts, backed by a confirmation modal.
+  - Added super-admin-gated `DELETE /api/admin/users/[userId]` refusing self-deletion (`409`) and `SSO_SUPER_ADMIN_EMAILS` deletion (`409`) to prevent platform lockout.
+  - Cleans up `sso_user_access`, `$pull`s the user from `teams` (`memberIds`, `managerIds`) and `company_settings.assignedUserIds` (clearing matching `defaultDealOwnerEmail`), removes personal OAuth connections (`integration_connections`) and `gmailSyncCursors` without touching workspace integrations, deletes `user_asana_connections`, `calendar_sync_settings`, `quota_targets`, and private `saved_filters`, and unassigns leads (`$unset: { assignedTo: '' }`) across all brand collections while preserving historical activity audit logs.
+  - Added tests in `tests/lib/user-deletion.test.ts`.
+
 ## 2.4.406
 
 ### Editable Client Workspace Slug in `/admin/clients` with Automatic Brand Cascade (Issue #370)

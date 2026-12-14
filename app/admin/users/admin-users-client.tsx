@@ -8,6 +8,7 @@ import {
 import { CountBadge, LabelTag, StatusBadge, InlineAlert } from '@sovereignsquad/gds-core/client'
 import { AdminDataTable, AdminFormStatus, AdminResourceEmptyState } from '@sovereignsquad/gds-admin/client'
 import { IconMail, IconPlus, IconTrash, IconShieldCheck, IconSettings } from '@tabler/icons-react'
+import { showNotification } from '@mantine/notifications'
 import { useAuth } from '@/app/components/AuthProvider'
 
 type UserRow = {
@@ -29,12 +30,17 @@ const ROLE_OPTIONS = [
 ]
 
 export function AdminUsersClient() {
-  const { brandLabels } = useAuth()
+  const { user: currentUser, brandLabels } = useAuth()
   const brandKeys = Object.keys(brandLabels)
   const [users, setUsers] = useState<UserRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [savingKey, setSavingKey] = useState<string | null>(null)
+
+  // Delete user confirmation modal state (issue 371)
+  const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
+  const [deletingUser, setDeletingUser] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   // Alias modal state
   const [selectedUserForAliases, setSelectedUserForAliases] = useState<UserRow | null>(null)
@@ -227,6 +233,33 @@ export function AdminUsersClient() {
     }
   }
 
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteTarget) return
+    setDeletingUser(true)
+    setDeleteError(null)
+    try {
+      const res = await fetch(`/api/admin/users/${encodeURIComponent(deleteTarget.ssoUserId)}`, {
+        method: 'DELETE',
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data?.error || `Failed to delete user (${res.status})`)
+      }
+      const removedLabel = deleteTarget.name || deleteTarget.email
+      setDeleteTarget(null)
+      showNotification({
+        title: 'User deleted',
+        message: `Removed ${removedLabel} from Users & Access.`,
+        color: 'teal',
+      })
+      await load()
+    } catch (err: any) {
+      setDeleteError(err?.message || 'Failed to delete user')
+    } finally {
+      setDeletingUser(false)
+    }
+  }
+
   return (
     <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" style={{ flex: 1, minWidth: 0 }}>
       <Stack gap="md">
@@ -329,13 +362,36 @@ export function AdminUsersClient() {
                 key: 'user',
                 header: 'User',
                 rowHeader: true,
-                width: 250,
-                accessor: (row) => (
-                  <Stack gap={0}>
-                    <Text fw={600} size="sm">{row.name || row.email}</Text>
-                    <Text size="xs" c="dimmed">{row.email}</Text>
-                  </Stack>
-                ),
+                width: 260,
+                accessor: (row) => {
+                  const isSelf = Boolean(currentUser?.id && row.ssoUserId === currentUser.id)
+                  const canDelete = !row.isSuperAdmin && !isSelf
+                  return (
+                    <Stack gap={4}>
+                      <div>
+                        <Text fw={600} size="sm">{row.name || row.email}</Text>
+                        <Text size="xs" c="dimmed">{row.email}</Text>
+                      </div>
+                      {canDelete && (
+                        <Group gap={4}>
+                          <Button
+                            size="compact-xs"
+                            variant="light"
+                            color="red"
+                            leftSection={<IconTrash size={12} />}
+                            aria-label={`Delete user ${row.email}`}
+                            onClick={() => {
+                              setDeleteError(null)
+                              setDeleteTarget(row)
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        </Group>
+                      )}
+                    </Stack>
+                  )
+                },
               },
               {
                 key: 'aliases',
@@ -483,6 +539,58 @@ export function AdminUsersClient() {
               loading={savingAliases}
             >
               Save Aliases
+            </Button>
+          </Group>
+        </Stack>
+      </Modal>
+
+      {/* Issue 371: Delete User Confirmation Modal */}
+      <Modal
+        opened={Boolean(deleteTarget)}
+        onClose={() => {
+          if (!deletingUser) {
+            setDeleteTarget(null)
+            setDeleteError(null)
+          }
+        }}
+        title="Delete user?"
+        size="sm"
+      >
+        <Stack gap="sm">
+          <Text size="sm">
+            Remove <Text span fw={700}>{deleteTarget?.name || deleteTarget?.email}</Text> (
+            <Text span ff="monospace">{deleteTarget?.email}</Text>) from this application?
+          </Text>
+          <Text size="xs" c="dimmed">
+            This revokes all workspace access, removes them from teams and sales squad assignments, disconnects their
+            personal Gmail/Asana/Calendar integrations, and unassigns any leads currently assigned to them. Historical
+            activity logs are preserved.
+          </Text>
+          {deleteError && (
+            <Text size="xs" c="red" role="alert">
+              {deleteError}
+            </Text>
+          )}
+          <Group justify="flex-end" gap="xs" mt="xs">
+            <Button
+              variant="default"
+              size="xs"
+              disabled={deletingUser}
+              onClick={() => {
+                setDeleteTarget(null)
+                setDeleteError(null)
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              color="red"
+              size="xs"
+              leftSection={<IconTrash size={14} />}
+              loading={deletingUser}
+              onClick={handleConfirmDeleteUser}
+            >
+              Delete user
             </Button>
           </Group>
         </Stack>
