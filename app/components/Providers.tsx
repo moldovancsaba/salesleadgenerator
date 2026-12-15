@@ -60,7 +60,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // selectable there even though GDS's own Cmd/Ctrl+K listener technically
   // stays attached — see docs/ARCHITECTURE.md for the full reasoning.
   return (
-    <MantineProvider theme={theme}>
+    <MantineProvider theme={theme} defaultColorScheme="light" forceColorScheme="light">
       {/* @mantine/notifications' showNotification() (app/detail.tsx,
           app/kanban.tsx) is an imperative call into a queue this component
           renders — with no <Notifications /> mounted anywhere in this app,

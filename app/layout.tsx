@@ -40,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={inter.variable} data-gds-theme-preset="default">
+    <html lang="en" className={inter.variable} data-gds-theme-preset="default" data-mantine-color-scheme="light">
       <head>
         <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
         <meta name="theme-color" content={APP_CHROME_COLORS.themeColor} />

@@ -98,6 +98,7 @@ textarea {
   flex-direction: column !important;
   flex: 1 1 auto !important;
   min-height: 100% !important;
+  overflow-y: visible !important;
 }
 
 [data-tour="kanban-board"] .m_c0783ff9,
@@ -105,7 +106,10 @@ textarea {
   display: flex !important;
   flex-direction: column !important;
   flex: 1 1 auto !important;
+  height: auto !important;
   min-height: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
 }
 
 [data-tour="kanban-board"] .m_f8f631dd {
@@ -147,6 +151,7 @@ textarea {
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
+  height: auto !important;
   min-height: calc(100dvh - 260px) !important;
 }
 
@@ -154,13 +159,15 @@ textarea {
   flex: 1 1 auto !important;
   display: flex !important;
   flex-direction: column !important;
+  height: auto !important;
 }
 
 [data-gds-kanban-column] [data-gds-kanban-column-body] {
   flex: 1 1 auto !important;
   display: flex !important;
   flex-direction: column !important;
-  min-height: 0 !important;
+  height: auto !important;
+  min-height: auto !important;
 }
 
 [data-gds-kanban-column] [data-gds-kanban-column-body] > .mantine-Stack-root,
@@ -169,7 +176,8 @@ textarea {
   display: flex !important;
   flex-direction: column !important;
   justify-content: flex-start !important;
-  min-height: 0 !important;
+  height: auto !important;
+  min-height: auto !important;
 }
 
 [data-gds-kanban-column] [data-gds-kanban-drop-zone] {

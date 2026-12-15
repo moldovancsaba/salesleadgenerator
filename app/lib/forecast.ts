@@ -188,6 +188,7 @@ async function computeDealSizeBandForecast(
   const categoryForecast = computeCategoryForecast(perLeadValues, categoryWeights, weightsUsed)
 
   return {
+    currency,
     pipeline,
     totalWeightedRevenue: totalWeighted,
     concentrationRisk: brandConcentrationRisk,

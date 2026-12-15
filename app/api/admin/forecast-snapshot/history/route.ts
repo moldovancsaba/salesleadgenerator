@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import clientPromise from '../../../../../lib/mongodb'
 import { requireApiKey } from '../../../../../lib/api-auth'
 import { FORECAST_SNAPSHOT_COLLECTION } from '../../../../lib/forecast-snapshot'
+import { resolveBrand } from '../../../../lib/brand'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,15 +22,16 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url)
-    const brand = (searchParams.get('brand') || '').trim()
+    const rawBrand = (searchParams.get('brand') || '').trim()
     const tenantId = (searchParams.get('tenantId') || 'default').trim() || 'default'
     const from = searchParams.get('from')
     const to = searchParams.get('to')
     const limit = Math.max(1, Math.min(MAX_LIMIT, parseInt(searchParams.get('limit') || '', 10) || DEFAULT_LIMIT))
 
-    if (!brand) {
+    if (!rawBrand) {
       return NextResponse.json({ error: 'Missing brand', hint: 'Use ?brand=sport-listing|seyu' }, { status: 400 })
     }
+    const brand = (await resolveBrand(rawBrand)) || rawBrand
 
     const filter: Record<string, any> = { brand, tenantId }
     if (from || to) {

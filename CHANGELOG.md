@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.412
+
+### UI Fix: Unified Light Theme Lock, Kanban Column Auto-Height & Horizontal-Only ScrollArea, and EUR Pipeline Header Currency (Issue #376)
+
+- **Prevent Mixed Dark/Light Rendering (`app/layout.tsx`, `app/components/Providers.tsx`):**
+  - Enforced `forceColorScheme="light"` (`defaultColorScheme="light"`) on `MantineProvider` and `data-mantine-color-scheme="light"` on `<html>` alongside `data-gds-theme-preset="default"` so stale `localStorage` or OS dark-mode preferences can never render dark Mantine sidebars, toolbars, columns, or cards on top of GDS's light canvas.
+- **Fix Kanban Column Clipping & Bottom Card Overflow (`app/kanban.tsx`, `app/globals.css`):**
+  - Restricted `ReliableKanbanBoard`'s `ScrollArea` to horizontal scrolling (`scrollbars="x"`) with `height: auto` and `overflow-y: visible`, and removed `min-height: 0` constraints from `DroppableColumnShell` and `[data-gds-kanban-column-body]` so column `Paper` containers expand vertically around all cards with natural page scrolling and zero clipped column headers on iPad, iPhone, Safari, and desktop.
+- **Fix EUR Pipeline Weighted Revenue Badge (`app/lib/forecast.ts`, `app/sales/[brand]/sales-page-client.tsx`):**
+  - Included `currency` in `computeDealSizeBandForecast()`'s returned forecast object and added workspace `currency` fallback in `SalesPageClient` so EUR `dealSizeBand` workspaces (`bozsik`, `dvsc`, `racket-land`, `vegas`) render `€` instead of `$`.
+  - Added regression tests in `tests/lib/kanban-ui-layout.test.ts`.
+
 ## 2.4.411
 
 ### Per-Client OpenClaw Automation Controls, Live Workspace Policy Alignment & Scoped Key Provisioning (Issue #374)

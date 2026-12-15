@@ -407,7 +407,7 @@ export function SalesPageClient({ brand, currency }: Props) {
                 <LabelTag
                   tone="info"
                   size="md"
-                  label={`${boardMeta.forecast.currency === 'EUR' ? '€' : '$'}${Math.round(boardMeta.forecast.totalWeightedRevenue).toLocaleString()}`}
+                  label={`${(boardMeta.forecast.currency || currency) === 'EUR' ? '€' : '$'}${Math.round(boardMeta.forecast.totalWeightedRevenue).toLocaleString()}`}
                 />
               )}
             </Group>
@@ -724,7 +724,7 @@ export function SalesPageClient({ brand, currency }: Props) {
                 columnDefs={pipelineColumnDefs}
                 onOpenLead={setSelectedLead}
                 forecast={boardMeta?.forecast?.pipeline || null}
-                forecastCurrency={boardMeta?.forecast?.currency === 'EUR' ? 'EUR' : 'USD'}
+                forecastCurrency={(boardMeta?.forecast?.currency || currency) === 'EUR' ? 'EUR' : 'USD'}
                 filter={leadFilter}
                 selectMode={selectMode}
                 onAction={handleAction}

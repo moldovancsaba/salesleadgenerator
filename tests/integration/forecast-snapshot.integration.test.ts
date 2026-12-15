@@ -84,9 +84,9 @@ describe('GET /api/admin/forecast-snapshot — write behavior', () => {
     expect(Array.isArray(body.results)).toBe(true);
     expect(body.failures).toEqual([]);
 
-    const cogmapDefault = body.results.find((r: any) => r.brand === 'cogmap' && r.tenantId === 'default');
+    const sportListingDefault = body.results.find((r: any) => r.brand === 'sport-listing' && r.tenantId === 'default');
     const seyuDefault = body.results.find((r: any) => r.brand === 'seyu' && r.tenantId === 'default');
-    expect(cogmapDefault).toMatchObject({ status: 'written', totalWeightedRevenue: 0 });
+    expect(sportListingDefault).toMatchObject({ status: 'written', totalWeightedRevenue: 0 });
     expect(seyuDefault).toMatchObject({ status: 'written', totalWeightedRevenue: 0 });
   });
 
@@ -116,12 +116,13 @@ describe('GET /api/admin/forecast-snapshot — write behavior', () => {
 
     const res = await GET(cronReq('/api/admin/forecast-snapshot'));
     const body = await res.json();
-    const cogmapDefault = body.results.find((r: any) => r.brand === 'cogmap' && r.tenantId === 'default');
-    expect(cogmapDefault.totalWeightedRevenue).toBe(20000);
+    const sportListingDefault = body.results.find((r: any) => r.brand === 'sport-listing' && r.tenantId === 'default');
+    expect(sportListingDefault.totalWeightedRevenue).toBe(20000);
 
     const historyRes = await historyGET(authedReq('/api/admin/forecast-snapshot/history?brand=cogmap&tenantId=default'));
     const historyBody = await historyRes.json();
     expect(historyBody.count).toBe(1);
+    expect(historyBody.snapshots[0].forecast.currency).toBe('USD');
     expect(historyBody.snapshots[0].forecast.pipeline.WON.rawRevenue).toBe(20000);
     expect(historyBody.snapshots[0].weightsUsed).toBeDefined();
     expect(historyBody.snapshots[0].source).toBe('vercel-cron');

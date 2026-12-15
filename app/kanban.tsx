@@ -177,7 +177,6 @@ function DroppableColumnShell({
         flex: isBacklog ? '1 1 100%' : '0 0 auto',
         width: isBacklog ? '100%' : undefined,
         alignSelf: 'stretch',
-        minHeight: 0,
       }}
     >
       {children}
@@ -351,7 +350,7 @@ function ReliableKanbanBoard({
       {resolvedOrientation === 'stacked' ? (
         <Stack gap="lg">{renderColumnList()}</Stack>
       ) : (
-        <ScrollArea type="auto" scrollbarSize={8} offsetScrollbars viewportRef={viewportRef}>
+        <ScrollArea scrollbars="x" type="auto" scrollbarSize={8} offsetScrollbars viewportRef={viewportRef}>
           <Group gap="md" wrap="nowrap" align="stretch">
             {renderColumnList()}
           </Group>
