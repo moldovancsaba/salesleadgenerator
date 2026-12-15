@@ -124,6 +124,7 @@ export interface BrandRecord extends BrandConfig {
 // #148) get progressively narrower extensions — carried over unchanged
 // from the pre-#195 static BRAND_SALES_VOCABULARY map.
 const SPORT_SPECIFIC_CUSTOMER_TYPES = ['sports_clubs', 'federations', 'schools', 'academies', 'event_organisers'];
+const SEYU_SPORT_CUSTOMER_TYPES = ['sports_clubs', 'federations', 'event_organisers'];
 const SPORT_SPECIFIC_BUYER_ROLES = ['coach', 'federation', 'club', 'parent', 'athlete'];
 
 export const FALLBACK_BRAND_CONFIG: Record<string, BrandConfig> = {
@@ -163,9 +164,11 @@ export const FALLBACK_BRAND_CONFIG: Record<string, BrandConfig> = {
     apiPrefix: '/api/leads',
     currency: 'EUR',
     aliases: ['seyu', 'seyusales'],
-    ownNameTerms: ['seyu', 'fan selfie', 'led screen', 'jumbotron', 'sponsor activation', 'revenue-share', 'revenue share', 'second screen', 'second-screen'],
+    ownNameTerms: ['seyu', 'seyuselfies', 'fan selfie', 'led screen', 'jumbotron', 'sponsor activation', 'revenue-share', 'revenue share', 'second screen', 'second-screen'],
     forecastModel: 'custom',
-    salesVocabulary: { customerTypes: SPORT_SPECIFIC_CUSTOMER_TYPES, buyerRoles: [] },
+    salesVocabulary: { customerTypes: SEYU_SPORT_CUSTOMER_TYPES, buyerRoles: [] },
+    needsLeadGeneration: true,
+    needsEnrichment: true,
   },
   dvsc: {
     label: 'DVSC',

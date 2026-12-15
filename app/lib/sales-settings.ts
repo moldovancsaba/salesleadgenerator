@@ -332,13 +332,13 @@ export function emptySalesSettings(brand: string, tenantId = 'default', currency
 // current set unchanged (zero behavior change); Seyu's extension is empty,
 // so its form now only shows the universal base roles.
 //
-// CustomerType's own per-brand split is deliberately left unnarrowed for
-// Seyu (unlike BuyerRole): no equivalently confirmed real mismatch exists
-// for CustomerType today, and CLAUDE.md Rule 5 forbids narrowing it from an
-// unconfirmed business-logic guess. Both brands currently get the same
-// CustomerType extension (the full sport-specific set) — the mechanism below
-// is brand-ready so a future confirmed finding (or a new brand) can narrow
-// it later without another architecture change.
+// CustomerType's per-brand split was researched and narrowed for Seyu in
+// issue 375: Seyu sells stadium/broadcast/live-event fan engagement and
+// commercial sponsorship data activation to sports clubs, federations, event
+// organisers, corporate sponsors, and brands — never schools or grassroots
+// youth academies. Sport Listing retains the full 5-item sport extension;
+// Seyu's BrandConfig.salesVocabulary now carries ['sports_clubs',
+// 'federations', 'event_organisers'].
 const CUSTOMER_TYPE_BASE: CustomerType[] = ['sponsors', 'brands', 'government', 'other'];
 const CUSTOMER_TYPE_SPORT_SPECIFIC: CustomerType[] = ['sports_clubs', 'federations', 'schools', 'academies', 'event_organisers'];
 const BUYER_ROLE_BASE: BuyerRole[] = ['ceo', 'marketing', 'commercial', 'brand', 'other'];

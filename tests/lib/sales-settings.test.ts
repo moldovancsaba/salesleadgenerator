@@ -13,7 +13,7 @@ import {
 // map) and passes it in directly. These literals mirror
 // FALLBACK_BRAND_CONFIG's real fixture values.
 const COGMAP_VOCAB = { customerTypes: ['sports_clubs', 'federations', 'schools', 'academies', 'event_organisers'], buyerRoles: ['coach', 'federation', 'club', 'parent', 'athlete'] };
-const SEYU_VOCAB = { customerTypes: ['sports_clubs', 'federations', 'schools', 'academies', 'event_organisers'], buyerRoles: [] };
+const SEYU_VOCAB = { customerTypes: ['sports_clubs', 'federations', 'event_organisers'], buyerRoles: [] };
 const DVSC_VOCAB = { customerTypes: [], buyerRoles: [] };
 
 // Issue #146 — CustomerType/BuyerRole are now brand-scoped: a universal base
@@ -37,6 +37,13 @@ describe('brand-scoped CustomerType/BuyerRole', () => {
   it("CogMap's customer-type options are unchanged from the full pre-refactor list", () => {
     const values = getCustomerTypeOptions(COGMAP_VOCAB).map((o) => o.value);
     expect(values).toEqual(['sports_clubs', 'federations', 'schools', 'academies', 'event_organisers', 'sponsors', 'brands', 'government', 'other']);
+  });
+
+  it("Seyu's customer-type options exclude schools and academies while keeping clubs, federations, event organisers, sponsors, and brands (issue 375)", () => {
+    const values = getCustomerTypeOptions(SEYU_VOCAB).map((o) => o.value);
+    expect(values).toEqual(['sports_clubs', 'federations', 'event_organisers', 'sponsors', 'brands', 'government', 'other']);
+    expect(values).not.toContain('schools');
+    expect(values).not.toContain('academies');
   });
 
   it('an unspecified/omitted vocabulary falls back to the universal base set only', () => {

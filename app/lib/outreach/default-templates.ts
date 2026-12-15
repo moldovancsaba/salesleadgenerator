@@ -145,6 +145,44 @@ Best,`,
     variables: ['entity_name', 'contact_name', 'value_proposition'],
     tags: ['fan_engagement', 'commercial', 'club'],
   },
+  {
+    id: 'seyu-sponsor-brand-activation',
+    name: 'Sponsor & Brand — Sponsorship 2.0 & 1st-Party Fan Data',
+    brand: 'seyu',
+    channel: 'email',
+    industry: 'Sponsor',
+    subject: 'Turning sports sponsorships into measurable 1st-party leads for {entity_name}',
+    body: `Hi {contact_name},
+
+Traditional stadium LED boards and broadcast logos struggle with banner blindness and offer limited direct attribution for consumer brands.
+
+With Seyu ("Together for Victory!"), brands like {entity_name} sponsor real-time, moderated fan selfie and digital cheer moments across stadium giant screens, live broadcasts, and social channels — capturing ~93% GDPR-compliant 1st-party marketing opt-ins and direct promo redemptions without requiring a multi-year rights commitment.
+
+Would you be open to a 15-minute call to see case studies from comparable brand activations across European football, basketball, and live tournaments?
+
+Best,`,
+    variables: ['entity_name', 'contact_name', 'value_proposition'],
+    tags: ['sponsorship', 'brand_activation', 'first_party_data', 'sponsor'],
+  },
+  {
+    id: 'seyu-federation-event-activation',
+    name: 'Federation & Event — Multi-Venue Live Screen & Fan Data',
+    brand: 'seyu',
+    channel: 'email',
+    industry: 'Federation',
+    subject: 'Connecting in-arena & remote fans across {entity_name} events',
+    body: `Hi {contact_name},
+
+International federations and tournament organisers use Seyu to unite in-venue crowds and remote viewers on arena giant screens, pitch-side LEDs, and OTT streams via a zero-download QR / Smart URL journey backed by real-time AI and human moderation.
+
+For {entity_name}, Seyu deploys across existing venue AV infrastructure with zero hardware capex — unlocking co-branded sponsor inventory and consented 1st-party supporter data across every matchday or full-day festival.
+
+Could we schedule a brief intro to walk through how we execute multi-venue championships and national team fixtures?
+
+Best,`,
+    variables: ['entity_name', 'contact_name', 'value_proposition'],
+    tags: ['federation', 'event_organiser', 'fan_engagement', 'first_party_data'],
+  },
 
   // --- DVSC Commercial Sponsorship & Hospitality Templates ---
   {

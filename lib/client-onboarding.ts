@@ -2,6 +2,11 @@ import 'server-only';
 import type { Db } from 'mongodb';
 import { FALLBACK_BRAND_CONFIG, type BrandConfig, type BrandRecord, type CurrencyCode } from '@/app/lib/brand-constants';
 import { emptySalesSettings } from '@/app/lib/sales-settings';
+import {
+  buildSeyuSalesSettings,
+  SEYU_DISCOVERY_PROMPT,
+  SEYU_ENRICHMENT_PROMPT,
+} from '@/lib/seyu-sales-profile';
 
 const BRANDS_COLLECTION = 'brands';
 const COMPANY_SETTINGS_COLLECTION = 'company_settings';
@@ -49,17 +54,22 @@ export async function bootstrapNewClientWorkspace(
   const { slug, label, currency } = input;
   const creatorEmail = (input.creatorEmail || '').trim().toLowerCase();
 
-  const defaults = emptySalesSettings(slug, 'default', currency);
+  const defaults =
+    slug === 'seyu'
+      ? buildSeyuSalesSettings(null, 'default')
+      : {
+          ...emptySalesSettings(slug, 'default', currency),
+          companyName: label,
+          inboxSettings: {
+            includeAssignedLeadThreads: true,
+            includeCcThreads: true,
+          },
+        };
   await db.collection(COMPANY_SETTINGS_COLLECTION).updateOne(
     { brand: slug, tenantId: 'default' },
     {
       $setOnInsert: {
         ...defaults,
-        companyName: label,
-        inboxSettings: {
-          includeAssignedLeadThreads: true,
-          includeCcThreads: true,
-        },
         updatedAt: now,
       },
     },
@@ -83,6 +93,11 @@ export async function bootstrapNewClientWorkspace(
     );
   }
 
+  const discoveryContent =
+    slug === 'seyu' ? SEYU_DISCOVERY_PROMPT : buildStarterDiscoveryPrompt(label, slug);
+  const enrichmentContent =
+    slug === 'seyu' ? SEYU_ENRICHMENT_PROMPT : buildStarterEnrichmentPrompt(label, slug);
+
   await db.collection(PROMPTS_COLLECTION).updateOne(
     { brand: slug, tenantId: slug, type: 'discovery' },
     {
@@ -90,7 +105,7 @@ export async function bootstrapNewClientWorkspace(
         brand: slug,
         tenantId: slug,
         type: 'discovery',
-        content: buildStarterDiscoveryPrompt(label, slug),
+        content: discoveryContent,
         source: 'mongodb',
         updatedAt: now,
       },
@@ -105,7 +120,7 @@ export async function bootstrapNewClientWorkspace(
         brand: slug,
         tenantId: slug,
         type: 'enrichment',
-        content: buildStarterEnrichmentPrompt(label, slug),
+        content: enrichmentContent,
         source: 'mongodb',
         updatedAt: now,
       },

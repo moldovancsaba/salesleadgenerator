@@ -1,5 +1,22 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.410
+
+### Seyu Initiatives, 5-Product Commercial Profile, Value Propositions & Local Agent Lead-Generation Alignment (Issue #375)
+
+- **Seyu Sales Settings & Catalog Profile for Local Discovery Agents (`lib/seyu-sales-profile.ts`, `app/api/admin/seed-seyu-sales-settings/route.ts`, `lib/client-onboarding.ts`):**
+  - Updated Seyu's `mainIndustry` to `Professional Sports & Live Events` and replaced the single generic product row (`SelfieCAM and digital fan engagement tools`, which injected the dead-end vendor token `SelfieCAM` into every local agent discovery query) with Seyu's 5 verified EUR product lines grounded in its commercial rate card (`€3,100` programming, `€3,100` whitelabel branding, `€1,100` single match/event, `€3,300` full-day tournament, `€550/mo` SaaS):
+    1. **Fan Engagement & Sponsorship Activation** (`per_event` `€1,100`, `campaign_based` `€15,000` / 9 mo, `custom_quotation` `€15,000`)
+    2. **Sponsorship 2.0 Brand & Agency Campaigns** (`campaign_based` `€25,000` / 3 mo, `custom_quotation` `€25,000`)
+    3. **Whitelabel Setup & Custom Platform Integration** (`one_time` `€6,200`)
+    4. **Seyu SaaS Self-Service & Smart URL Platform** (`monthly_subscription` `€550`, `annual_subscription` `€6,600`)
+    5. **Interactive Fan Games, AI Filters & Full-Day Tournament Activations** (`per_event` `€3,300`/day, `campaign_based` `€10,000` / 1 mo)
+  - Synchronizes all 5 active EUR items into `/api/products/seyu`, retires the legacy generic catalog row, and preserves live operator fields (`contactPerson`, `assignedUserIds`, `defaultDealOwnerEmail`, `dealSize`, `regionMultipliers`, `revenueTarget`, `inboundFormSlug`, `inboxSettings`).
+- **Brand Vocabulary Narrowing, Workspace Prompts, Battlecards & Outreach Templates (`app/lib/brand-constants.ts`, `app/lib/sales-settings.ts`, `app/lib/outreach/default-templates.ts`):**
+  - Narrowed `seyu.salesVocabulary.customerTypes` to `['sports_clubs', 'federations', 'event_organisers']` (plus universal `['sponsors', 'brands', 'government', 'other']`), removing out-of-ICP `schools` and `academies` and explicitly setting `needsLeadGeneration: true` and `needsEnrichment: true`.
+  - Provisioned grounded Seyu `discovery` and `enrichment` prompts in `prompts`, non-destructive starter competitive battlecards in `battlecards`, and 2 new Seyu default outreach templates (`Sponsor & Brand — Sponsorship 2.0 & 1st-Party Fan Data` and `Federation & Event — Multi-Venue Live Screen & Fan Data`).
+  - Added unit and integration tests in `tests/lib/seyu-sales-profile.test.ts` and `tests/integration/seyu-sales-profile.integration.test.ts`.
+
 ## 2.4.409
 
 ### Rebranding: CogMap to Sport Listing (`sport-listing`) Across Registry, Routes, Templates, Docs & Live MongoDB (Issue #373)
