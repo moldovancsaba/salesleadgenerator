@@ -274,6 +274,8 @@ export const FALLBACK_BRAND_CONFIG: Record<string, BrandConfig> = {
       ],
     },
     fromEmail: 'egm@haho.ai',
+    needsLeadGeneration: false,
+    needsEnrichment: false,
   },
   vegas: {
     label: 'Vegas',
@@ -317,5 +319,7 @@ export const FALLBACK_BRAND_CONFIG: Record<string, BrandConfig> = {
       ],
     },
     fromEmail: 'vegas@haho.ai',
+    needsLeadGeneration: false,
+    needsEnrichment: false,
   },
 };

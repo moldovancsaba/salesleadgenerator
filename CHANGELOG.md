@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.411
+
+### Per-Client OpenClaw Automation Controls, Live Workspace Policy Alignment & Scoped Key Provisioning (Issue #374)
+
+- **Per-Client OpenClaw Controls & `/api/boards` Exposure (`app/lib/brand-constants.ts`, `app/admin/clients/admin-clients-client.tsx`, `app/api/admin/clients/*`, `app/api/boards/route.ts`):**
+  - Added `needsLeadGeneration`, `needsEnrichment`, and `connectedManagementService` (`racket-land`, `sportolok`) controls in `/admin/clients` and exposed them in `GET /api/boards`, automatically forcing `needsLeadGeneration: false` whenever `connectedManagementService` is active so leads originate solely from the Management engine while two-way enrichment continues.
+  - Set `vegas` and `egm` defaults to `needsLeadGeneration: false, needsEnrichment: false` so autonomous research runs cover only designated active workspaces.
+- **Platform-Owner Workspace Alignment & Scoped Key Provisioning (`lib/openclaw-align.ts`, `app/api/admin/openclaw-align/route.ts`):**
+  - Added `POST /api/admin/openclaw-align` (strictly guarded by `CRON_SECRET` Bearer or `requireSuperAdminSession`, rejecting `x-api-key` callers to preserve `#210 §17` key-minting boundaries) aligning live MongoDB `brands` policies (`sport-listing`, `seyu`, `dvsc`, `bozsik`, `racket-land`, `vegas`), rotating/minting scoped `read-write` `slg_...` keys for requested workspaces, and reporting `company_settings` discovery readiness.
+  - Added integration coverage in `tests/integration/openclaw-align.integration.test.ts`.
+
 ## 2.4.410
 
 ### Seyu Initiatives, 5-Product Commercial Profile, Value Propositions & Local Agent Lead-Generation Alignment (Issue #375)
