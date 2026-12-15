@@ -76,4 +76,24 @@ describe('GET /api/boards — auth', () => {
     expect(body).toHaveProperty('boards');
     expect(Array.isArray(body.boards)).toBe(true);
   });
+
+  it('accepts an active scoped API key and rejects a revoked one', async () => {
+    const { getClientPromise } = await import('../../lib/mongodb');
+    const { createApiKey, revokeApiKey } = await import('../../app/lib/api-key-store');
+    const db = (await getClientPromise()).db();
+    const { record, rawKey } = await createApiKey(
+      db,
+      { name: 'boards-test', brand: 'cogmap', scopes: ['read'] },
+      'test@example.com'
+    );
+
+    const okRes = await boardsGET(req('/api/boards', { headers: { 'x-api-key': rawKey } }));
+    expect(okRes.status).toBe(200);
+    const body = await okRes.json();
+    expect(Array.isArray(body.boards)).toBe(true);
+
+    await revokeApiKey(db, record.id, 'cogmap');
+    const revokedRes = await boardsGET(req('/api/boards', { headers: { 'x-api-key': rawKey } }));
+    expect(revokedRes.status).toBe(401);
+  });
 });

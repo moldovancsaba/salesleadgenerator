@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getAllBrandConfigs, PRO_FIELD, CON_FIELD } from '../../lib/brand'
 import { requireApiKey } from '../../../lib/api-auth'
+import { isMongoConfigured, getClientPromise } from '../../../lib/mongodb'
+import { verifyAnyActiveScopedApiKey } from '../../lib/api-key-store'
 
 function getTenantId(request: Request): string {
   const url = new URL(request.url)
@@ -19,7 +21,15 @@ function tenantFilter(tenantId: string) {
 // way every other data-exposing admin route already is.
 export async function GET(request: Request) {
   const authError = requireApiKey(request)
-  if (authError) return authError
+  if (authError) {
+    const rawKey = request.headers.get('x-api-key')
+    let scopedOk = false
+    if (rawKey && isMongoConfigured()) {
+      const db = (await getClientPromise()).db()
+      scopedOk = await verifyAnyActiveScopedApiKey(db, rawKey)
+    }
+    if (!scopedOk) return authError
+  }
 
   try {
     const tenantId = getTenantId(request)

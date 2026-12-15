@@ -80,3 +80,15 @@ export async function verifyScopedApiKey(db: Db, rawKey: string, brand: string, 
   }
   return result;
 }
+
+// Allow any non-revoked scoped key with read capability to read non-sensitive
+// workspace directory endpoints such as GET /api/boards (issue #372).
+export async function verifyAnyActiveScopedApiKey(db: Db, rawKey: string): Promise<boolean> {
+  const hashed = hashApiKey(rawKey);
+  const keyDoc = await db.collection(API_KEYS_COLLECTION).findOne({ hashedKey: hashed, revokedAt: null });
+  if (!keyDoc) return false;
+  const scopes = Array.isArray((keyDoc as any).scopes) ? (keyDoc as any).scopes : [];
+  if (!scopes.includes('read') && !scopes.includes('read-write')) return false;
+  db.collection(API_KEYS_COLLECTION).updateOne({ id: (keyDoc as any).id }, { $set: { lastUsedAt: new Date().toISOString() } }).catch(() => {});
+  return true;
+}

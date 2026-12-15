@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.408
+
+### Scoped API Key Read Access for `GET /api/boards` (Issue #372)
+
+- **Workspace directory read auth (`app/lib/api-key-store.ts`, `app/api/boards/route.ts`):**
+  - Added `verifyAnyActiveScopedApiKey(db, rawKey)` so any non-revoked `slg_...` scoped key with `read` or `read-write` scope can read the workspace/brand list from `GET /api/boards` alongside the legacy global `SLG_API_KEY`.
+  - Preserves `401` on missing, invalid, or revoked keys.
+  - Added integration coverage in `tests/integration/stats-boards-auth.integration.test.ts`.
+
 ## 2.4.407
 
 ### User Account Deletion in `/admin/users` with Full Referential Cleanup (Issue #371)
