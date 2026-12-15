@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!parentOrgId) return NextResponse.json({ error: 'Invalid parentOrgId' }, { status: 400 });
 
     const { searchParams } = new URL(request.url);
-    const brand = await resolveBrand(searchParams.get('brand') || searchParams.get('board') || 'cogmap');
+    const brand = await resolveBrand(searchParams.get('brand') || searchParams.get('board') || 'sport-listing');
     if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
     const authError = await requireBrandAccessApi(request, brand);
     if (authError) return authError;

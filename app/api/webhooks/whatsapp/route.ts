@@ -36,7 +36,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     });
   }
 
-  const brand = await resolveBrand(searchParams.get('brand') || 'cogmap');
+  const brand = await resolveBrand(searchParams.get('brand') || 'sport-listing');
   if (brand && isMongoConfigured()) {
     const client = await clientPromise;
     const creds = await getActiveWhatsAppCredentials(client.db(), brand);
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   const { searchParams } = new URL(request.url);
-  const brand = (await resolveBrand(searchParams.get('brand') || 'cogmap')) || 'cogmap';
+  const brand = (await resolveBrand(searchParams.get('brand') || 'sport-listing')) || 'sport-listing';
   const tenantId = searchParams.get('tenantId') || 'default';
   const contentType = (request.headers.get('content-type') || '').toLowerCase();
   const rawBody = await request.text();

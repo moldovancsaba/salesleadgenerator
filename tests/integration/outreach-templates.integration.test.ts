@@ -106,7 +106,7 @@ describe('POST /api/outreach-templates', () => {
     })));
     expect(created.status).toBe(201);
     const createdBody = await created.json();
-    expect(createdBody.brand).toBe('cogmap');
+    expect(createdBody.brand).toBe('sport-listing');
 
     const cogmapRes = await templatesGET(buildApiRequest('/api/outreach-templates?brand=cogmap&tenantId=default'));
     expect(cogmapRes.status).toBe(200);

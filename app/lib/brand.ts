@@ -63,20 +63,30 @@ export async function getAllBrandConfigs(): Promise<Record<string, BrandConfig>>
 
 export async function getBrandConfig(slug: string): Promise<BrandConfig | null> {
   const all = await getAllBrandConfigs();
-  return all[slug] ?? null;
+  if (all[slug]) return all[slug];
+  const normalized = String(slug || '').trim().toLowerCase();
+  if (!normalized) return null;
+  if (all[normalized]) return all[normalized];
+  for (const [, config] of Object.entries(all)) {
+    if (config.aliases.includes(normalized)) return config;
+  }
+  return null;
 }
 
-// Issue #147's own resolveBrand contract, preserved exactly: an empty/missing
-// value (no brand specified at all) still resolves to 'cogmap' — every
-// existing caller either supplies a real dynamic-route brand segment (never
-// empty) or explicitly relies on this default for a legitimate
-// no-brand-specified request. A genuinely unrecognized, non-empty value
-// returns `null` (not a guessed brand) — callers handle that explicitly
-// (404/400), same as before.
+// Preserves the resolveBrand contract while rebranding `cogmap` -> `sport-listing`
+// (issue 373): an empty/missing value resolves to `'sport-listing'` (or whichever
+// configured brand owns the primary/legacy alias), while a genuinely unrecognized
+// non-empty value returns `null` (never a silently guessed brand).
 export async function resolveBrand(value: string | undefined | null): Promise<Brand | null> {
-  const normalized = String(value || '').toLowerCase();
-  if (!normalized) return 'cogmap';
+  const normalized = String(value || '').trim().toLowerCase();
   const all = await getAllBrandConfigs();
+  if (!normalized) {
+    if (all['sport-listing']) return 'sport-listing';
+    for (const [slug, config] of Object.entries(all)) {
+      if (slug === 'cogmap' || config.aliases.includes('cogmap')) return slug;
+    }
+    return Object.keys(all)[0] || 'sport-listing';
+  }
   // Exact slug match takes precedence over alias matches
   if (all[normalized]) return normalized as Brand;
   for (const [slug, config] of Object.entries(all)) {
@@ -88,19 +98,29 @@ export async function resolveBrand(value: string | undefined | null): Promise<Br
 // The derived replacement for the old hand-maintained, must-stay-symmetric
 // FORBIDDEN_BRAND_TERMS map (lib/validate-lead.ts) — the forbidden set for
 // `brand` is simply the union of every *other* brand's own ownNameTerms.
-// Adding a brand here automatically and correctly extends every existing
-// brand's protection with zero manual list edits.
+// Resolves alias inputs (e.g. `cogmap` -> `sport-listing`, `padel-africa` ->
+// `racket-land`) first so legacy aliases never treat their own workspace terms
+// as forbidden (issue 373).
 export async function getForbiddenTermsFor(brand: string): Promise<string[]> {
-  const normalized = String(brand || '').toLowerCase();
+  const normalized = String(brand || '').trim().toLowerCase();
   const all = await getAllBrandConfigs();
+  let canonical = normalized;
+  if (normalized && !all[normalized]) {
+    for (const [slug, config] of Object.entries(all)) {
+      if (config.aliases.includes(normalized)) {
+        canonical = slug;
+        break;
+      }
+    }
+  }
   const terms = new Set<string>();
-  
+
   // padel-africa and racket-land represent the same vertical/ecosystem
   const isRacketVertical = (b: string) => b === 'padel-africa' || b === 'racket-land';
 
   for (const [slug, config] of Object.entries(all)) {
-    if (slug === normalized) continue;
-    if (isRacketVertical(normalized) && isRacketVertical(slug)) continue;
+    if (slug === canonical) continue;
+    if (isRacketVertical(canonical) && isRacketVertical(slug)) continue;
     for (const term of config.ownNameTerms) terms.add(term);
   }
   return Array.from(terms);
@@ -123,7 +143,16 @@ export async function getAllBrandRecords(): Promise<BrandRecord[]> {
 
 export type BrandUpdate = Partial<Pick<
   BrandConfig,
-  'label' | 'currency' | 'aliases' | 'ownNameTerms' | 'forecastModel' | 'salesVocabulary' | 'fromEmail'
+  | 'label'
+  | 'currency'
+  | 'aliases'
+  | 'ownNameTerms'
+  | 'forecastModel'
+  | 'salesVocabulary'
+  | 'fromEmail'
+  | 'needsLeadGeneration'
+  | 'needsEnrichment'
+  | 'connectedManagementService'
 >>;
 
 export async function updateBrand(slug: string, update: BrandUpdate, now: string = new Date().toISOString()): Promise<boolean> {

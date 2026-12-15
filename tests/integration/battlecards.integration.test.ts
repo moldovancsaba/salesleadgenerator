@@ -149,21 +149,21 @@ describe('battlecards brand parameter (issue 227)', () => {
     const res = await listPOST(buildApiRequest('/api/battlecards?brand=CogMapSales', json('POST', { ...validCard, competitorName: 'Alias Co' })));
     expect(res.status).toBe(201);
     const created = await res.json();
-    expect(created.brand).toBe('cogmap');
-    expect((await storedCard(created.id))?.brand).toBe('cogmap');
+    expect(created.brand).toBe('sport-listing');
+    expect((await storedCard(created.id))?.brand).toBe('sport-listing');
   });
 });
 
 describe('battlecards CRUD with the legacy key (issue 227)', () => {
   it('creates, lists, reads, updates and deletes a cogmap card', async () => {
     const created = await createCogmapCard({ competitorName: 'Lifecycle Co' });
-    expect(created.brand).toBe('cogmap');
-    expect((await storedCard(created.id))?.brand).toBe('cogmap');
+    expect(created.brand).toBe('sport-listing');
+    expect((await storedCard(created.id))?.brand).toBe('sport-listing');
 
     const listRes = await listGET(buildApiRequest('/api/battlecards?brand=cogmap'));
     expect(listRes.status).toBe(200);
     const listBody = await listRes.json();
-    expect(listBody.brand).toBe('cogmap');
+    expect(listBody.brand).toBe('sport-listing');
     expect(listBody.battlecards.some((b: any) => b.id === created.id)).toBe(true);
 
     const getRes = await cardGET(buildApiRequest(`/api/battlecards/${created.id}?brand=cogmap`), idParams(created.id));
@@ -209,7 +209,7 @@ describe('battlecards cross-brand id (issue 227)', () => {
     expect(res.status).toBe(404);
     const stored = await storedCard(created.id);
     expect(stored?.positioningSummary).toBe(validCard.positioningSummary);
-    expect(stored?.brand).toBe('cogmap');
+    expect(stored?.brand).toBe('sport-listing');
   });
 
   it('PUT under the card\'s own brand still rejects another brand\'s terms', async () => {

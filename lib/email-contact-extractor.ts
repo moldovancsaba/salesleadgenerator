@@ -27,6 +27,8 @@ export const COMMON_PUBLIC_MAIL_DOMAINS = new Set([
 export const INTERNAL_COMPANY_DOMAINS = new Set([
   'seyuselfies.com',
   'seyu.hu',
+  'sportlisting.com',
+  'sport-listing.com',
   'cogmap.com',
   'cog-map.com',
   'dvsc.hu',
@@ -306,7 +308,10 @@ export function isInternalOrSystemEmail(
     if (brandLower === 'seyu' && (domain.includes('seyu') || domain.includes('seyuselfies'))) {
       return true;
     }
-    if (brandLower === 'cogmap' && (domain.includes('cogmap') || domain.includes('cog-map'))) {
+    if (
+      (brandLower === 'sport-listing' || brandLower === 'cogmap') &&
+      (domain.includes('sportlisting') || domain.includes('sport-listing') || domain.includes('cogmap') || domain.includes('cog-map'))
+    ) {
       return true;
     }
     if (brandLower === 'dvsc' && domain.includes('dvsc')) {

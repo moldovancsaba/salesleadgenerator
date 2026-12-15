@@ -96,7 +96,7 @@ function AppHeaderInner() {
   const activeBrand: Brand = useMemo(() => {
     const fromPath = extractBrandFromPathname(pathname, brandKeys);
     if (fromPath && accessibleBrands.includes(fromPath)) return fromPath;
-    return accessibleBrands[0] || 'cogmap';
+    return accessibleBrands[0] || 'sport-listing';
   }, [pathname, brandKeys, accessibleBrands]);
 
   const navItems = useMemo(() => {

@@ -242,7 +242,7 @@ describe('emitWebhookEvent + processWebhookDeliveries end-to-end (issue 210/219)
     expect(call.url).toBe(SAFE_TEST_URL);
     const parsed = JSON.parse(call.body);
     expect(parsed.event).toBe('lead.created');
-    expect(parsed.brand).toBe('cogmap');
+    expect(parsed.brand).toBe('sport-listing');
 
     const verified = verifyWebhookSignature(secret, call.headers['webhook-id'], Number(call.headers['webhook-timestamp']), call.body, call.headers['webhook-signature']);
     expect(verified).toBe(true);

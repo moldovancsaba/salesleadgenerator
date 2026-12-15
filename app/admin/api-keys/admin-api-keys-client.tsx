@@ -412,7 +412,7 @@ export function AdminApiKeysClient() {
           </Stack>
         ) : (
           <Stack gap="sm">
-            <TextInput label="Name" placeholder="e.g. research-agent-cogmap" value={name} onChange={(e) => setName(e.currentTarget.value)} required />
+            <TextInput label="Name" placeholder="e.g. research-agent-sport-listing" value={name} onChange={(e) => setName(e.currentTarget.value)} required />
             <Select
               label="Scope"
               data={[{ value: 'read', label: 'Read only' }, { value: 'read-write', label: 'Read + write' }]}

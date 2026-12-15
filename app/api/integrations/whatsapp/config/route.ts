@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const { searchParams } = new URL(request.url);
-  const brand = await resolveBrand(searchParams.get('brand') || 'cogmap');
+  const brand = await resolveBrand(searchParams.get('brand') || 'sport-listing');
   if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
 
   const claimsOrRes = await requireBrandAccessSession(request, brand);
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const body = await request.json().catch(() => ({}));
-  const brand = await resolveBrand(body.brand || 'cogmap');
+  const brand = await resolveBrand(body.brand || 'sport-listing');
   if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
 
   const claimsOrRes = await requireBrandAccessSession(request, brand);

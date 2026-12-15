@@ -10,7 +10,7 @@ export async function GET(request:Request){
   try{
     if(request.headers.has('origin'))throw new OperationError('BROWSER_REQUEST_REFUSED',403);
     const query=new URL(request.url).searchParams;
-    const parsed=z.object({clientId:z.enum(['cogmap','seyu','dvsc']),tenantId:z.string().min(1).max(80)}).strict().safeParse(Object.fromEntries(query));
+    const parsed=z.object({clientId:z.enum(['sport-listing','cogmap','seyu','dvsc']),tenantId:z.string().min(1).max(80)}).strict().safeParse(Object.fromEntries(query));
     if(!parsed.success||[...query.keys()].length!==2)throw new OperationError('INVALID_SCOPE',422);
     if(!isMongoConfigured())throw new OperationError('STORAGE_UNAVAILABLE',503);
     const client=await getClientPromise();const db=client.db();

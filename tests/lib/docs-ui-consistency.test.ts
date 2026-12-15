@@ -21,7 +21,7 @@ describe('Docs and UI Affordance Consistency (Issue 324)', () => {
     const guidePath = path.resolve(process.cwd(), 'docs/USER_GUIDE.md');
     const guideSrc = fs.readFileSync(guidePath, 'utf8');
     expect(guideSrc).toContain('https://sales.haho.ai');
-    expect(guideSrc).toContain('CogMap');
+    expect(guideSrc).toContain('Sport Listing');
     expect(guideSrc).toContain('Seyu');
     expect(guideSrc).toContain('DVSC');
     expect(guideSrc).toContain('Racket.land');

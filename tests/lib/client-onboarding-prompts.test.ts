@@ -173,13 +173,13 @@ describe('client onboarding & serverless prompt persistence (issue 368)', () => 
   it('syncs missing built-in workspaces and backfills missing createdAt timestamps idempotently', async () => {
     mockCollections.set('brands', [
       {
-        slug: 'cogmap',
-        label: 'CogMap Custom',
+        slug: 'sport-listing',
+        label: 'Sport Listing Custom',
         dbCollection: 'leads',
         apiPrefix: '/api/leads',
         currency: 'USD',
-        aliases: ['cogmap', 'cogmapsales'],
-        ownNameTerms: ['cogmap'],
+        aliases: ['sport-listing', 'cogmap', 'cogmapsales'],
+        ownNameTerms: ['sport listing'],
         forecastModel: 'dealSizeBand',
         // createdAt intentionally missing to test legacy backfill
       },
@@ -192,13 +192,13 @@ describe('client onboarding & serverless prompt persistence (issue 368)', () => 
     );
 
     expect(res.backfilledTimestamps).toBe(1);
-    expect(res.skippedSlugs).toContain('cogmap');
+    expect(res.skippedSlugs).toContain('sport-listing');
     expect(res.seededSlugs).toContain('egm');
 
     const brands = mockCollections.get('brands') || [];
-    const cogmap = brands.find((b) => b.slug === 'cogmap');
-    expect(cogmap.label).toBe('CogMap Custom');
-    expect(cogmap.createdAt).toBe('2026-12-13T16:05:00.000Z');
+    const sportListing = brands.find((b) => b.slug === 'sport-listing');
+    expect(sportListing.label).toBe('Sport Listing Custom');
+    expect(sportListing.createdAt).toBe('2026-12-13T16:05:00.000Z');
   });
 
   it('succeeds on PUT /api/prompts when MongoDB succeeds even if serverless disk throws EROFS, and returns 200 default on GET', async () => {

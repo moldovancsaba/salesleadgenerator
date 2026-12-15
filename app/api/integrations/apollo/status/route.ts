@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { searchParams } = new URL(request.url);
-    const brand = await resolveBrand(searchParams.get('brand') || 'cogmap');
+    const brand = await resolveBrand(searchParams.get('brand') || 'sport-listing');
     if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
 
     const authError = await requireBrandAccessApi(request, brand);

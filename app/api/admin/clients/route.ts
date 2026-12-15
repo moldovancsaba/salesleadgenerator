@@ -3,6 +3,7 @@ import { requireSuperAdminSession } from '@/lib/session';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import {
   getAllBrandConfigs, getAllBrandRecords, createBrand, CURRENCY_CODES, FALLBACK_BRAND_CONFIG,
+  MANAGEMENT_SERVICE_CLIENTS,
   type BrandRecord, type ForecastModel, type BrandSalesVocabulary,
 } from '@/app/lib/brand';
 import { CLIENT_SLUG_RE, CLIENT_FORECAST_MODELS, sanitizeStringArray, parseCurrency, parseSalesVocabulary } from '@/lib/admin-client-input';
@@ -79,6 +80,20 @@ export async function POST(request: NextRequest) {
 
   const fromEmail = typeof body.fromEmail === 'string' && body.fromEmail.trim() ? body.fromEmail.trim() : undefined;
 
+  const validMgmt = new Set(MANAGEMENT_SERVICE_CLIENTS.map((c) => c.value));
+  let connectedManagementService: string | undefined;
+  if (typeof body.connectedManagementService === 'string' && body.connectedManagementService.trim()) {
+    const mgmt = body.connectedManagementService.trim().toLowerCase();
+    if (!validMgmt.has(mgmt)) {
+      return NextResponse.json({ error: `Unsupported management service "${mgmt}"` }, { status: 400 });
+    }
+    connectedManagementService = mgmt;
+  }
+  const needsEnrichment = typeof body.needsEnrichment === 'boolean' ? body.needsEnrichment : true;
+  const needsLeadGeneration = connectedManagementService
+    ? false
+    : (typeof body.needsLeadGeneration === 'boolean' ? body.needsLeadGeneration : true);
+
   const salesVocabulary: BrandSalesVocabulary | undefined = parseSalesVocabulary(body.salesVocabulary);
 
   // Fast, friendly pre-check — the unique index below is the real
@@ -107,6 +122,9 @@ export async function POST(request: NextRequest) {
     forecastModel,
     ...(salesVocabulary ? { salesVocabulary } : {}),
     ...(fromEmail ? { fromEmail } : {}),
+    needsLeadGeneration,
+    needsEnrichment,
+    ...(connectedManagementService ? { connectedManagementService } : {}),
     createdAt: now,
     createdBy: claimsOrResponse.email || 'unknown',
     updatedAt: now,

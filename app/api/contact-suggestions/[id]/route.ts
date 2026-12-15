@@ -10,7 +10,7 @@ import { dedupeContacts, deriveContactEmails } from '../../../../lib/contacts'
 
 async function getBrand(request: Request): Promise<Brand | null> {
   const url = new URL(request.url)
-  const brandParam = url.searchParams.get('brand') || url.searchParams.get('board') || 'cogmap'
+  const brandParam = url.searchParams.get('brand') || url.searchParams.get('board') || 'sport-listing'
   return resolveBrand(brandParam)
 }
 

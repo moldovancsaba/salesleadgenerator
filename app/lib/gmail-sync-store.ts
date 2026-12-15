@@ -16,7 +16,7 @@ import {
 import { matchReplyToLeads, findMatchedContact, generateContactSuggestion } from '../../lib/contact-reply-matching';
 import { contactKey, normalizeEmail } from '../../lib/contacts';
 import { ACTIVITY_LOG_COLLECTION, truncateBody, ensureActivityLogIndexes, type ActivityLogDocument } from './activity-log-store';
-import { getBrandConfig, getAllBrandConfigs, type Brand } from './brand';
+import { getBrandConfig, getAllBrandConfigs, resolveBrand, type Brand } from './brand';
 import { tenantFilter } from '../../lib/tenant';
 import { deleteCalendarTaskReminder } from '../../lib/gcal-sync';
 import { isMessageHistorical } from '../../lib/lead-timeline-filter';
@@ -421,7 +421,7 @@ export async function pollSingleGmailConnection(
     }
 
     const baseExternalId = messageIdHeader ? buildGmailExternalId(messageIdHeader) : `gmail:no-message-id:${messageId}`;
-    const homeBrand = connection.brand || 'cogmap';
+    const homeBrand = connection.brand || 'sport-listing';
     const externalId = brand === homeBrand ? baseExternalId : `${baseExternalId}#${brand}`;
 
     const existingByExternalId = await db.collection(ACTIVITY_LOG_COLLECTION).findOne({ externalId });
@@ -678,8 +678,11 @@ async function resolveAllowedBrandsForUserConnection(
   connection: IntegrationConnection,
   allBrands: string[]
 ): Promise<Set<string>> {
+  const canonicalHome = connection.brand
+    ? ((await resolveBrand(connection.brand)) || connection.brand)
+    : 'sport-listing';
   if (!connection.userId) {
-    return new Set([connection.brand]);
+    return new Set([canonicalHome]);
   }
   if (connection.userEmail && isSuperAdminEmail(connection.userEmail)) {
     return new Set(allBrands);
@@ -696,7 +699,7 @@ async function resolveAllowedBrandsForUserConnection(
   } catch {
     // Fall back to connection's home brand below
   }
-  return new Set([connection.brand || 'cogmap']);
+  return new Set([canonicalHome]);
 }
 
 export async function getGmailSyncHealth(
@@ -799,18 +802,19 @@ export async function getGmailSyncHealth(
 
 // Issue #216 / #249 / #357: Polls active Gmail connections authorized for this brand.
 export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string): Promise<GmailPollResult> {
-  const brandConfig = await getBrandConfig(brand);
+  const canonicalBrand = ((await resolveBrand(brand)) || brand) as Brand;
+  const brandConfig = await getBrandConfig(canonicalBrand);
   if (!brandConfig) return { ingested: 0, skipped: 0, failure: 'unknown_brand' };
 
   const allBrandKeys = Object.keys(await getAllBrandConfigs());
-  const brandConn = await getActiveConnectionByProvider(db, brand, tenantId, 'gmail');
+  const brandConn = await getActiveConnectionByProvider(db, canonicalBrand, tenantId, 'gmail');
   const userConns = await listAllActiveUserConnections(db, 'gmail');
 
   const connectionMap = new Map<string, IntegrationConnection>();
   if (brandConn) connectionMap.set(brandConn.id, brandConn);
   for (const c of userConns) {
     const allowed = await resolveAllowedBrandsForUserConnection(db, c, allBrandKeys);
-    if (allowed.has(brand)) {
+    if (allowed.has(canonicalBrand)) {
       connectionMap.set(c.id, c);
     }
   }
@@ -818,7 +822,7 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
   const connections = Array.from(connectionMap.values());
   if (connections.length === 0) return { ingested: 0, skipped: 0 };
 
-  const knownEmails = await collectKnownBrandEmails(db, brand, tenantId, brandConfig.dbCollection);
+  const knownEmails = await collectKnownBrandEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
 
   let totalIngested = 0;
   let totalSkipped = 0;
@@ -826,7 +830,7 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
 
   for (const connection of connections) {
     try {
-      const res = await pollSingleGmailConnection(db, connection, brand, tenantId, brandConfig, knownEmails);
+      const res = await pollSingleGmailConnection(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails);
       totalIngested += res.ingested;
       totalSkipped += res.skipped;
       if (res.failure) failureReasons.push(res.failure);
@@ -860,6 +864,9 @@ export async function pollUserGmail(
 
   const allBrandConfigs = await getAllBrandConfigs();
   const allBrandKeys = Object.keys(allBrandConfigs);
+  const resolvedTargetBrand = targetBrand
+    ? ((await resolveBrand(targetBrand)) || targetBrand)
+    : undefined;
 
   let totalIngested = 0;
   let totalSkipped = 0;
@@ -868,8 +875,8 @@ export async function pollUserGmail(
   for (const connection of connections) {
     const allowedBrands = await resolveAllowedBrandsForUserConnection(db, connection, allBrandKeys);
     const brandsToSync =
-      targetBrand && allBrandConfigs[targetBrand]
-        ? [targetBrand]
+      resolvedTargetBrand && allBrandConfigs[resolvedTargetBrand]
+        ? [resolvedTargetBrand]
         : Array.from(allowedBrands).filter((b) => Boolean(allBrandConfigs[b]));
 
     let syncedSigOnce = false;

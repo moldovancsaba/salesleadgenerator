@@ -82,6 +82,23 @@ export type ScopedKeyAuthResult =
 // revoked/wrong-brand/wrong-scope, per issue #210 §15's own distinction:
 // an unmatched key falls through to the session-cookie auth branch, while
 // a matched-but-invalid key fails closed immediately).
+function isEquivalentScopedBrand(keyBrand: string, targetBrand: string): boolean {
+  if (keyBrand === targetBrand) return true;
+  if (
+    (keyBrand === 'cogmap' && targetBrand === 'sport-listing') ||
+    (keyBrand === 'sport-listing' && targetBrand === 'cogmap')
+  ) {
+    return true;
+  }
+  if (
+    (keyBrand === 'padel-africa' && targetBrand === 'racket-land') ||
+    (keyBrand === 'racket-land' && targetBrand === 'padel-africa')
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function evaluateScopedKeyAuth(
   keyDoc: Pick<ApiKeyRecord, 'brand' | 'scopes' | 'revokedAt'> | null,
   brand: string,
@@ -89,7 +106,7 @@ export function evaluateScopedKeyAuth(
 ): ScopedKeyAuthResult {
   if (!keyDoc) return { authorized: false, matched: false, status: 401 };
   if (keyDoc.revokedAt) return { authorized: false, matched: true, status: 401 };
-  if (keyDoc.brand !== brand) return { authorized: false, matched: true, status: 403 };
+  if (!isEquivalentScopedBrand(keyDoc.brand, brand)) return { authorized: false, matched: true, status: 403 };
   if (requiredScope === 'read-write' && !keyDoc.scopes.includes('read-write')) {
     return { authorized: false, matched: true, status: 403 };
   }

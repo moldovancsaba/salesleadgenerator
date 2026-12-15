@@ -3,6 +3,7 @@ import { requireSuperAdminSession } from '@/lib/session';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import {
   getAllBrandRecords, updateBrand, deleteBrand, countBrandLeads,
+  MANAGEMENT_SERVICE_CLIENTS,
   type BrandUpdate, type ForecastModel,
 } from '@/app/lib/brand';
 import {
@@ -79,6 +80,29 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
   }
   if (body.fromEmail !== undefined) {
     update.fromEmail = typeof body.fromEmail === 'string' && body.fromEmail.trim() ? body.fromEmail.trim() : undefined;
+  }
+  if (body.connectedManagementService !== undefined) {
+    const rawMgmt = typeof body.connectedManagementService === 'string' ? body.connectedManagementService.trim().toLowerCase() : '';
+    if (rawMgmt) {
+      const validMgmt = new Set(MANAGEMENT_SERVICE_CLIENTS.map((c) => c.value));
+      if (!validMgmt.has(rawMgmt)) {
+        return NextResponse.json({ error: `Unsupported management service "${rawMgmt}"` }, { status: 400 });
+      }
+      update.connectedManagementService = rawMgmt;
+      update.needsLeadGeneration = false;
+    } else {
+      update.connectedManagementService = undefined;
+    }
+  }
+  if (body.needsEnrichment !== undefined) {
+    update.needsEnrichment = Boolean(body.needsEnrichment);
+  }
+  if (body.needsLeadGeneration !== undefined) {
+    const effectiveMgmt =
+      body.connectedManagementService !== undefined
+        ? update.connectedManagementService
+        : current.connectedManagementService;
+    update.needsLeadGeneration = effectiveMgmt ? false : Boolean(body.needsLeadGeneration);
   }
 
   try {

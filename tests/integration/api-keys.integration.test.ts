@@ -81,7 +81,7 @@ describe('POST/GET /api/admin/api-keys (issue 210)', () => {
     expect(body.rawKey).toMatch(/^slg_/);
     expect(body.key.hashedKey).toBeUndefined();
     expect(body.key.name).toBe('research-agent-cogmap');
-    expect(body.key.brand).toBe('cogmap');
+    expect(body.key.brand).toBe('sport-listing');
     expect(body.key.scopes).toEqual(['read']);
     expect(body.key.revokedAt).toBeNull();
   });

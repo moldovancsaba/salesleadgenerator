@@ -16,7 +16,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const brandParam = new URL(request.url).searchParams.get('brand') || 'cogmap';
+    const brandParam = new URL(request.url).searchParams.get('brand') || 'sport-listing';
     const brand = await resolveBrand(brandParam);
     if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
     const authError = await requireBrandAccessApi(request, brand);

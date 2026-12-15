@@ -222,14 +222,14 @@ describe('auth and brand scoping on /api/automation-rules (issue 227)', () => {
     });
     expect(aliasRes.status).toBe(201);
     const viaAlias = await aliasRes.json();
-    expect(viaAlias.brand).toBe('cogmap');
+    expect(viaAlias.brand).toBe('sport-listing');
 
     const db = await testDb();
     const { ObjectId } = await import('mongodb');
     const directDoc = await db.collection('automation_rules').findOne({ _id: new ObjectId(direct.id) });
     const aliasDoc = await db.collection('automation_rules').findOne({ _id: new ObjectId(viaAlias.id) });
-    expect(directDoc?.brand).toBe('cogmap');
-    expect(aliasDoc?.brand).toBe('cogmap');
+    expect(directDoc?.brand).toBe('sport-listing');
+    expect(aliasDoc?.brand).toBe('sport-listing');
   });
 
   it('returns 404 for a cogmap rule addressed under brand=seyu, and leaves it unchanged', async () => {
@@ -258,7 +258,7 @@ describe('auth and brand scoping on /api/automation-rules (issue 227)', () => {
     const doc = await db.collection('automation_rules').findOne({ _id: new ObjectId(created.id) });
     expect(doc?.name).toBe('Cross-brand target');
     expect(doc?.enabled).toBe(false);
-    expect(doc?.brand).toBe('cogmap');
+    expect(doc?.brand).toBe('sport-listing');
   });
 
   it('rejects a scoped key issued for another brand (403), and a read-only key on a write (403)', async () => {

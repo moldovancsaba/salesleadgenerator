@@ -76,7 +76,7 @@ describe('GET /api/admin/clients — list', () => {
     const res = await GET(req('/api/admin/clients'));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.brands.map((b: any) => b.slug).sort()).toEqual(['cogmap', 'dvsc', 'egm', 'racket-land', 'seyu', 'vegas']);
+    expect(body.brands.map((b: any) => b.slug).sort()).toEqual(['dvsc', 'egm', 'racket-land', 'seyu', 'sport-listing', 'vegas']);
   });
 
   it('reflects a newly created brand', async () => {
@@ -371,7 +371,7 @@ describe('workspace bootstrap and built-in sync (issue 368)', () => {
     expect(syncRes.status).toBe(200);
     const body = await syncRes.json();
     expect(body.ok).toBe(true);
-    expect(body.seededSlugs.sort()).toEqual(['cogmap', 'dvsc', 'egm', 'racket-land', 'seyu', 'vegas']);
+    expect(body.seededSlugs.sort()).toEqual(['dvsc', 'egm', 'racket-land', 'seyu', 'sport-listing', 'vegas']);
     expect(body.brands.map((b: any) => b.slug)).toContain('customco');
     expect(body.brands.map((b: any) => b.slug)).toContain('egm');
   });

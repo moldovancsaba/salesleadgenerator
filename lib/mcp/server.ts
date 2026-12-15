@@ -28,7 +28,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       properties: {
         brand: {
           type: 'string',
-          description: 'Workspace brand identifier (e.g. "cogmap", "seyu", "dvsc").',
+          description: 'Workspace brand identifier (e.g. "sport-listing", "seyu", "dvsc").',
         },
         query: {
           type: 'string',
@@ -199,7 +199,7 @@ export const MCP_TOOLS: McpToolDefinition[] = [
       properties: {
         brand: {
           type: 'string',
-          description: 'Workspace brand identifier (e.g. "padel-africa", "cogmap", "seyu").',
+          description: 'Workspace brand identifier (e.g. "racket-land", "sport-listing", "seyu").',
         },
         leadId: {
           type: 'string',

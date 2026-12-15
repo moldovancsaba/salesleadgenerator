@@ -32,7 +32,7 @@ Welcome to **Sales Lead Generator**, an intelligent, multi-brand CRM and sales e
 
 ### Signing In
 Sales Lead Generator uses DoneIsBetter Single Sign-On (SSO). Click **Sign in** to authenticate with your organization credentials. Access is provisioned per brand by your administrator:
-- **CogMap**: Cognitive mapping and sports analytics solutions.
+- **Sport Listing**: Sports organization directory listings, performance analytics, and digital growth solutions.
 - **Seyu**: Fan engagement, digital activations, and stadium technology.
 - **DVSC**: Club partnerships, academy scouting, and team operations.
 - **Racket.land (formerly Padel Africa)**: Digital listing showcase, SaaS online court booking, and tournament/federation management across racket sports (tennis, padel, pickleball, squash, etc.) at `https://racket.land`.

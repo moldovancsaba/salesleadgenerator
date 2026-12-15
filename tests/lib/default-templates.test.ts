@@ -18,15 +18,16 @@ describe('default-templates', () => {
     }
   });
 
-  it('isolates CogMap default templates strictly to cogmap', () => {
-    const cogmapTemplates = getDefaultOutreachTemplates('cogmap');
-    expect(cogmapTemplates.length).toBeGreaterThan(0);
-    for (const t of cogmapTemplates) {
-      expect(t.brand).toBe('cogmap');
+  it('isolates Sport Listing default templates strictly to sport-listing (and supports legacy cogmap alias)', () => {
+    const sportTemplates = getDefaultOutreachTemplates('sport-listing');
+    expect(sportTemplates.length).toBeGreaterThan(0);
+    for (const t of sportTemplates) {
+      expect(t.brand).toBe('sport-listing');
       expect(t.body).not.toContain('Seyu');
       expect(t.body).not.toContain('DVSC');
       expect(t.body).not.toContain('selfies');
     }
+    expect(getDefaultOutreachTemplates('cogmap')).toEqual(sportTemplates);
   });
 
   it('isolates Seyu default templates strictly to seyu', () => {

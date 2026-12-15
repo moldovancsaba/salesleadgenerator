@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json().catch(() => ({}));
-    const rawBrand = body.brand || new URL(request.url).searchParams.get('brand') || 'cogmap';
+    const rawBrand = body.brand || new URL(request.url).searchParams.get('brand') || 'sport-listing';
     const brand = await resolveBrand(rawBrand);
     if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
 

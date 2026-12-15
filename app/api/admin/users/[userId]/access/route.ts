@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperAdminSession } from '@/lib/session';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import { setUserOrgAccess, type OrgRole } from '@/lib/sso-access';
-import { getBrandConfig, getAllBrandConfigs, type Brand } from '@/app/lib/brand';
+import { getBrandConfig, getAllBrandConfigs, resolveBrand, type Brand } from '@/app/lib/brand';
 
 const VALID_ROLES: OrgRole[] = ['admin', 'user'];
 
@@ -12,7 +12,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
   const { userId } = await params;
   const body = await request.json().catch(() => ({}));
-  const brand = body.brand as string | undefined;
+  const rawBrand = typeof body.brand === 'string' ? body.brand.trim() : '';
+  const brand = rawBrand ? await resolveBrand(rawBrand) : null;
   const role = body.role as OrgRole | null | undefined;
 
   const brandConfig = brand ? await getBrandConfig(brand) : null;

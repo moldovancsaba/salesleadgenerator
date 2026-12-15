@@ -19,81 +19,81 @@ export type OutreachTemplate = {
 };
 
 export const DEFAULT_OUTREACH_TEMPLATES: OutreachTemplate[] = [
-  // --- CogMap Cognitive Assessment Templates ---
+  // --- Sport Listing Templates (formerly cogmap, issue 373) ---
   {
     id: 'academy-email-intro',
-    name: 'Academy — Cognitive Assessment Intro',
-    brand: 'cogmap',
+    name: 'Academy — Sport Listing & Performance Intro',
+    brand: 'sport-listing',
     channel: 'email',
     industry: 'Academy',
-    subject: 'Cognitive performance insights for {entity_name}',
+    subject: 'Directory visibility & performance insights for {entity_name}',
     body: `Hi {contact_name},
 
-I wanted to reach out because we are already helping academies like yours measure the cognitive skills that separate good players from elite performers.
+I wanted to reach out because we are already helping academies like yours grow visibility and measure the skills that separate good players from elite performers.
 
-For {entity_name}, I see real potential in using our assessment + live second-screen feedback to give coaches and players actionable insight during training and matches — not just post-session reports.
+For {entity_name}, I see real potential in showcasing your academy on Sport Listing alongside actionable performance insights for coaches and players during training and matches.
 
 Would you be open to a short call to see how this could fit your academy program?
 
 Best,`,
     variables: ['entity_name', 'contact_name', 'value_proposition'],
-    tags: ['academy', 'cognitive', 'assessment', 'performance'],
+    tags: ['academy', 'sport_listing', 'directory', 'performance'],
   },
   {
     id: 'academy-linkedin-connect',
     name: 'Academy — LinkedIn Connection',
-    brand: 'cogmap',
+    brand: 'sport-listing',
     channel: 'linkedin',
     industry: 'Academy',
-    body: `Hi {contact_name}, I came across {entity_name} and was impressed by your work. We help academies measure decision-making speed, situational awareness, and working memory under pressure — paired with a live second-screen experience during training. Would love to connect and share how it could apply to your program.`,
+    body: `Hi {contact_name}, I came across {entity_name} and was impressed by your work. Through Sport Listing, we help academies showcase their programs and connect coaches and athletes with modern performance tools. Would love to connect and share how it could apply to your program.`,
     variables: ['entity_name', 'contact_name', 'value_proposition'],
-    tags: ['academy', 'cognitive', 'assessment'],
+    tags: ['academy', 'sport_listing', 'directory'],
   },
   {
     id: 'federation-email-intro',
-    name: 'Federation — Program Overview',
-    brand: 'cogmap',
+    name: 'Federation — Program & Directory Overview',
+    brand: 'sport-listing',
     channel: 'email',
     industry: 'Federation',
-    subject: 'Scaling cognitive assessment across {entity_name}',
+    subject: 'Scaling Sport Listing visibility across {entity_name}',
     body: `Hi {contact_name},
 
-Federations like {entity_name} have a unique challenge: delivering consistent performance insight across many clubs and age groups.
+Federations like {entity_name} have a unique challenge: connecting member clubs, venues, and age-group programs under one discoverable ecosystem.
 
-We provide a centralized cognitive assessment layer plus live second-screen feedback that scales from academy to first-team level.
+Sport Listing provides a centralized directory and performance layer that scales from grassroots academies to national programs.
 
-If that sounds useful for your program, I’d love to walk you through it.
+If that sounds useful for {entity_name}, I’d love to walk you through it.
 
 Best,`,
     variables: ['entity_name', 'contact_name', 'value_proposition'],
-    tags: ['federation', 'cognitive', 'assessment'],
+    tags: ['federation', 'sport_listing', 'directory'],
   },
   {
     id: 'club-email-intro',
-    name: 'Club — Performance Conversation',
-    brand: 'cogmap',
+    name: 'Club — Sport Listing Partnership',
+    brand: 'sport-listing',
     channel: 'email',
     industry: 'Club',
-    subject: 'Performance insight for {entity_name}',
+    subject: 'Featuring {entity_name} on Sport Listing',
     body: `Hi {contact_name},
 
-Performance isn’t just physical. We give clubs like {entity_name} a cognitive performance layer — decision speed, working memory, and situational awareness — with live feedback during sessions via a second-screen experience.
+We help sports clubs like {entity_name} showcase their facilities, programs, and athlete development offerings to players, families, and partners through Sport Listing.
 
-I’d love to show you how this could integrate with what you’re already doing.
+I’d love to show you how this could integrate with what you’re already doing this season.
 
 Best,`,
     variables: ['entity_name', 'contact_name', 'value_proposition'],
-    tags: ['club', 'cognitive', 'performance'],
+    tags: ['club', 'sport_listing', 'performance'],
   },
   {
     id: 'club-linkedin-connect',
     name: 'Club — LinkedIn Connection',
-    brand: 'cogmap',
+    brand: 'sport-listing',
     channel: 'linkedin',
     industry: 'Club',
-    body: `Hi {contact_name}, I came across {entity_name} and was impressed by your work. We help clubs measure and improve the cognitive side of performance — decision-making, situational awareness, and working memory — using a live second-screen training experience. Would love to connect.`,
+    body: `Hi {contact_name}, I came across {entity_name} and was impressed by your club. We help sports organizations showcase their clubs and programs on Sport Listing while equipping coaches with modern performance insights. Would love to connect.`,
     variables: ['entity_name', 'contact_name', 'value_proposition'],
-    tags: ['club', 'cognitive', 'performance'],
+    tags: ['club', 'sport_listing', 'performance'],
   },
 
   // --- Seyu Fan Engagement & Stadium Activation Templates ---
@@ -352,7 +352,8 @@ EGM Studio Commercial Team`,
 
 export function getDefaultOutreachTemplates(brand?: string): OutreachTemplate[] {
   if (!brand) return DEFAULT_OUTREACH_TEMPLATES;
-  return DEFAULT_OUTREACH_TEMPLATES.filter((t) => !t.brand || t.brand === brand);
+  const normalized = brand.trim().toLowerCase() === 'cogmap' ? 'sport-listing' : brand.trim().toLowerCase();
+  return DEFAULT_OUTREACH_TEMPLATES.filter((t) => !t.brand || t.brand === normalized);
 }
 
 export function interpolate(template: string, lead: Record<string, any>): string {

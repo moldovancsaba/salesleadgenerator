@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.409
+
+### Rebranding: CogMap to Sport Listing (`sport-listing`) Across Registry, Routes, Templates, Docs & Live MongoDB (Issue #373)
+
+- **Workspace Rebrand & Seamless Legacy Alias Resolution (`app/lib/brand-constants.ts`, `app/lib/brand.ts`, `lib/resolve-user-brand.ts`, `app/components/*`, `app/api/**`):**
+  - Rebranded `cogmap` (`CogMap`) to **Sport Listing** (`sport-listing`, `fromEmail: 'sport-listing@haho.ai'`) in `FALLBACK_BRAND_CONFIG` and updated `resolveBrand()`, `getBrandConfig()`, `getForbiddenTermsFor()`, UI components (`AppHeader`, `AppNav`, `UserSettingsModal`, `MetricsPanel`, `PhoneActions`, `AdminApiKeysClient`), MCP discovery (`app/api/mcp/route.ts`, `lib/mcp/server.ts`), Apple Wallet pass display (`lib/apple-wallet.ts`), email extractor internal domain rules (`lib/email-contact-extractor.ts`), and all default API route brand fallbacks.
+  - Preserved `dbCollection: 'leads'` and retained `cogmap` and `cogmapsales` in `aliases` so existing bookmarks, webhooks, and external agent writes continue resolving seamlessly to `sport-listing`.
+- **Outreach Templates, Documentation & Live MongoDB Migration (`app/lib/outreach/default-templates.ts`, `app/api/admin/rebrand-sport-listing/route.ts`, `docs/USER_GUIDE.md`, `docs/egm_handover.md`, `HANDOVER.md`):**
+  - Rebranded default outreach templates to **Sport Listing** (`brand: 'sport-listing'`) and added idempotent `POST /api/admin/rebrand-sport-listing` migrating `brands.slug`, all 38 brand-scoped collections, `prompts`, `tenant_operations`, `sso_user_access`, and stored template/prompt/company-settings copy in live MongoDB.
+  - Added and updated tests in `tests/lib/brand.test.ts`, `tests/lib/default-templates.test.ts`, `tests/lib/rebrand-sport-listing.test.ts`, and real-Mongo integration tests.
+
 ## 2.4.408
 
 ### Scoped API Key Read Access for `GET /api/boards` (Issue #372)

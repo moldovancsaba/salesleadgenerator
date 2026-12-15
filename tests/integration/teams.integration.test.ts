@@ -157,7 +157,7 @@ describe('POST/GET /api/admin/teams', () => {
     }));
     expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body.team.brand).toBe('cogmap');
+    expect(body.team.brand).toBe('sport-listing');
     expect(body.team.name).toBe('CRUD Test Team');
     expect(body.team.memberIds).toEqual([]);
     expect(body.team.managerIds).toEqual([]);

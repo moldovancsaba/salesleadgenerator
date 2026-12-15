@@ -11,7 +11,7 @@ import { getAllBrandConfigs } from '@/app/lib/brand';
 export async function resolveUserPrimaryBrand(): Promise<string> {
   const brandConfigs = await getAllBrandConfigs();
   const allBrands = Object.keys(brandConfigs);
-  const fallback = allBrands[0] || 'cogmap';
+  const fallback = allBrands[0] || 'sport-listing';
 
   try {
     const cookieStore = await cookies();

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const limit = Math.max(1, Math.min(MAX_LIMIT, parseInt(searchParams.get('limit') || '', 10) || DEFAULT_LIMIT))
 
     if (!brand) {
-      return NextResponse.json({ error: 'Missing brand', hint: 'Use ?brand=cogmap|seyu' }, { status: 400 })
+      return NextResponse.json({ error: 'Missing brand', hint: 'Use ?brand=sport-listing|seyu' }, { status: 400 })
     }
 
     const filter: Record<string, any> = { brand, tenantId }

@@ -39,7 +39,7 @@ The **Elephant Goldfish Model (EGM)** defines a two-level operating model:
 
 ### Boundary Rules
 - **SLG Developers do NOT perform manual research**: Per `AGENTS.md` Rule 10, coding sessions in SLG never search for club/company data or issue manual enrichment updates.
-- **Scoped Per-Brand Credentials**: Level 2 agents MUST authenticate with a **brand-scoped read-write API key** (`slg_...`, minted in `/admin/api-keys` per workspace: `.env.cogmap`, `.env.seyu`, `.env.dvsc`, `.env.egm`, etc.) rather than the legacy global `SLG_API_KEY`. Cross-brand writes are rejected with `403 Forbidden`.
+- **Scoped Per-Brand Credentials**: Level 2 agents MUST authenticate with a **brand-scoped read-write API key** (`slg_...`, minted in `/admin/api-keys` per workspace: `.env.sport-listing`, `.env.seyu`, `.env.dvsc`, `.env.egm`, etc.) rather than the legacy global `SLG_API_KEY`. Cross-brand writes are rejected with `403 Forbidden`.
 - **Non-Duplicating Contact Merge (`#359`)**: By default, `PUT /api/leads/[id]` merges new person attributes (`jobTitle`, `department`, `linkedin`, `phone`, `email`) into existing `contacts[]` via `mergeEnrichedContacts` without duplicating people. Pass `"mergeContacts": false` only when intentionally replacing the entire array.
 - **Telemetry & Audit Attribution (`#359`, `#365`)**: Every successful `PUT /api/leads/[id]` automatically records a run in `research_telemetry_runs` (visible at `GET /api/admin/research-telemetry?brand=<brand>`) and stamps any automated stage change as `actorType: 'AGENT'` in `outcomelogs`.
 

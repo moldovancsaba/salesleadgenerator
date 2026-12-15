@@ -8,7 +8,7 @@ import { isResendSendConfigured, sendQuoteEmail, type LeadForSend } from '@/lib/
 
 async function getBrand(request: Request): Promise<Brand | null> {
   const url = new URL(request.url);
-  const brandParam = url.searchParams.get('brand') || 'cogmap';
+  const brandParam = url.searchParams.get('brand') || 'sport-listing';
   return await resolveBrand(brandParam);
 }
 

@@ -30,8 +30,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
     const rawBrand =
       payload?.brand ||
-      new URL(request.url).searchParams.get('brand') ||
-      'cogmap';
+      new URL(request.url).searchParams.get('brand') || 'sport-listing';
     const brand = await resolveBrand(rawBrand);
     if (!brand) {
       return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });

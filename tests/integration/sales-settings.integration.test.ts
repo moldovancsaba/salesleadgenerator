@@ -34,7 +34,7 @@ describe('GET /api/sales-settings/[brand]', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.source).toBe('default');
-    expect(body.settings.brand).toBe('cogmap');
+    expect(body.settings.brand).toBe('sport-listing');
     expect(body.settings.products).toEqual([]);
   });
 });
@@ -110,7 +110,7 @@ describe('PUT then GET /api/sales-settings/[brand] — real round trip', () => {
     const client = await clientPromise;
     const db = client.db();
     await db.collection('company_settings').insertOne({
-      brand: 'cogmap',
+      brand: 'sport-listing',
       tenantId: 'legacy-doc-test',
       companyName: 'Legacy Doc Co',
       // customerTypes, products, dealSize, upsell, etc. deliberately absent —

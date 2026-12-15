@@ -266,7 +266,7 @@ describe('POST /api/outreach-logs', () => {
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.sendAttempted).toBeUndefined();
-    expect(body.brand).toBe('cogmap');
+    expect(body.brand).toBe('sport-listing');
   });
 
   it('stores the canonical brand slug resolved from a ?brand= alias', async () => {
@@ -278,7 +278,7 @@ describe('POST /api/outreach-logs', () => {
     }));
     expect(res.status).toBe(201);
     const stored = await db.collection('outreach_logs').findOne({ _id: new ObjectId((await res.json()).id) });
-    expect(stored?.brand).toBe('cogmap');
+    expect(stored?.brand).toBe('sport-listing');
   });
 
   it('rejects a request with no credential (401)', async () => {

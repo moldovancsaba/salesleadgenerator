@@ -561,7 +561,7 @@ describe('cadence routes require brand access and stay brand-scoped (issue 227)'
   it('stores a cadence under the resolved brand slug, not the raw query value', async () => {
     const { status, body } = await createCadence({ name: 'Uppercase Brand Cadence', steps: [{ channel: 'call' }] }, 'CogMap');
     expect(status).toBe(201);
-    expect(body.brand).toBe('cogmap');
+    expect(body.brand).toBe('sport-listing');
   });
 
   it('404s another brand\'s cadence id on GET/PUT/DELETE and leaves it unchanged', async () => {

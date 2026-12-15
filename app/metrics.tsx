@@ -278,7 +278,7 @@ function SourceBreakdown({ brand, tenantId }: { brand: string; tenantId: string 
   );
 }
 
-export function MetricsPanel({ brand = 'cogmap', tenantId = 'default' }: Props) {
+export function MetricsPanel({ brand = 'sport-listing', tenantId = 'default' }: Props) {
   const [data, setData] = useState<MetricsData | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)

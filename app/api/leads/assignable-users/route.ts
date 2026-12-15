@@ -8,7 +8,7 @@ import { listTeamsForBrand, managesAnyTeam } from '@/lib/teams'
 
 async function getBrand(request: Request): Promise<Brand | null> {
   const url = new URL(request.url)
-  return await resolveBrand(url.searchParams.get('brand') || 'cogmap')
+  return await resolveBrand(url.searchParams.get('brand') || 'sport-listing')
 }
 
 // Lead ownership (issue: CRM Lead ownership) — brand-scoped subset of

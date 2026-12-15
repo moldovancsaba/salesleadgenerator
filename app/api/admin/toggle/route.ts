@@ -24,7 +24,7 @@ async function authorizeToggleAccess(
 export async function PUT(request: NextRequest): Promise<NextResponse> {
   try {
     const body = await request.json()
-    const rawBrand = body.brand || 'cogmap'
+    const rawBrand = body.brand || 'sport-listing'
     const tenantId = body.tenantId || rawBrand
     const auth = await authorizeToggleAccess(request, rawBrand, tenantId)
     if (!auth.ok) return auth.error
@@ -77,7 +77,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const { searchParams } = new URL(request.url)
-    const rawBrand = searchParams.get('brand') || 'cogmap'
+    const rawBrand = searchParams.get('brand') || 'sport-listing'
     const tenantId = searchParams.get('tenantId') || rawBrand
     const auth = await authorizeToggleAccess(request, rawBrand, tenantId)
     if (!auth.ok) return auth.error

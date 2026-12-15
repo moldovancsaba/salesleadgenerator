@@ -1,5 +1,5 @@
 import type { Db } from 'mongodb';
-import { getBrandConfig, type Brand } from '@/app/lib/brand';
+import { getBrandConfig, resolveBrand, type Brand } from '@/app/lib/brand';
 
 // Issue #103: DoneIsBetter SSO's own permission API is per-app ("can this
 // person use salesleadgenerator at all" — pending/approved/revoked), not
@@ -112,7 +112,8 @@ export async function setUserOrgAccess(
   brand: Brand,
   role: OrgRole | null
 ): Promise<SsoUserAccessRecord | null> {
-  if (!(await getBrandConfig(brand))) {
+  const canonicalBrand = brand ? await resolveBrand(brand) : null;
+  if (!canonicalBrand || !(await getBrandConfig(canonicalBrand))) {
     throw new Error(`Unknown brand: ${brand}`);
   }
   if (role !== null && !VALID_ROLES.includes(role)) {
@@ -121,9 +122,21 @@ export async function setUserOrgAccess(
   const collection = db.collection<SsoUserAccessRecord>(COLLECTION);
   const now = new Date().toISOString();
   if (role === null) {
-    await collection.updateOne({ ssoUserId }, { $unset: { [`orgAccess.${brand}`]: '' }, $set: { updatedAt: now } });
+    const unsetFields: Record<string, ''> = { [`orgAccess.${canonicalBrand}`]: '' };
+    if (canonicalBrand === 'sport-listing') unsetFields['orgAccess.cogmap'] = '';
+    if (canonicalBrand === 'racket-land') unsetFields['orgAccess.padel-africa'] = '';
+    await collection.updateOne({ ssoUserId }, { $unset: unsetFields, $set: { updatedAt: now } });
   } else {
-    await collection.updateOne({ ssoUserId }, { $set: { [`orgAccess.${brand}`]: role, updatedAt: now } });
+    const updateOps: Record<string, any> = {
+      $set: { [`orgAccess.${canonicalBrand}`]: role, updatedAt: now },
+    };
+    if (canonicalBrand === 'sport-listing' && brand !== 'sport-listing') {
+      updateOps.$unset = { 'orgAccess.cogmap': '' };
+    }
+    if (canonicalBrand === 'racket-land' && brand !== 'racket-land') {
+      updateOps.$unset = { 'orgAccess.padel-africa': '' };
+    }
+    await collection.updateOne({ ssoUserId }, updateOps);
   }
   return getUserAccess(db, ssoUserId);
 }
@@ -249,19 +262,27 @@ export async function getUserAliases(
 // isn't a reliable way to define "first" for anything. This ordering is
 // now meaningful, not cosmetic: resolveLoginDestination() below sends a
 // user to their first accessible brand's Forecast page.
+function lookupOrgRole(orgAccess: OrgAccessMap | undefined, brand: Brand): OrgRole | undefined {
+  if (!orgAccess) return undefined;
+  if (orgAccess[brand]) return orgAccess[brand];
+  if (brand === 'sport-listing' && orgAccess['cogmap']) return orgAccess['cogmap'];
+  if (brand === 'racket-land' && orgAccess['padel-africa']) return orgAccess['padel-africa'];
+  return undefined;
+}
+
 export function getAccessibleBrands(email: string | undefined, orgAccess: OrgAccessMap | undefined, allBrands: Brand[]): Brand[] {
   if (isSuperAdminEmail(email)) return allBrands;
-  return allBrands.filter((brand) => Boolean(orgAccess?.[brand]));
+  return allBrands.filter((brand) => Boolean(lookupOrgRole(orgAccess, brand)));
 }
 
 export function hasAccessToBrand(email: string | undefined, orgAccess: OrgAccessMap | undefined, brand: Brand): boolean {
   if (isSuperAdminEmail(email)) return true;
-  return Boolean(orgAccess?.[brand]);
+  return Boolean(lookupOrgRole(orgAccess, brand));
 }
 
 export function getRoleForBrand(email: string | undefined, orgAccess: OrgAccessMap | undefined, brand: Brand): OrgRole | null {
   if (isSuperAdminEmail(email)) return 'admin';
-  return orgAccess?.[brand] || null;
+  return lookupOrgRole(orgAccess, brand) || null;
 }
 
 // Where app/api/oauth/callback/route.ts sends a user right after a

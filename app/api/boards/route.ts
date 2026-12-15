@@ -34,19 +34,25 @@ export async function GET(request: Request) {
   try {
     const tenantId = getTenantId(request)
     const filter = tenantFilter(tenantId)
-    const boards = Object.entries(await getAllBrandConfigs()).map(([brandKey, config]) => ({
-      brand: brandKey,
-      label: config.label,
-      apiPrefix: config.apiPrefix,
-      dbCollection: config.dbCollection,
-      proField: PRO_FIELD,
-      conField: CON_FIELD,
-    }))
+    const boards = Object.entries(await getAllBrandConfigs()).map(([brandKey, config]) => {
+      const connectedManagementService = config.connectedManagementService || null
+      return {
+        brand: brandKey,
+        label: config.label,
+        apiPrefix: config.apiPrefix,
+        dbCollection: config.dbCollection,
+        proField: PRO_FIELD,
+        conField: CON_FIELD,
+        needsLeadGeneration: connectedManagementService ? false : (config.needsLeadGeneration ?? true),
+        needsEnrichment: config.needsEnrichment ?? true,
+        connectedManagementService,
+      }
+    })
 
     return NextResponse.json({
       boards,
       tenantId,
-      defaultBoard: 'cogmap',
+      defaultBoard: 'sport-listing',
       source: 'config',
       fetchedAt: new Date().toISOString(),
     })

@@ -78,7 +78,16 @@ export interface BrandConfig {
   // Replaces the RESEND_FROM_<BRAND> env var — omitted brands fall back to
   // lib/outreach-send.ts's own domain-based default, same as today.
   fromEmail?: string;
+  // OpenClaw automation flags (issue #374)
+  needsLeadGeneration?: boolean;
+  needsEnrichment?: boolean;
+  connectedManagementService?: string;
 }
+
+export const MANAGEMENT_SERVICE_CLIENTS: { value: string; label: string }[] = [
+  { value: 'racket-land', label: 'Racket.land (racket-land)' },
+  { value: 'sportolok', label: 'Sportolok (sportolok)' },
+];
 
 export interface BrandRecord extends BrandConfig {
   slug: string;
@@ -118,15 +127,35 @@ const SPORT_SPECIFIC_CUSTOMER_TYPES = ['sports_clubs', 'federations', 'schools',
 const SPORT_SPECIFIC_BUYER_ROLES = ['coach', 'federation', 'club', 'parent', 'athlete'];
 
 export const FALLBACK_BRAND_CONFIG: Record<string, BrandConfig> = {
-  cogmap: {
-    label: 'CogMap',
+  'sport-listing': {
+    label: 'Sport Listing',
     dbCollection: 'leads',
     apiPrefix: '/api/leads',
     currency: 'USD',
-    aliases: ['cogmap', 'cogmapsales'],
-    ownNameTerms: ['cogmap', 'cognitive assessment', 'player performance analytics', 'decision-making profiling', 'sports science', 'situational awareness'],
+    aliases: [
+      'sport-listing',
+      'sport.listing',
+      'sportlisting',
+      'sportlistingsales',
+      'sport-listings',
+      'cogmap',
+      'cogmapsales',
+    ],
+    ownNameTerms: [
+      'sport-listing',
+      'sport listing',
+      'sport.listing',
+      'sportlisting',
+      'cogmap',
+      'cognitive assessment',
+      'player performance analytics',
+      'decision-making profiling',
+      'sports science',
+      'situational awareness',
+    ],
     forecastModel: 'dealSizeBand',
     salesVocabulary: { customerTypes: SPORT_SPECIFIC_CUSTOMER_TYPES, buyerRoles: SPORT_SPECIFIC_BUYER_ROLES },
+    fromEmail: 'sport-listing@haho.ai',
   },
   seyu: {
     label: 'Seyu',
@@ -206,6 +235,9 @@ export const FALLBACK_BRAND_CONFIG: Record<string, BrandConfig> = {
       ],
     },
     fromEmail: 'racket-land@haho.ai',
+    needsLeadGeneration: false,
+    needsEnrichment: true,
+    connectedManagementService: 'racket-land',
   },
   egm: {
     label: 'EGM',

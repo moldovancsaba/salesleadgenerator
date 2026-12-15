@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireSuperAdminSession } from '@/lib/session';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import { listTeamsForBrand, createTeam } from '@/lib/teams';
-import { getBrandConfig, getAllBrandConfigs, type Brand } from '@/app/lib/brand';
+import { getBrandConfig, getAllBrandConfigs, resolveBrand, type Brand } from '@/app/lib/brand';
 
 // Team visibility (issue: CRM Team visibility) — team CRUD is super-admin-
 // only, session-based, matching every other write under /admin/users today
@@ -13,7 +13,8 @@ export async function GET(request: NextRequest) {
   const claimsOrResponse = await requireSuperAdminSession(request);
   if (claimsOrResponse instanceof NextResponse) return claimsOrResponse;
 
-  const brand = new URL(request.url).searchParams.get('brand') || undefined;
+  const rawBrand = new URL(request.url).searchParams.get('brand')?.trim() || '';
+  const brand = rawBrand ? await resolveBrand(rawBrand) : null;
   const brandConfig = brand ? await getBrandConfig(brand) : null;
   if (!brand || !brandConfig) {
     return NextResponse.json({ error: `brand must be one of: ${Object.keys(await getAllBrandConfigs()).join(', ')}` }, { status: 400 });
@@ -34,7 +35,8 @@ export async function POST(request: NextRequest) {
   if (claimsOrResponse instanceof NextResponse) return claimsOrResponse;
 
   const body = await request.json().catch(() => ({}));
-  const brand = typeof body.brand === 'string' ? body.brand : undefined;
+  const rawBrand = typeof body.brand === 'string' ? body.brand.trim() : '';
+  const brand = rawBrand ? await resolveBrand(rawBrand) : null;
   const name = typeof body.name === 'string' ? body.name.trim() : '';
 
   const brandConfig = brand ? await getBrandConfig(brand) : null;

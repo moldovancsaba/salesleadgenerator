@@ -48,13 +48,13 @@ export async function GET(request: Request) {
     const byBrand168h = new Map<string, any[]>()
 
     for (const log of logs24h) {
-      const brand = log.brand || 'cogmap'
+      const brand = log.brand || 'sport-listing'
       if (!byBrand24h.has(brand)) byBrand24h.set(brand, [])
       byBrand24h.get(brand)!.push(log)
     }
 
     for (const log of logs168h) {
-      const brand = log.brand || 'cogmap'
+      const brand = log.brand || 'sport-listing'
       if (!byBrand168h.has(brand)) byBrand168h.set(brand, [])
       byBrand168h.get(brand)!.push(log)
     }

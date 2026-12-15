@@ -26,7 +26,7 @@ function parseDateParam(raw: string | null): Date | undefined {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
-    const brand = await resolveBrand(searchParams.get('brand') || 'cogmap')
+    const brand = await resolveBrand(searchParams.get('brand') || 'sport-listing')
     if (!brand) return NextResponse.json({ error: 'Invalid brand' }, { status: 400 })
     // Issue #192 — this route had no auth at all.
     const authError = await requireBrandAccessApi(request, brand)

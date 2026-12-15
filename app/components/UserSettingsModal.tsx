@@ -50,7 +50,7 @@ function formatRelativeTime(iso: string | undefined): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-export function UserSettingsModal({ opened, onClose, brand = 'cogmap' }: Props) {
+export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: Props) {
   const { user, isSuperAdmin, preferredStartScreen, hideNeedsReplyByBrand, refresh } = useAuth();
   const pathname = usePathname();
   const [prefsSaving, setPrefsSaving] = useState(false);

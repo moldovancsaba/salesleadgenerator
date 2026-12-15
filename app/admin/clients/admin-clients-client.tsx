@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import {
   Box, Title, Text, Button, Group, Stack, Paper, TextInput, Select, MultiSelect,
-  TagsInput, Pill, Loader, Alert, SimpleGrid, Badge,
+  TagsInput, Pill, Loader, Alert, SimpleGrid, Badge, Switch,
 } from '@mantine/core'
 import { CountBadge } from '@sovereignsquad/gds-core/client'
 import { AdminDataTable, AdminFormStatus, AdminModal, AdminResourceEmptyState } from '@sovereignsquad/gds-admin/client'
@@ -15,7 +15,7 @@ import {
 import {
   CLIENT_SLUG_RE, formatClientDate, slugifyClientName, normalizeClientSlugInput,
 } from '@/lib/admin-client-input'
-import { CURRENCY_CODE_OPTIONS } from '@/app/lib/brand-constants'
+import { CURRENCY_CODE_OPTIONS, MANAGEMENT_SERVICE_CLIENTS } from '@/app/lib/brand-constants'
 import { CUSTOMER_TYPE_OPTIONS, BUYER_ROLE_OPTIONS } from '@/app/lib/sales-settings'
 import { useAuth } from '@/app/components/AuthProvider'
 
@@ -29,6 +29,9 @@ type BrandRow = {
   forecastModel: 'dealSizeBand' | 'custom'
   fromEmail?: string
   salesVocabulary?: { customerTypes: string[]; buyerRoles: string[] }
+  needsLeadGeneration?: boolean
+  needsEnrichment?: boolean
+  connectedManagementService?: string
   createdAt?: string
   createdBy?: string
 }
@@ -48,6 +51,10 @@ const EMPTY_FORM = {
   customerTypes: [] as string[],
   buyerRoles: [] as string[],
   fromEmail: '',
+  needsLeadGeneration: true,
+  needsEnrichment: true,
+  connectedManagementEnabled: false,
+  connectedManagementService: 'racket-land',
 }
 
 const MODAL_COMBOBOX_PROPS = { zIndex: 400 }
@@ -129,6 +136,10 @@ export function AdminClientsClient() {
       customerTypes: row.salesVocabulary?.customerTypes ?? [],
       buyerRoles: row.salesVocabulary?.buyerRoles ?? [],
       fromEmail: row.fromEmail ?? '',
+      needsLeadGeneration: row.connectedManagementService ? false : (row.needsLeadGeneration ?? true),
+      needsEnrichment: row.needsEnrichment ?? true,
+      connectedManagementEnabled: Boolean(row.connectedManagementService),
+      connectedManagementService: row.connectedManagementService || MANAGEMENT_SERVICE_CLIENTS[0]?.value || 'racket-land',
     })
     setDialogOpen(true)
   }
@@ -241,6 +252,9 @@ export function AdminClientsClient() {
         forecastModel: form.forecastModel,
         salesVocabulary: { customerTypes: form.customerTypes, buyerRoles: form.buyerRoles },
         fromEmail: form.fromEmail.trim() || undefined,
+        needsLeadGeneration: form.connectedManagementEnabled ? false : form.needsLeadGeneration,
+        needsEnrichment: form.needsEnrichment,
+        connectedManagementService: form.connectedManagementEnabled ? form.connectedManagementService : '',
       }
       const res = editingSlug
         ? await fetch(`/api/admin/clients/${encodeURIComponent(editingSlug)}`, {
@@ -481,6 +495,25 @@ export function AdminClientsClient() {
                     accessor: (row) => (row.forecastModel === 'dealSizeBand' ? 'Standard' : 'Custom'),
                   },
                   { key: 'dbCollection', header: 'Collection', width: 180, accessor: (row) => row.dbCollection },
+                  {
+                    key: 'automation',
+                    header: 'OpenClaw',
+                    width: 220,
+                    accessor: (row) => (
+                      <Group gap={4}>
+                        {row.connectedManagementService ? (
+                          <Badge size="xs" variant="light" color="grape">Mgmt: {row.connectedManagementService}</Badge>
+                        ) : (
+                          <Badge size="xs" variant="light" color={row.needsLeadGeneration !== false ? 'teal' : 'gray'}>
+                            {row.needsLeadGeneration !== false ? 'Lead gen' : 'No lead gen'}
+                          </Badge>
+                        )}
+                        <Badge size="xs" variant="light" color={row.needsEnrichment !== false ? 'blue' : 'gray'}>
+                          {row.needsEnrichment !== false ? 'Enrich' : 'No enrich'}
+                        </Badge>
+                      </Group>
+                    ),
+                  },
                   { key: 'createdAt', header: 'Created', width: 130, accessor: (row) => formatClientDate(row.createdAt) },
                   {
                     key: 'actions',
@@ -654,6 +687,47 @@ export function AdminClientsClient() {
               autoCorrect="off"
               spellCheck={false}
             />
+
+            <Paper withBorder p="sm" radius="sm">
+              <Stack gap="xs">
+                <Text size="sm" fw={600}>OpenClaw Research &amp; Management Sync</Text>
+                <Switch
+                  label="Connected Management Service"
+                  description="When active, leads come from the Management engine only (no separate SLG lead generation), while enrichment improves shared fields two-way."
+                  checked={form.connectedManagementEnabled}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked
+                    setForm((f) => ({
+                      ...f,
+                      connectedManagementEnabled: checked,
+                      needsLeadGeneration: checked ? false : f.needsLeadGeneration,
+                    }))
+                  }}
+                />
+                {form.connectedManagementEnabled && (
+                  <Select
+                    label="Management Client"
+                    data={MANAGEMENT_SERVICE_CLIENTS}
+                    value={form.connectedManagementService}
+                    onChange={(v) => setForm((f) => ({ ...f, connectedManagementService: v || MANAGEMENT_SERVICE_CLIENTS[0]?.value || 'racket-land' }))}
+                    comboboxProps={MODAL_COMBOBOX_PROPS}
+                  />
+                )}
+                <Switch
+                  label="Needs Lead Generation"
+                  description="Enable OpenClaw discovery to find new leads for this client"
+                  disabled={form.connectedManagementEnabled}
+                  checked={form.connectedManagementEnabled ? false : form.needsLeadGeneration}
+                  onChange={(e) => { const checked = e.currentTarget.checked; setForm((f) => ({ ...f, needsLeadGeneration: checked })) }}
+                />
+                <Switch
+                  label="Needs Enrichment"
+                  description="Enable OpenClaw enrichment for this client (two-way when Management is connected)"
+                  checked={form.needsEnrichment}
+                  onChange={(e) => { const checked = e.currentTarget.checked; setForm((f) => ({ ...f, needsEnrichment: checked })) }}
+                />
+              </Stack>
+            </Paper>
 
             <Group justify="space-between">
               <div />

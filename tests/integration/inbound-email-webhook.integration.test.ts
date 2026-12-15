@@ -146,7 +146,7 @@ describe('POST /api/webhooks/inbound-email', () => {
     const docs = await insertedActivityLogDocs();
     const doc = docs.find((d) => d.externalId === 'email-1');
     expect(doc).toBeDefined();
-    expect(doc.brand).toBe('cogmap');
+    expect(doc.brand).toBe('sport-listing');
     expect(doc.type).toBe('email-inbound');
     expect(doc.direction).toBe('inbound');
     expect(doc.leadId).toBeNull();

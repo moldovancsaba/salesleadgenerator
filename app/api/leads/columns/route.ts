@@ -13,7 +13,7 @@ import { listTeamsForBrand, getTeamVisibilityFilter } from '@/lib/teams'
 const CHUNK_SIZE = 50
 
 async function resolveBrandFrom(request: Request): Promise<Brand | null> {
-  return await resolveBrand(new URL(request.url).searchParams.get('brand') || 'cogmap')
+  return await resolveBrand(new URL(request.url).searchParams.get('brand') || 'sport-listing')
 }
 
 export async function GET(request: NextRequest) {

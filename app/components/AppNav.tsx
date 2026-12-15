@@ -673,7 +673,7 @@ export function AppNavContent({ onClose }: { onClose?: () => void }) {
           <UserSettingsModal
             opened={userSettingsOpen}
             onClose={() => setUserSettingsOpen(false)}
-            brand={effectiveBrand || 'cogmap'}
+            brand={effectiveBrand || 'sport-listing'}
           />
         </>
       )}

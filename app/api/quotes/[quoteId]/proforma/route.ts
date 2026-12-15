@@ -12,7 +12,7 @@ export async function POST(
   try {
     const { quoteId } = await params;
     const { searchParams } = new URL(req.url);
-    const brandParam = searchParams.get('brand') || 'cogmap';
+    const brandParam = searchParams.get('brand') || 'sport-listing';
     const brand = await resolveBrand(brandParam);
 
     if (!brand) {

@@ -70,7 +70,7 @@ function computeEase(body: any): number {
 
 async function getBrand(request: Request): Promise<Brand | null> {
   const url = new URL(request.url);
-  const brandParam = url.searchParams.get('brand') || url.searchParams.get('board') || url.pathname.split('/')[2] || 'cogmap';
+  const brandParam = url.searchParams.get('brand') || url.searchParams.get('board') || url.pathname.split('/')[2] || 'sport-listing';
   return await resolveBrand(brandParam);
 }
 

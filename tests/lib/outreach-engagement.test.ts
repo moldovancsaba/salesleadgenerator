@@ -72,7 +72,7 @@ describe('Outreach Engagement API and Activity Integration (issue 242)', () => {
       expect(res.status).toBe(200);
 
       const data = await res.json();
-      expect(data.brand).toBe('cogmap');
+      expect(data.brand).toBe('sport-listing');
       expect(data.tenantId).toBe('default');
       expect(data.rates).toBeDefined();
 

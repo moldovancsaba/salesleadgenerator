@@ -75,12 +75,12 @@ function resolveBrandTheme(brand?: string, brandLabel?: string): {
     };
   }
 
-  if (norm === 'cogmap') {
+  if (norm === 'sport-listing' || norm === 'cogmap') {
     return {
       backgroundColor: EVENT_PASS_COLORS.walletCogmapBackground,
       foregroundColor: EVENT_PASS_COLORS.walletForeground,
       labelColor: EVENT_PASS_COLORS.walletCogmapLabel, // indigo
-      displayName: brandLabel || 'Cogmap',
+      displayName: brandLabel || 'Sport Listing',
     };
   }
 

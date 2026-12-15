@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
-import { resolveBrand } from '@/app/lib/brand';
+import { getAllBrandConfigs, resolveBrand } from '@/app/lib/brand';
 import { requireApiKey } from '@/lib/api-auth';
 import { requireBrandAccessApi } from '@/lib/require-brand-access-api';
 import { resolveSessionFromIdToken } from '@/lib/session';
@@ -14,9 +14,12 @@ async function requireAnyMcpAuth(request: NextRequest): Promise<NextResponse | n
   if (!apiKeyErr) return null;
   const scopedHeader = request.headers.get('x-api-key')?.trim();
   if (scopedHeader && scopedHeader.startsWith('slg_')) {
-    // Allow valid brand-scoped keys on discovery by checking against default brand or session
-    const brandErr = await requireBrandAccessApi(request, 'cogmap');
-    if (!brandErr) return null;
+    // Allow any valid brand-scoped key on tools/list discovery (issue 373)
+    const allBrands = Object.keys(await getAllBrandConfigs());
+    for (const candidateBrand of allBrands.length > 0 ? allBrands : ['sport-listing']) {
+      const brandErr = await requireBrandAccessApi(request, candidateBrand);
+      if (!brandErr) return null;
+    }
   }
   const idToken = request.cookies.get('sso_id_token')?.value;
   const claims = await resolveSessionFromIdToken(idToken);
@@ -70,7 +73,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const brandParam = toolArguments.brand || 'cogmap';
+      const brandParam = toolArguments.brand || 'sport-listing';
       const brand = await resolveBrand(brandParam);
       if (!brand) {
         return NextResponse.json(

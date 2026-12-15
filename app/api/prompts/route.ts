@@ -44,7 +44,7 @@ async function authorizePromptAccess(request: NextRequest, rawBrand: string, raw
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
-    const brand = searchParams.get('brand') || 'cogmap'
+    const brand = searchParams.get('brand') || 'sport-listing'
     const tenantId = searchParams.get('tenantId') || brand
     const denied = await authorizePromptAccess(request, brand, tenantId)
     if (denied) return denied
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json()
-    const brand = body.brand || 'cogmap'
+    const brand = body.brand || 'sport-listing'
     const tenantId = body.tenantId || brand
     const denied = await authorizePromptAccess(request, brand, tenantId)
     if (denied) return denied
