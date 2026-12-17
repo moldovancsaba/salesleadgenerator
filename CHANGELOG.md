@@ -1,5 +1,19 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.414
+
+### Fix: Mail To A Renamed Workspace's Previous Address Was Stored As `unresolved` (Issue #378)
+
+- **Cause (`app/api/webhooks/inbound-email/route.ts`, `app/lib/inbound-email.ts`):**
+  - The inbound webhook resolved the receiving brand by matching the recipient's local-part against the registry's canonical slugs only. After the `cogmap` → `sport-listing` rename (2.4.409), mail received at `cogmap@…` matched no brand and was written to `activityLog` with `brand: 'unresolved'`: a lead's reply was not linked to its lead and did not cancel the lead's active cadence. The same held for `padel-africa@…` after that workspace became `racket-land`.
+  - The rename had already changed `tests/integration/inbound-email-webhook.integration.test.ts` to expect `sport-listing` for mail to `cogmap@…`; six tests in that file failed from then on, unnoticed because the integration suite is outside the always-on gate.
+- **Fix (`app/lib/inbound-email.ts`, `app/api/webhooks/inbound-email/route.ts`):**
+  - The resolvers accept the brand registry itself (`InboundBrandRegistry`), and with it every alias of a brand is a valid local-part prefix for that brand. Longest prefix wins, independent of registry order. A plain list of slugs keeps its previous behaviour. The route passes `await getAllBrandConfigs()`.
+  - Rows already stored as `unresolved` are not changed.
+- **Tests:**
+  - `tests/lib/inbound-email.test.ts`: registry input — current slug, previous slug of two renamed workspaces, alias prefix, entry without `aliases`, longest prefix, no match, recipient and matched-address resolvers.
+  - The six failing tests in `tests/integration/inbound-email-webhook.integration.test.ts` pass unchanged.
+
 ## 2.4.413
 
 ### Fix: Lead Writes Returned 500 For A Brand Whose Stored Products Carry No `customerSize` (Issue #377)

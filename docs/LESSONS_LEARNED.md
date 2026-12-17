@@ -126,6 +126,8 @@ Several dependency bumps were attempted, hit a real blocker, and were reverted �
 
 34. **A settings document written by a script has not been through the sanitizer.** `sanitizeSalesSettings()` guarantees each product's shape only on the Sales Settings save path. `scripts/rebrand-racket-land.ts` wrote `company_settings` directly, its products had no `customerSize`, and the live ticket-size mapping trusted the field: every write to a sized `racket-land` lead answered 500 until 2.4.413 (#377). Read stored settings defensively at the point of use, and keep one copy of such a mapping — the backfill's copy of the same function already had the guard, the live copy did not, and nothing compared the two.
 
+35. **A renamed workspace keeps receiving mail at its old address.** Brand resolution by request (`resolveBrand()`) honours aliases; the inbound webhook matched the recipient's local-part against `Object.keys(getAllBrandConfigs())`, canonical slugs only. After `cogmap` became `sport-listing` (2.4.409), replies sent to `cogmap@…` were stored as `unresolved`, linked to no lead and cancelled no cadence, until 2.4.414 (#378). Anything that identifies a brand from outside input — a path, a query, an email address, a webhook payload — must resolve through the aliases, not through the list of current slugs.
+
 ---
 
 See also: `docs/ARCHITECTURE.md` (system design and the "why" for specific mechanisms, cross-referenced throughout), `docs/OPERATOR_GUIDE.md` (day-to-day usage and current Known Issues), `docs/STACK_AND_DEPENDENCIES.md` (dependency-specific rationale and blockers), and `CHANGELOG.md` (the complete, dated record every claim above is drawn from).

@@ -224,7 +224,9 @@ export async function POST(request: NextRequest) {
       console.error('[inbound-email webhook] failed to fetch full email content', err)
     }
 
-    const allBrands = Object.keys(await getAllBrandConfigs()) as Brand[]
+    // The registry itself, not just its slugs: a brand's aliases (its previous
+    // slug after a rename) are valid inbound addresses too — issue #378.
+    const allBrands = await getAllBrandConfigs()
     const doc = buildActivityLogDoc(receivedEvent, bodyExcerpt, new Date(), allBrands)
 
     // Vega CRM Phase 6 / Handoff 07 — detect out-of-office / automated replies

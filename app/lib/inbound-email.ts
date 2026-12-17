@@ -13,8 +13,8 @@ import { buildFallbackHash } from '../../lib/gmail-sync'
 // database), even though the brand registry itself is now Mongo-backed:
 // `allBrands` is resolved once by the one real caller
 // (app/api/webhooks/inbound-email/route.ts, already async with DB access)
-// via `Object.keys(await getAllBrandConfigs())` and passed in, rather than
-// this module importing brand config at module scope.
+// via `await getAllBrandConfigs()` and passed in, rather than this module
+// importing brand config at module scope.
 
 // Resend has no documented +tag plus-addressing (verified against their own
 // receiving docs, not assumed) — brand routing instead uses distinct
@@ -31,12 +31,37 @@ export function bareAddress(address: string | undefined | null): string {
   return (angle ? angle[1] : address).toLowerCase().trim()
 }
 
-export function resolveBrandFromAddress(address: string | undefined | null, allBrands: Brand[]): Brand | null {
+// What a local-part is matched against: a plain list of brand slugs, or the
+// brand registry itself (slug -> config). With the registry, a brand's
+// `aliases` resolve to it as well. Issue #378: a renamed brand's previous
+// inbound address (`cogmap@...` after the rename to `sport-listing`,
+// `padel-africa@...` after `racket-land`) must keep resolving to that brand —
+// replies to mail sent before the rename still arrive there, and an
+// unresolved reply neither links to its lead nor cancels the lead's cadence.
+export type InboundBrandRegistry = Brand[] | Record<string, { aliases?: string[] }>
+
+// [local-part prefix, brand] pairs, longest prefix first so the most specific
+// address wins whatever order the registry lists its brands in.
+function brandPrefixes(registry: InboundBrandRegistry): Array<[string, Brand]> {
+  const pairs: Array<[string, Brand]> = []
+  if (Array.isArray(registry)) {
+    for (const slug of registry) pairs.push([slug.toLowerCase(), slug])
+  } else {
+    for (const [slug, config] of Object.entries(registry)) {
+      for (const prefix of new Set([slug, ...(config?.aliases || [])])) {
+        if (prefix) pairs.push([prefix.toLowerCase(), slug])
+      }
+    }
+  }
+  return pairs.sort((a, b) => b[0].length - a[0].length)
+}
+
+export function resolveBrandFromAddress(address: string | undefined | null, allBrands: InboundBrandRegistry): Brand | null {
   if (!address) return null
   const localPart = bareAddress(address).split('@')[0]
   if (!localPart) return null
-  for (const brand of allBrands) {
-    if (localPart.startsWith(brand)) return brand
+  for (const [prefix, brand] of brandPrefixes(allBrands)) {
+    if (localPart.startsWith(prefix)) return brand
   }
   return null
 }
@@ -45,7 +70,7 @@ export function resolveBrandFromAddress(address: string | undefined | null, allB
 // message) is checked before to[] — it's the more authoritative signal when
 // a domain has a catch-all or multiple aliases; to[] is the fallback for
 // providers/configurations where received_for might be absent.
-export function resolveBrandFromRecipients(receivedFor: string[] | undefined, to: string[] | undefined, allBrands: Brand[]): Brand | null {
+export function resolveBrandFromRecipients(receivedFor: string[] | undefined, to: string[] | undefined, allBrands: InboundBrandRegistry): Brand | null {
   for (const address of [...(receivedFor || []), ...(to || [])]) {
     const brand = resolveBrandFromAddress(address, allBrands)
     if (brand) return brand
@@ -55,7 +80,7 @@ export function resolveBrandFromRecipients(receivedFor: string[] | undefined, to
 
 // Which of received_for/to actually matched a brand — this is "our address"
 // for the direction check below, not necessarily receivedFor[0]/to[0].
-export function resolveMatchedAddress(receivedFor: string[] | undefined, to: string[] | undefined, allBrands: Brand[]): string | null {
+export function resolveMatchedAddress(receivedFor: string[] | undefined, to: string[] | undefined, allBrands: InboundBrandRegistry): string | null {
   for (const address of [...(receivedFor || []), ...(to || [])]) {
     if (resolveBrandFromAddress(address, allBrands)) return address
   }
@@ -105,7 +130,7 @@ export function buildActivityLogDoc(
   event: ReceivedEmailEvent,
   bodyExcerpt: string | undefined,
   now: Date,
-  allBrands: Brand[]
+  allBrands: InboundBrandRegistry
 ): ActivityLogDocument {
   const brand = resolveBrandFromRecipients(event.receivedFor, event.to, allBrands)
   const ourAddress = resolveMatchedAddress(event.receivedFor, event.to, allBrands) || event.receivedFor[0] || event.to[0] || ''

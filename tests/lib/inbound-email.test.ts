@@ -38,6 +38,51 @@ describe('resolveBrandFromAddress (issue 141)', () => {
   });
 });
 
+// Issue #378 — the route passes the brand registry itself, so a brand's
+// aliases (its previous slug after a rename) keep resolving to it. Before
+// this, mail to `cogmap@...` was stored as `unresolved` once the workspace
+// had been renamed to `sport-listing`.
+describe('resolveBrandFromAddress with the brand registry', () => {
+  const REGISTRY = {
+    'sport-listing': { aliases: ['sport-listing', 'sport-listings', 'cogmap', 'cogmapsales'] },
+    'racket-land': { aliases: ['racket-land', 'padel-africa'] },
+    seyu: { aliases: ['seyu'] },
+    dvsc: {},
+  };
+
+  it('resolves a renamed brand from its current slug', () => {
+    expect(resolveBrandFromAddress('sport-listing@haho.ai', REGISTRY)).toBe('sport-listing');
+  });
+
+  it('resolves a renamed brand from its previous slug', () => {
+    expect(resolveBrandFromAddress('cogmap@abc123.resend.app', REGISTRY)).toBe('sport-listing');
+    expect(resolveBrandFromAddress('Padel-Africa@leads.haho.ai', REGISTRY)).toBe('racket-land');
+  });
+
+  it('keeps the prefix match for an alias (e.g. cogmap-log@...)', () => {
+    expect(resolveBrandFromAddress('cogmap-log@abc123.resend.app', REGISTRY)).toBe('sport-listing');
+  });
+
+  it('resolves a brand whose registry entry has no aliases field', () => {
+    expect(resolveBrandFromAddress('dvsc@abc123.resend.app', REGISTRY)).toBe('dvsc');
+  });
+
+  it('prefers the longest matching prefix, whatever the registry order', () => {
+    const overlapping = { seyu: { aliases: [] }, 'seyu-events': { aliases: [] } };
+    expect(resolveBrandFromAddress('seyu-events@haho.ai', overlapping)).toBe('seyu-events');
+    expect(resolveBrandFromAddress('seyu@haho.ai', overlapping)).toBe('seyu');
+  });
+
+  it('returns null for an address matching no slug and no alias', () => {
+    expect(resolveBrandFromAddress('unknown@abc123.resend.app', REGISTRY)).toBeNull();
+  });
+
+  it('carries the alias through to the recipient and matched-address resolvers', () => {
+    expect(resolveBrandFromRecipients(['cogmap@haho.ai'], ['someone@example.com'], REGISTRY)).toBe('sport-listing');
+    expect(resolveMatchedAddress(['cogmap@haho.ai'], ['someone@example.com'], REGISTRY)).toBe('cogmap@haho.ai');
+  });
+});
+
 describe('resolveBrandFromRecipients (issue 141)', () => {
   it('prefers received_for over to when both are present', () => {
     expect(resolveBrandFromRecipients(['seyu@abc.resend.app'], ['cogmap@abc.resend.app'], ALL_BRANDS)).toBe('seyu');
