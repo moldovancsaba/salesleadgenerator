@@ -115,7 +115,7 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
 
     expect(after).toEqual(before);
 
-    expect(body).toMatchObject({ total: 7, examined: 7, truncated: false, resolvable: 5, notResolvable: 2 });
+    expect(body).toMatchObject({ brand: null, total: 7, examined: 7, truncated: false, resolvable: 5, resolvableToOtherBrands: 0, notResolvable: 2 });
     expect(body.notResolvableByDay).toEqual({ '2026-12-16': 1, '2026-12-17': 1 });
     expect(body.notResolvableWithLeadContact).toEqual({ 'sport-listing': { senderIsContact: 0, recipientIsContact: 1 } });
 
@@ -162,5 +162,49 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
     const limitRes = await reportGET(buildApiRequest('/api/admin/inbound-unresolved?limit=2'));
     const limitBody = await limitRes.json();
     expect(limitBody).toMatchObject({ total: 7, examined: 2, truncated: true });
+  });
+
+  describe('limited to one brand', () => {
+    let sportListingKey = '';
+
+    beforeAll(async () => {
+      const { createApiKey } = await import('../../app/lib/api-key-store');
+      sportListingKey = (await createApiKey(await db(), { name: 'sport-listing-reader', brand: 'sport-listing', scopes: ['read'] }, 'test')).rawKey;
+    });
+
+    function scopedReq(path: string, key: string) {
+      return new NextRequest(`http://localhost${path}`, { headers: { 'x-api-key': key } });
+    }
+
+    it('400s on a brand that does not exist, and 401s without a key', async () => {
+      expect((await reportGET(buildApiRequest('/api/admin/inbound-unresolved?brand=not-a-real-brand'))).status).toBe(400);
+      expect((await reportGET(new NextRequest('http://localhost/api/admin/inbound-unresolved?brand=sport-listing'))).status).toBe(401);
+    });
+
+    it("gives a brand's scoped key that brand's part only", async () => {
+      // Requested through the previous slug: the alias resolves to the brand the key is scoped to.
+      const res = await reportGET(scopedReq('/api/admin/inbound-unresolved?brand=cogmap', sportListingKey));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body).toMatchObject({ brand: 'sport-listing', total: 7, resolvable: 4, resolvableToOtherBrands: 1, notResolvable: 2 });
+      expect(Object.keys(body.byBrand)).toEqual(['sport-listing']);
+      expect(body.byBrand['sport-listing'].leads).toHaveLength(1);
+      expect(body.notResolvableWithLeadContact).toEqual({ 'sport-listing': { senderIsContact: 0, recipientIsContact: 1 } });
+      expect(JSON.stringify(body)).not.toContain('Padel Venue');
+      expect(JSON.stringify(body)).not.toContain('padel-africa');
+    });
+
+    it("refuses a brand's scoped key for another brand and for the all-brand report", async () => {
+      expect((await reportGET(scopedReq('/api/admin/inbound-unresolved?brand=racket-land', sportListingKey))).status).toBe(403);
+      expect((await reportGET(scopedReq('/api/admin/inbound-unresolved', sportListingKey))).status).toBe(401);
+    });
+
+    it('gives the shared admin key a single brand when asked', async () => {
+      const res = await reportGET(buildApiRequest('/api/admin/inbound-unresolved?brand=racket-land'));
+      const body = await res.json();
+      expect(body).toMatchObject({ brand: 'racket-land', resolvable: 1, resolvableToOtherBrands: 4 });
+      expect(Object.keys(body.byBrand)).toEqual(['racket-land']);
+      expect(body.notResolvableWithLeadContact).toEqual({});
+    });
   });
 });

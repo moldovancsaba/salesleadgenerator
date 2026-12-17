@@ -51,10 +51,15 @@ export type InboundUnresolvedBrand = {
 
 export type InboundUnresolvedReport = {
   since: string | null
+  // Set when the report is limited to one brand: `byBrand`, the lead lookups
+  // and `notResolvableWithLeadContact` then cover that brand only, and rows
+  // that resolve to any other brand are a bare count.
+  brand: string | null
   total: number
   examined: number
   truncated: boolean
   resolvable: number
+  resolvableToOtherBrands: number
   notResolvable: number
   notResolvableByDay: Record<string, number>
   // Rows no stored recipient attributes to a brand, counted per brand whose
@@ -130,7 +135,7 @@ async function leadsByContactEmail(
 export async function buildInboundUnresolvedReport(
   db: Db,
   registry: InboundReportRegistry,
-  options: { since?: Date | null; limit?: number } = {}
+  options: { since?: Date | null; limit?: number; brand?: string | null } = {}
 ): Promise<InboundUnresolvedReport> {
   const limit = Math.min(Math.max(1, Math.floor(options.limit || INBOUND_UNRESOLVED_DEFAULT_LIMIT)), INBOUND_UNRESOLVED_MAX_LIMIT)
   const filter: Record<string, unknown> = { source: 'inbound-webhook', brand: 'unresolved' }
@@ -146,10 +151,12 @@ export async function buildInboundUnresolvedReport(
 
   const report: InboundUnresolvedReport = {
     since: options.since ? options.since.toISOString() : null,
+    brand: options.brand || null,
     total,
     examined: rows.length,
     truncated: total > rows.length,
     resolvable: 0,
+    resolvableToOtherBrands: 0,
     notResolvable: 0,
     notResolvableByDay: {},
     notResolvableWithLeadContact: {},
@@ -171,6 +178,10 @@ export async function buildInboundUnresolvedReport(
       bump(report.notResolvableByDay, day)
       const recipients = [...(row.toAddresses || []), ...(row.ccAddresses || [])].map(addressOf).filter(Boolean)
       unattributed.push({ tenantId, sender, recipients })
+      continue
+    }
+    if (options.brand && resolved.brand !== options.brand) {
+      report.resolvableToOtherBrands += 1
       continue
     }
     report.resolvable += 1
@@ -261,6 +272,7 @@ export async function buildInboundUnresolvedReport(
     }
     for (const [brand, config] of Object.entries(registry)) {
       if (!config?.dbCollection) continue
+      if (options.brand && brand !== options.brand) continue
       const counts = { senderIsContact: 0, recipientIsContact: 0 }
       for (const [tenantId, emails] of tenants) {
         const known = await leadsByContactEmail(db, config.dbCollection, tenantId, [...emails])

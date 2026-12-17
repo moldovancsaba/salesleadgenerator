@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.417
+
+### Admin: The Unresolved Inbound Report Can Be Limited To One Brand (Issue #380)
+
+- **Why:** 2.4.416 guarded `GET /api/admin/inbound-unresolved` with the shared admin key only. Integrations hold per-brand scoped keys (#210, #220), so a caller with a brand's own key could not read that brand's own misfiled mail.
+- **Changed (`app/api/admin/inbound-unresolved/route.ts`, `lib/inbound-unresolved-report.ts`):**
+  - `brand=<slug>` limits the report to that brand: `byBrand`, the lead lookups and `notResolvableWithLeadContact` cover it only, and rows that resolve to any other brand are a bare count (`resolvableToOtherBrands`). The slug resolves through aliases.
+  - With `brand`, the route uses `requireMachineKeyApi`: the shared key, or that brand's scoped key with read scope. A scoped key is refused for another brand (403) and for the all-brand report (401). No browser session is accepted.
+  - Without `brand`, nothing changes: every brand, shared admin key.
+  - The response gains `brand` and `resolvableToOtherBrands`.
+- **Tests:** four more cases in `tests/integration/inbound-unresolved-report.integration.test.ts` (9 in total): invalid brand and missing key, a scoped key's own brand, a scoped key refused elsewhere, the shared key with a brand.
+
 ## 2.4.416
 
 ### Admin: Read-Only Report Of Inbound Mail Stored As `unresolved` (Issue #380)
