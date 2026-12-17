@@ -1,0 +1,279 @@
+// Issue #380 — read-only report of activityLog rows the inbound-email webhook
+// stored as `unresolved` before issue #378 made it resolve a brand through
+// its aliases. Re-resolves each stored row with the webhook's own resolvers
+// and reports what a correct resolution would have linked. Uses find and
+// countDocuments only: no write, and no index creation (which is why it does
+// its own contactEmails lookup instead of calling matchReplyToLeads).
+
+import type { Db } from 'mongodb'
+import {
+  bareAddress,
+  resolveBrandFromRecipients,
+  resolveMatchedAddress,
+} from '../app/lib/inbound-email'
+import { normalizeEmail } from './contacts'
+import { tenantFilter } from './tenant'
+
+export const INBOUND_UNRESOLVED_DEFAULT_LIMIT = 1000
+export const INBOUND_UNRESOLVED_MAX_LIMIT = 5000
+
+export type InboundReportRegistry = Record<string, { aliases?: string[]; dbCollection?: string }>
+
+export type StoredInboundRow = {
+  toAddresses?: string[]
+  ccAddresses?: string[]
+  fromAddress?: string
+  tenantId?: string
+  createdAt?: Date | string
+}
+
+export type InboundUnresolvedLead = {
+  leadId: string
+  entityName: string | null
+  rows: number
+  firstAt: string
+  lastAt: string
+  activeCadence: boolean
+  automatedSendsAfterFirstRow: number
+}
+
+export type InboundUnresolvedBrand = {
+  rows: number
+  firstAt: string
+  lastAt: string
+  byDay: Record<string, number>
+  byAddress: Record<string, number>
+  fromSingleLeadContact: number
+  fromSeveralLeadsContact: number
+  fromUnknownSender: number
+  leads: InboundUnresolvedLead[]
+}
+
+export type InboundUnresolvedReport = {
+  since: string | null
+  total: number
+  examined: number
+  truncated: boolean
+  resolvable: number
+  notResolvable: number
+  notResolvableByDay: Record<string, number>
+  // Rows no stored recipient attributes to a brand, counted per brand whose
+  // leads list the sender or a recipient as a contact. A recipient match is
+  // the shape of a rep's own send captured through Bcc.
+  notResolvableWithLeadContact: Record<string, { senderIsContact: number; recipientIsContact: number }>
+  byBrand: Record<string, InboundUnresolvedBrand>
+}
+
+// The envelope recipient (`received_for`) is not stored on the row, so the
+// stored To and Cc lists stand in for it. A row that reached the application
+// only through Bcc cannot be re-resolved and is reported as not resolvable.
+export function resolveStoredRecipient(
+  row: Pick<StoredInboundRow, 'toAddresses' | 'ccAddresses'>,
+  registry: InboundReportRegistry
+): { brand: string; address: string } | null {
+  const to = Array.isArray(row.toAddresses) ? row.toAddresses : []
+  const cc = Array.isArray(row.ccAddresses) ? row.ccAddresses : []
+  const brand = resolveBrandFromRecipients(to, cc, registry)
+  if (!brand) return null
+  return { brand, address: bareAddress(resolveMatchedAddress(to, cc, registry)) }
+}
+
+function toIso(value: Date | string | undefined): string {
+  if (value instanceof Date) return value.toISOString()
+  const parsed = value ? new Date(value) : null
+  return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : ''
+}
+
+function bump(counter: Record<string, number>, key: string) {
+  counter[key] = (counter[key] || 0) + 1
+}
+
+function addressOf(value: string | undefined): string {
+  return normalizeEmail(bareAddress(value))
+}
+
+type LeadHit = { leadId: string; entityName: string | null; activeCadence: boolean }
+
+// One query per brand and tenant: which of `emails` are a contact of which leads.
+async function leadsByContactEmail(
+  db: Db,
+  collection: string,
+  tenantId: string,
+  emails: string[]
+): Promise<Map<string, LeadHit[]>> {
+  const byEmail = new Map<string, LeadHit[]>()
+  if (emails.length === 0) return byEmail
+  const wanted = new Set(emails)
+  const leads = await db
+    .collection(collection)
+    .find(
+      { ...tenantFilter(tenantId), contactEmails: { $in: emails } },
+      { projection: { _id: 1, entity_name: 1, activeCadence: 1, contactEmails: 1 } }
+    )
+    .toArray()
+  for (const lead of leads) {
+    const hit: LeadHit = {
+      leadId: lead._id.toString(),
+      entityName: typeof lead.entity_name === 'string' ? lead.entity_name : null,
+      activeCadence: Boolean(lead.activeCadence),
+    }
+    for (const email of Array.isArray(lead.contactEmails) ? lead.contactEmails : []) {
+      if (!wanted.has(email)) continue
+      const hits = byEmail.get(email) || []
+      hits.push(hit)
+      byEmail.set(email, hits)
+    }
+  }
+  return byEmail
+}
+
+export async function buildInboundUnresolvedReport(
+  db: Db,
+  registry: InboundReportRegistry,
+  options: { since?: Date | null; limit?: number } = {}
+): Promise<InboundUnresolvedReport> {
+  const limit = Math.min(Math.max(1, Math.floor(options.limit || INBOUND_UNRESOLVED_DEFAULT_LIMIT)), INBOUND_UNRESOLVED_MAX_LIMIT)
+  const filter: Record<string, unknown> = { source: 'inbound-webhook', brand: 'unresolved' }
+  if (options.since) filter.createdAt = { $gte: options.since }
+
+  const activityLog = db.collection('activityLog')
+  const total = await activityLog.countDocuments(filter)
+  const rows = (await activityLog
+    .find(filter, { projection: { toAddresses: 1, ccAddresses: 1, fromAddress: 1, tenantId: 1, createdAt: 1 } })
+    .sort({ createdAt: -1 })
+    .limit(limit)
+    .toArray()) as StoredInboundRow[]
+
+  const report: InboundUnresolvedReport = {
+    since: options.since ? options.since.toISOString() : null,
+    total,
+    examined: rows.length,
+    truncated: total > rows.length,
+    resolvable: 0,
+    notResolvable: 0,
+    notResolvableByDay: {},
+    notResolvableWithLeadContact: {},
+    byBrand: {},
+  }
+
+  type Resolved = { brand: string; tenantId: string; sender: string; at: string }
+  const resolvedRows: Resolved[] = []
+  const unattributed: Array<{ tenantId: string; sender: string; recipients: string[] }> = []
+
+  for (const row of rows) {
+    const at = toIso(row.createdAt)
+    const day = at.slice(0, 10) || 'unknown'
+    const tenantId = row.tenantId || 'default'
+    const sender = addressOf(row.fromAddress)
+    const resolved = resolveStoredRecipient(row, registry)
+    if (!resolved) {
+      report.notResolvable += 1
+      bump(report.notResolvableByDay, day)
+      const recipients = [...(row.toAddresses || []), ...(row.ccAddresses || [])].map(addressOf).filter(Boolean)
+      unattributed.push({ tenantId, sender, recipients })
+      continue
+    }
+    report.resolvable += 1
+    const brand = (report.byBrand[resolved.brand] ||= {
+      rows: 0,
+      firstAt: at,
+      lastAt: at,
+      byDay: {},
+      byAddress: {},
+      fromSingleLeadContact: 0,
+      fromSeveralLeadsContact: 0,
+      fromUnknownSender: 0,
+      leads: [],
+    })
+    brand.rows += 1
+    if (at && (!brand.firstAt || at < brand.firstAt)) brand.firstAt = at
+    if (at && at > brand.lastAt) brand.lastAt = at
+    bump(brand.byDay, day)
+    bump(brand.byAddress, resolved.address || 'unknown')
+    resolvedRows.push({ brand: resolved.brand, tenantId, sender, at })
+  }
+
+  // Resolved rows: is the sender a contact of exactly one lead of that brand?
+  const groups = new Map<string, { brand: string; tenantId: string; senders: Set<string> }>()
+  for (const row of resolvedRows) {
+    const key = `${row.brand}|${row.tenantId}`
+    const group = groups.get(key) || { brand: row.brand, tenantId: row.tenantId, senders: new Set<string>() }
+    if (row.sender) group.senders.add(row.sender)
+    groups.set(key, group)
+  }
+  const hitsByGroup = new Map<string, Map<string, LeadHit[]>>()
+  for (const [key, group] of groups) {
+    const collection = registry[group.brand]?.dbCollection
+    hitsByGroup.set(key, collection ? await leadsByContactEmail(db, collection, group.tenantId, [...group.senders]) : new Map())
+  }
+  const leadRows = new Map<string, { brand: string; hit: LeadHit; times: string[] }>()
+  for (const row of resolvedRows) {
+    const hits = hitsByGroup.get(`${row.brand}|${row.tenantId}`)?.get(row.sender) || []
+    const brand = report.byBrand[row.brand]
+    if (hits.length === 0) {
+      brand.fromUnknownSender += 1
+    } else if (hits.length > 1) {
+      brand.fromSeveralLeadsContact += 1
+    } else {
+      brand.fromSingleLeadContact += 1
+      const key = `${row.brand}|${hits[0].leadId}`
+      const entry = leadRows.get(key) || { brand: row.brand, hit: hits[0], times: [] }
+      if (row.at) entry.times.push(row.at)
+      leadRows.set(key, entry)
+    }
+  }
+
+  const outreachLogs = db.collection('outreach_logs')
+  for (const { brand, hit, times } of leadRows.values()) {
+    const sorted = [...times].sort()
+    const firstAt = sorted[0] || ''
+    const automatedSendsAfterFirstRow = firstAt
+      ? await outreachLogs.countDocuments({
+          leadId: hit.leadId,
+          brand,
+          sentAutomatically: true,
+          sendAttempted: true,
+          createdAt: { $gt: new Date(firstAt) },
+        })
+      : 0
+    report.byBrand[brand].leads.push({
+      leadId: hit.leadId,
+      entityName: hit.entityName,
+      rows: Math.max(times.length, 1),
+      firstAt,
+      lastAt: sorted[sorted.length - 1] || '',
+      activeCadence: hit.activeCadence,
+      automatedSendsAfterFirstRow,
+    })
+  }
+  for (const brand of Object.values(report.byBrand)) {
+    brand.leads.sort((a, b) => (a.firstAt < b.firstAt ? 1 : a.firstAt > b.firstAt ? -1 : 0))
+  }
+
+  // Rows nothing attributes to a brand: count, per brand, those whose sender
+  // or recipient is a contact of one of the brand's leads. A signal only.
+  if (unattributed.length > 0) {
+    const tenants = new Map<string, Set<string>>()
+    for (const row of unattributed) {
+      const emails = tenants.get(row.tenantId) || new Set<string>()
+      for (const email of [row.sender, ...row.recipients]) if (email) emails.add(email)
+      tenants.set(row.tenantId, emails)
+    }
+    for (const [brand, config] of Object.entries(registry)) {
+      if (!config?.dbCollection) continue
+      const counts = { senderIsContact: 0, recipientIsContact: 0 }
+      for (const [tenantId, emails] of tenants) {
+        const known = await leadsByContactEmail(db, config.dbCollection, tenantId, [...emails])
+        if (known.size === 0) continue
+        for (const row of unattributed) {
+          if (row.tenantId !== tenantId) continue
+          if (row.sender && known.has(row.sender)) counts.senderIsContact += 1
+          else if (row.recipients.some((email) => known.has(email))) counts.recipientIsContact += 1
+        }
+      }
+      if (counts.senderIsContact || counts.recipientIsContact) report.notResolvableWithLeadContact[brand] = counts
+    }
+  }
+
+  return report
+}

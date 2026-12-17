@@ -1,5 +1,20 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.416
+
+### Admin: Read-Only Report Of Inbound Mail Stored As `unresolved` (Issue #380)
+
+- **Why:** 2.4.414 (#378) fixed brand resolution for mail sent to a renamed workspace's previous address, and left the rows already stored as `unresolved` unchanged. Nothing in the application read those rows, so whether any reply had been missed could not be answered.
+- **Added (`lib/inbound-unresolved-report.ts`, `GET /api/admin/inbound-unresolved`):**
+  - Re-resolves each stored row from its To and Cc lists with the webhook's own resolvers and the brand registry including aliases.
+  - Per brand: rows, first and last time, rows per day, rows per receiving address, and how many came from a contact of exactly one lead, of several leads, or of none.
+  - Per single-matched lead: lead id, organisation name, whether a cadence is active, and the number of automatic sends logged after the first such row.
+  - Rows no stored recipient attributes to a brand are counted per day, and per brand whose leads list the sender or a recipient as a contact (a recipient match is the shape of a rep's send captured through Bcc; the envelope recipient is not stored, so those rows cannot be attributed from stored data).
+  - `x-api-key` guarded. Optional `since=<ISO date>` and `limit=<rows>` (default 1000, maximum 5000). The response holds no sender address, subject or body.
+  - Reads only: `find` and `countDocuments`. It does not call `matchReplyToLeads`, which ensures an index.
+- **Not included:** no repair of the stored rows.
+- **Tests:** `tests/lib/inbound-unresolved-report.test.ts` (6), `tests/integration/inbound-unresolved-report.integration.test.ts` (5, including a before/after comparison of every touched collection and of the lead collection's indexes).
+
 ## 2.4.415
 
 ### Tests: Integration Suite Repaired After The `cogmap` → `sport-listing` Rename (Issue #379)
