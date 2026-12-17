@@ -5,6 +5,7 @@
 // countDocuments only: no write, and no index creation (which is why it does
 // its own contactEmails lookup instead of calling matchReplyToLeads).
 
+import { createHash } from 'node:crypto'
 import type { Db } from 'mongodb'
 import {
   bareAddress,
@@ -16,6 +17,10 @@ import { tenantFilter } from './tenant'
 
 export const INBOUND_UNRESOLVED_DEFAULT_LIMIT = 1000
 export const INBOUND_UNRESOLVED_MAX_LIMIT = 5000
+// A stored group larger than this gets no message-set digest.
+export const INBOUND_DIGEST_MAX_ROWS = 5000
+// Pages of 100 read from the mail provider's received list.
+export const INBOUND_PROVIDER_MAX_PAGES = 10
 
 export type InboundReportRegistry = Record<string, { aliases?: string[]; dbCollection?: string }>
 
@@ -59,7 +64,50 @@ export type InboundStoredGroup = {
   rows: number
   firstAt: string
   lastAt: string
+  // Distinct provider message ids (`externalId`) in the group, and a digest
+  // of that set: two groups with the same digest hold the same messages,
+  // which is how one mailbox connected to two brands shows. Null when the
+  // group has no ids or is larger than INBOUND_DIGEST_MAX_ROWS.
+  messages: number
+  messageSetDigest: string | null
+  connections: number
 }
+
+// The mail provider's own record of received mail, read through its list
+// API. `checked: false` means the list could not be read (see `error`); the
+// counts then say nothing.
+export type InboundProviderBrand = {
+  received: number
+  notStored: number
+  firstAt: string
+  lastAt: string
+  byDay: Record<string, number>
+  byAddress: Record<string, number>
+}
+
+export type InboundProviderReport = {
+  checked: boolean
+  error: string | null
+  listed: number
+  examined: number
+  truncated: boolean
+  firstAt: string
+  lastAt: string
+  byBrand: Record<string, InboundProviderBrand>
+  receivedForOtherBrands: number
+  receivedForNoBrand: number
+  receivedForNoBrandNotStored: number
+}
+
+export type ReceivedListItem = {
+  id: string
+  to?: string[] | null
+  received_for?: string[] | null
+  created_at?: string | null
+}
+
+// One page of the provider's received list after the cursor `after`.
+export type ReceivedLister = (after: string | undefined) => Promise<{ items: ReceivedListItem[]; hasMore: boolean }>
 
 export type InboundUnresolvedReport = {
   since: string | null
@@ -80,6 +128,8 @@ export type InboundUnresolvedReport = {
   notResolvableWithLeadContact: Record<string, { senderIsContact: number; recipientIsContact: number }>
   byBrand: Record<string, InboundUnresolvedBrand>
   stored: InboundStoredGroup[]
+  // Null unless the provider's list was asked for.
+  provider: InboundProviderReport | null
 }
 
 // The envelope recipient (`received_for`) is not stored on the row, so the
@@ -175,6 +225,7 @@ export async function buildInboundUnresolvedReport(
     notResolvableWithLeadContact: {},
     byBrand: {},
     stored: [],
+    provider: null,
   }
 
   type Resolved = { brand: string; tenantId: string; sender: string; at: string }
@@ -319,16 +370,138 @@ export async function buildInboundUnresolvedReport(
       },
     ])
     .toArray()
-  report.stored = storedGroups
-    .map((group) => ({
-      brand: String(group._id?.brand ?? 'unknown'),
-      source: String(group._id?.source ?? 'unknown'),
-      type: String(group._id?.type ?? 'unknown'),
-      rows: Number(group.rows) || 0,
+  const stored: InboundStoredGroup[] = []
+  for (const group of storedGroups) {
+    const { brand, source, type } = group._id || {}
+    const rowCount = Number(group.rows) || 0
+    let messages = 0
+    let messageSetDigest: string | null = null
+    let connections = 0
+    if (typeof brand === 'string' && typeof source === 'string' && typeof type === 'string' && rowCount <= INBOUND_DIGEST_MAX_ROWS) {
+      const groupFilter: Record<string, unknown> = { brand, source, type }
+      if (options.since) groupFilter.createdAt = { $gte: options.since }
+      const members = await activityLog.find(groupFilter, { projection: { externalId: 1, connectionId: 1 } }).toArray()
+      const ids = [...new Set(members.map((m) => m.externalId).filter((id): id is string => typeof id === 'string' && id.length > 0))].sort()
+      messages = ids.length
+      if (ids.length > 0) messageSetDigest = createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 16)
+      connections = new Set(members.map((m) => m.connectionId).filter(Boolean).map(String)).size
+    }
+    stored.push({
+      brand: String(brand ?? 'unknown'),
+      source: String(source ?? 'unknown'),
+      type: String(type ?? 'unknown'),
+      rows: rowCount,
       firstAt: toIso(group.firstAt),
       lastAt: toIso(group.lastAt),
-    }))
-    .sort((a, b) => `${a.brand}|${a.source}|${a.type}`.localeCompare(`${b.brand}|${b.source}|${b.type}`))
+      messages,
+      messageSetDigest,
+      connections,
+    })
+  }
+  report.stored = stored.sort((a, b) => `${a.brand}|${a.source}|${a.type}`.localeCompare(`${b.brand}|${b.source}|${b.type}`))
+
+  return report
+}
+
+// The provider writes timestamps as `2026-12-16 09:13:42.674981+00`.
+function providerTime(value: string | null | undefined): string {
+  if (!value) return ''
+  let text = String(value).trim().replace(' ', 'T').replace(/(\.\d{3})\d+/, '$1')
+  if (/[+-]\d{2}$/.test(text)) text += ':00'
+  const parsed = new Date(text)
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString()
+}
+
+// Reads the provider's received list (newest pages first, up to `maxPages`),
+// attributes each message to a brand with the webhook's own resolvers, and
+// counts the messages the webhook never stored. A failed or missing lister is
+// reported as not checked, never as an empty mailbox.
+export async function buildInboundProviderReport(
+  db: Db,
+  registry: InboundReportRegistry,
+  lister: ReceivedLister | null,
+  options: { since?: Date | null; brand?: string | null; maxPages?: number; pauseMs?: number } = {}
+): Promise<InboundProviderReport> {
+  const report: InboundProviderReport = {
+    checked: false,
+    error: null,
+    listed: 0,
+    examined: 0,
+    truncated: false,
+    firstAt: '',
+    lastAt: '',
+    byBrand: {},
+    receivedForOtherBrands: 0,
+    receivedForNoBrand: 0,
+    receivedForNoBrandNotStored: 0,
+  }
+  if (!lister) {
+    report.error = 'RESEND_API_KEY_UNSET'
+    return report
+  }
+
+  const maxPages = Math.max(1, Math.floor(options.maxPages || INBOUND_PROVIDER_MAX_PAGES))
+  const items: ReceivedListItem[] = []
+  try {
+    let after: string | undefined
+    let hasMore = false
+    for (let page = 0; page < maxPages; page += 1) {
+      if (page > 0 && options.pauseMs) await new Promise((resolve) => setTimeout(resolve, options.pauseMs))
+      const result = await lister(after)
+      items.push(...result.items)
+      hasMore = result.hasMore && result.items.length > 0
+      if (!hasMore) break
+      after = result.items[result.items.length - 1].id
+    }
+    report.truncated = hasMore
+  } catch (error) {
+    report.listed = items.length
+    report.error = error instanceof Error ? error.message : String(error)
+    return report
+  }
+  report.checked = true
+  report.listed = items.length
+
+  const sinceIso = options.since ? options.since.toISOString() : ''
+  const inWindow = items
+    .map((item) => ({ item, at: providerTime(item.created_at) }))
+    .filter(({ at }) => !sinceIso || !at || at >= sinceIso)
+  report.examined = inWindow.length
+
+  const ids = inWindow.map(({ item }) => item.id).filter(Boolean)
+  const storedIds = new Set<string>()
+  if (ids.length > 0) {
+    const rows = await db
+      .collection('activityLog')
+      .find({ source: 'inbound-webhook', externalId: { $in: ids } }, { projection: { externalId: 1 } })
+      .toArray()
+    for (const row of rows) if (typeof row.externalId === 'string') storedIds.add(row.externalId)
+  }
+
+  for (const { item, at } of inWindow) {
+    if (at && (!report.firstAt || at < report.firstAt)) report.firstAt = at
+    if (at && at > report.lastAt) report.lastAt = at
+    const receivedFor = Array.isArray(item.received_for) ? item.received_for : []
+    const to = Array.isArray(item.to) ? item.to : []
+    const brandSlug = resolveBrandFromRecipients(receivedFor, to, registry)
+    const isStored = storedIds.has(item.id)
+    if (!brandSlug) {
+      report.receivedForNoBrand += 1
+      if (!isStored) report.receivedForNoBrandNotStored += 1
+      continue
+    }
+    if (options.brand && brandSlug !== options.brand) {
+      report.receivedForOtherBrands += 1
+      continue
+    }
+    const brand = (report.byBrand[brandSlug] ||= { received: 0, notStored: 0, firstAt: at, lastAt: at, byDay: {}, byAddress: {} })
+    brand.received += 1
+    if (!isStored) brand.notStored += 1
+    if (at && (!brand.firstAt || at < brand.firstAt)) brand.firstAt = at
+    if (at && at > brand.lastAt) brand.lastAt = at
+    bump(brand.byDay, at.slice(0, 10) || 'unknown')
+    bump(brand.byAddress, bareAddress(resolveMatchedAddress(receivedFor, to, registry)) || 'unknown')
+  }
 
   return report
 }

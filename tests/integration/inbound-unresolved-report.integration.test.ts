@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 import { buildApiRequest } from './helpers/api-request';
@@ -58,7 +58,7 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
     const res = await reportGET(buildApiRequest('/api/admin/inbound-unresolved'));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ since: null, total: 0, examined: 0, truncated: false, resolvable: 0, notResolvable: 0, byBrand: {}, stored: [] });
+    expect(body).toMatchObject({ since: null, total: 0, examined: 0, truncated: false, resolvable: 0, notResolvable: 0, byBrand: {}, stored: [], provider: null });
   });
 
   it('attributes stored rows through brand aliases and links single-lead replies', async () => {
@@ -148,11 +148,14 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
     expect(racketLand.leads[0]).toMatchObject({ entityName: 'Padel Venue', activeCadence: false, automatedSendsAfterFirstRow: 0 });
 
     // Control figures: what the window holds as stored email activity.
-    expect(body.stored).toEqual([
+    expect(body.stored).toMatchObject([
       { brand: 'sport-listing', source: 'inbound-webhook', type: 'email-inbound', rows: 1, firstAt: '2026-12-17T08:00:00.000Z', lastAt: '2026-12-17T08:00:00.000Z' },
       { brand: 'unresolved', source: 'gmail-sync', type: 'email-inbound', rows: 1, firstAt: '2026-12-17T08:00:00.000Z', lastAt: '2026-12-17T08:00:00.000Z' },
       { brand: 'unresolved', source: 'inbound-webhook', type: 'email-inbound', rows: 7, firstAt: '2026-12-01T08:00:00.000Z', lastAt: '2026-12-17T07:00:00.000Z' },
     ]);
+    // Rows without a provider message id carry no digest.
+    expect(body.stored[0]).toMatchObject({ messages: 0, messageSetDigest: null, connections: 0 });
+    expect(body.provider).toBeNull();
 
     // The response carries no sender address.
     expect(JSON.stringify(body)).not.toContain('club.example');
@@ -197,7 +200,7 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
       expect(Object.keys(body.byBrand)).toEqual(['sport-listing']);
       expect(body.byBrand['sport-listing'].leads).toHaveLength(1);
       expect(body.notResolvableWithLeadContact).toEqual({ 'sport-listing': { senderIsContact: 0, recipientIsContact: 1 } });
-      expect(body.stored).toEqual([
+      expect(body.stored).toMatchObject([
         { brand: 'sport-listing', source: 'inbound-webhook', type: 'email-inbound', rows: 1, firstAt: '2026-12-17T08:00:00.000Z', lastAt: '2026-12-17T08:00:00.000Z' },
       ]);
       expect(JSON.stringify(body)).not.toContain('Padel Venue');
@@ -215,6 +218,150 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
       expect(body).toMatchObject({ brand: 'racket-land', resolvable: 1, resolvableToOtherBrands: 4 });
       expect(Object.keys(body.byBrand)).toEqual(['racket-land']);
       expect(body.notResolvableWithLeadContact).toEqual({});
+    });
+  });
+
+  describe('message-set digest of stored groups', () => {
+    function gmailRow(brand: string, externalId: string, connectionId: string) {
+      return {
+        leadId: null, tenantId: 'default', brand, type: 'email-inbound', direction: 'inbound', source: 'gmail-sync',
+        fromAddress: 'writer@elsewhere.example', toAddresses: ['box@haho.ai'], ccAddresses: [],
+        externalId, connectionId, createdAt: new Date('2026-12-10T10:00:00Z'),
+      };
+    }
+
+    it('is equal for two brands that hold the same provider messages, and differs otherwise', async () => {
+      const database = await db();
+      await database.collection('activityLog').insertMany([
+        gmailRow('seyu', 'gm-1', 'conn-seyu'), gmailRow('seyu', 'gm-2', 'conn-seyu'),
+        // The same two messages under another brand, stored in the other order.
+        gmailRow('dvsc', 'gm-2', 'conn-dvsc'), gmailRow('dvsc', 'gm-1', 'conn-dvsc'),
+        // One message in common only, read through two connections.
+        gmailRow('egm', 'gm-1', 'conn-egm-a'), gmailRow('egm', 'gm-3', 'conn-egm-b'),
+      ]);
+
+      const group = async (brand: string) => {
+        const body = await (await reportGET(buildApiRequest(`/api/admin/inbound-unresolved?brand=${brand}`))).json();
+        expect(body.stored).toHaveLength(1);
+        return body.stored[0];
+      };
+      const [seyu, dvsc, egm] = [await group('seyu'), await group('dvsc'), await group('egm')];
+
+      expect(seyu).toMatchObject({ brand: 'seyu', source: 'gmail-sync', rows: 2, messages: 2, connections: 1 });
+      expect(seyu.messageSetDigest).toMatch(/^[0-9a-f]{16}$/);
+      expect(dvsc.messageSetDigest).toBe(seyu.messageSetDigest);
+      expect(egm).toMatchObject({ rows: 2, messages: 2, connections: 2 });
+      expect(egm.messageSetDigest).not.toBe(seyu.messageSetDigest);
+    });
+  });
+
+  describe("the mail provider's received list (provider=1)", () => {
+    const savedKey = process.env.RESEND_API_KEY;
+    const listCalls: string[] = [];
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      listCalls.length = 0;
+      if (savedKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = savedKey;
+    });
+
+    // Stands in for the provider at the SDK's own network boundary, as the
+    // webhook's tests do.
+    function mockReceivedList(pages: Record<string, { data: unknown[]; has_more: boolean }> | { errorStatus: number; message: string }) {
+      process.env.RESEND_API_KEY = 're_test_placeholder_key';
+      const original = global.fetch;
+      vi.spyOn(global, 'fetch').mockImplementation(async (input: any, init?: any) => {
+        const url = typeof input === 'string' ? input : input.url;
+        if (!url.includes('/emails/receiving?')) return original(input, init);
+        listCalls.push(url);
+        if ('errorStatus' in pages) {
+          return new Response(JSON.stringify({ name: 'restricted_api_key', message: pages.message, statusCode: pages.errorStatus }), { status: pages.errorStatus as number, headers: { 'content-type': 'application/json' } });
+        }
+        const after = new URL(url).searchParams.get('after') || '';
+        const page = (pages as Record<string, { data: unknown[]; has_more: boolean }>)[after];
+        return new Response(JSON.stringify({ object: 'list', ...page }), { status: 200, headers: { 'content-type': 'application/json' } });
+      });
+    }
+
+    function received(id: string, receivedFor: string, createdAt: string) {
+      return { id, to: ['someone@elsewhere.example'], from: 'Writer <writer@elsewhere.example>', created_at: createdAt, subject: 'Hello', bcc: null, cc: null, reply_to: null, received_for: [receivedFor], message_id: `<${id}@mail>`, attachments: [] };
+    }
+
+    const twoPages = {
+      '': { has_more: true, data: [
+        received('rcv-1', 'cogmap@leads.haho.ai', '2026-12-16 09:13:42.674981+00'),
+        received('rcv-2', 'padel-africa@leads.haho.ai', '2026-12-16 08:00:00.000000+00'),
+      ] },
+      'rcv-2': { has_more: false, data: [
+        received('rcv-3', 'sport-listing@leads.haho.ai', '2026-12-10 07:00:00.000000+00'),
+        received('rcv-4', 'random@leads.haho.ai', '2026-12-15 06:00:00.000000+00'),
+      ] },
+    };
+
+    it('says the list was not checked when no provider key is configured', async () => {
+      delete process.env.RESEND_API_KEY;
+      const body = await (await reportGET(buildApiRequest('/api/admin/inbound-unresolved?provider=1'))).json();
+      expect(body.provider).toMatchObject({ checked: false, error: 'RESEND_API_KEY_UNSET', listed: 0, examined: 0 });
+    });
+
+    it("says the list was not checked when the provider refuses the call, with the provider's reason", async () => {
+      mockReceivedList({ errorStatus: 401, message: 'This API key is restricted to only send emails' });
+      const body = await (await reportGET(buildApiRequest('/api/admin/inbound-unresolved?provider=1'))).json();
+      expect(body.provider.checked).toBe(false);
+      expect(body.provider.error).toContain('restricted to only send emails');
+      expect(body.provider.byBrand).toEqual({});
+    });
+
+    it('pages through the list, attributes each message through aliases, and counts what the webhook never stored', async () => {
+      const database = await db();
+      await database.collection('activityLog').insertOne({
+        leadId: null, tenantId: 'default', brand: 'sport-listing', type: 'email-inbound', direction: 'inbound',
+        source: 'inbound-webhook', externalId: 'rcv-1', toAddresses: ['someone@elsewhere.example'], ccAddresses: [], createdAt: new Date('2026-12-16T09:13:43Z'),
+      });
+      mockReceivedList(twoPages);
+      const before = await snapshot();
+      const body = await (await reportGET(buildApiRequest('/api/admin/inbound-unresolved?provider=1'))).json();
+      expect(await snapshot()).toEqual(before);
+
+      expect(listCalls).toHaveLength(2);
+      expect(listCalls[0]).toContain('limit=100');
+      expect(listCalls[1]).toContain('after=rcv-2');
+      expect(body.provider).toMatchObject({
+        checked: true, error: null, listed: 4, examined: 4, truncated: false,
+        firstAt: '2026-12-10T07:00:00.000Z', lastAt: '2026-12-16T09:13:42.674Z',
+        receivedForOtherBrands: 0, receivedForNoBrand: 1, receivedForNoBrandNotStored: 1,
+      });
+      expect(body.provider.byBrand['sport-listing']).toEqual({
+        received: 2, notStored: 1,
+        firstAt: '2026-12-10T07:00:00.000Z', lastAt: '2026-12-16T09:13:42.674Z',
+        byDay: { '2026-12-10': 1, '2026-12-16': 1 },
+        byAddress: { 'cogmap@leads.haho.ai': 1, 'sport-listing@leads.haho.ai': 1 },
+      });
+      expect(body.provider.byBrand['racket-land']).toMatchObject({ received: 1, notStored: 1, byAddress: { 'padel-africa@leads.haho.ai': 1 } });
+      expect(JSON.stringify(body.provider)).not.toContain('elsewhere.example');
+    });
+
+    it('limits the provider figures to one brand and to the since window', async () => {
+      mockReceivedList(twoPages);
+      const scoped = await (await reportGET(buildApiRequest('/api/admin/inbound-unresolved?provider=1&brand=racket-land'))).json();
+      expect(Object.keys(scoped.provider.byBrand)).toEqual(['racket-land']);
+      expect(scoped.provider).toMatchObject({ checked: true, examined: 4, receivedForOtherBrands: 2, receivedForNoBrand: 1 });
+
+      const windowed = await (await reportGET(buildApiRequest('/api/admin/inbound-unresolved?provider=1&since=2026-12-15T00:00:00Z'))).json();
+      expect(windowed.provider).toMatchObject({ listed: 4, examined: 3 });
+      expect(windowed.provider.byBrand['sport-listing']).toMatchObject({ received: 1, notStored: 0 });
+    });
+
+    it('reports truncation when the provider has more pages than the report reads', async () => {
+      const { buildInboundProviderReport } = await import('../../lib/inbound-unresolved-report');
+      const registry = { 'sport-listing': { aliases: ['sport-listing', 'cogmap'], dbCollection: 'leads' } };
+      let calls = 0;
+      const endless = async () => { calls += 1; return { items: [{ id: `x-${calls}`, received_for: ['cogmap@leads.haho.ai'], created_at: '2026-12-16 10:00:00+00' }], hasMore: true }; };
+      const report = await buildInboundProviderReport(await db(), registry, endless, { maxPages: 3 });
+      expect(calls).toBe(3);
+      expect(report).toMatchObject({ checked: true, listed: 3, truncated: true });
+      expect(report.byBrand['sport-listing']).toMatchObject({ received: 3, notStored: 3 });
     });
   });
 });

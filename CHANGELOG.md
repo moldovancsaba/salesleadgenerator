@@ -1,5 +1,18 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.419
+
+### Admin: Provider List And Message-Set Digest In The Unresolved Inbound Report (Issue #380)
+
+- **Why:** two points of the 2.4.418 production result stayed unverified: whether the mail provider received mail that never reached the webhook, and whether two brands with identical Gmail-sync figures hold the same messages.
+- **Added (`lib/inbound-unresolved-report.ts`, `GET /api/admin/inbound-unresolved`):**
+  - `provider=1` reads the mail provider's own received list through its list API (pages of 100, newest first, at most 10 pages) and attributes each message with the webhook's own resolvers. Per brand: received, not stored by the webhook (no `activityLog` row with that `externalId`), first and last time, per day, per receiving address. Messages for no brand and, when the report is limited to one brand, for other brands are bare counts. `provider.truncated` says the provider had more pages.
+  - A missing provider key or a refused call is reported as `provider.checked: false` with the reason, never as an empty list.
+  - Each `stored` group gains `messages` (distinct provider message ids), `connections` (distinct connections) and `messageSetDigest`, a digest of the sorted ids. Two groups with the same digest hold the same messages. No digest for a group above 5,000 rows.
+  - The route sets `maxDuration = 60`; list calls are spaced to stay under the provider's rate limit.
+  - Still no write. The response holds no sender address, subject or body.
+- **Tests:** six more cases in `tests/integration/inbound-unresolved-report.integration.test.ts` (15 in total): digest equality and difference, provider key unset, provider refusal, paging with attribution and not-stored counts, brand and `since` limits, truncation.
+
 ## 2.4.418
 
 ### Admin: Control Figures In The Unresolved Inbound Report (Issue #380)
