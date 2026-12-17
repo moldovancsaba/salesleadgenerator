@@ -64,10 +64,11 @@ export type InboundStoredGroup = {
   rows: number
   firstAt: string
   lastAt: string
-  // Distinct provider message ids (`externalId`) in the group, and a digest
-  // of that set: two groups with the same digest hold the same messages,
-  // which is how one mailbox connected to two brands shows. Null when the
-  // group has no ids or is larger than INBOUND_DIGEST_MAX_ROWS.
+  // Distinct provider message ids (`externalId`, without the `#<brand>`
+  // suffix Gmail sync adds outside the connection's own brand) in the group,
+  // and a digest of that set: two groups with the same digest hold the same
+  // messages, which is how one mailbox synced into two brands shows. Null
+  // when the group has no ids or is larger than INBOUND_DIGEST_MAX_ROWS.
   messages: number
   messageSetDigest: string | null
   connections: number
@@ -381,7 +382,18 @@ export async function buildInboundUnresolvedReport(
       const groupFilter: Record<string, unknown> = { brand, source, type }
       if (options.since) groupFilter.createdAt = { $gte: options.since }
       const members = await activityLog.find(groupFilter, { projection: { externalId: 1, connectionId: 1 } }).toArray()
-      const ids = [...new Set(members.map((m) => m.externalId).filter((id): id is string => typeof id === 'string' && id.length > 0))].sort()
+      // Gmail sync stores a mailbox's message under a brand other than the
+      // connection's own with `#<brand>` appended to the id. Dropped here, so
+      // the same message compares equal across brands.
+      const brandSuffix = `#${brand}`
+      const ids = [
+        ...new Set(
+          members
+            .map((m) => m.externalId)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+            .map((id) => (id.endsWith(brandSuffix) ? id.slice(0, -brandSuffix.length) : id))
+        ),
+      ].sort()
       messages = ids.length
       if (ids.length > 0) messageSetDigest = createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 16)
       connections = new Set(members.map((m) => m.connectionId).filter(Boolean).map(String)).size

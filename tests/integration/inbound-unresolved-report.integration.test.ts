@@ -234,8 +234,9 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
       const database = await db();
       await database.collection('activityLog').insertMany([
         gmailRow('seyu', 'gm-1', 'conn-seyu'), gmailRow('seyu', 'gm-2', 'conn-seyu'),
-        // The same two messages under another brand, stored in the other order.
-        gmailRow('dvsc', 'gm-2', 'conn-dvsc'), gmailRow('dvsc', 'gm-1', 'conn-dvsc'),
+        // The same two messages under another brand, stored in the other order
+        // and with the suffix Gmail sync adds outside the connection's own brand.
+        gmailRow('dvsc', 'gm-2#dvsc', 'conn-seyu'), gmailRow('dvsc', 'gm-1#dvsc', 'conn-seyu'),
         // One message in common only, read through two connections.
         gmailRow('egm', 'gm-1', 'conn-egm-a'), gmailRow('egm', 'gm-3', 'conn-egm-b'),
       ]);

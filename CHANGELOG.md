@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.420
+
+### Fix: The Message-Set Digest Compared Unequal For The Same Mailbox In Two Brands (Issue #380)
+
+- **Cause:** Gmail sync stores a personal connection's message under every brand it syncs into, and outside the connection's own brand it appends `#<brand>` to `externalId` (`app/lib/gmail-sync-store.ts`). The digest added in 2.4.419 hashed the ids as stored, so the same messages under two brands gave two different digests — the opposite of what the digest is for. The first production run showed it: two brands with the same row count and the same first and last times, and unequal digests.
+- **Fix (`lib/inbound-unresolved-report.ts`):** the group's own `#<brand>` suffix is dropped before the ids are counted and hashed.
+- **Tests:** the digest case in `tests/integration/inbound-unresolved-report.integration.test.ts` now stores the second brand's rows with the suffix, as Gmail sync does.
+
 ## 2.4.419
 
 ### Admin: Provider List And Message-Set Digest In The Unresolved Inbound Report (Issue #380)
