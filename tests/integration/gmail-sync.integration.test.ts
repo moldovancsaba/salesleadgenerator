@@ -52,6 +52,8 @@ async function db() {
   return client.db();
 }
 
+// `brand` in both helpers is the stored slug: requests below keep the
+// `cogmap` alias, which the routes resolve to `sport-listing`.
 async function createGmailConnection(brand: string) {
   const { encryptCredentials } = await import('../../lib/integration-crypto');
   const database = await db();
@@ -162,7 +164,7 @@ function mockGmailAndPeople(options: {
 describe('Gmail sync poll (issue 216)', () => {
   it('ingests a message from a known contact into activityLog, matched to the right lead', async () => {
     const leadId = await createLeadWithContactEmail('known-contact@example.com');
-    await createGmailConnection('cogmap');
+    await createGmailConnection('sport-listing');
     mockGmailAndPeople({
       messages: [{
         id: 'msg-1', from: 'known-contact@example.com', to: ['rep@example.com'], subject: 'Hello',
@@ -184,7 +186,7 @@ describe('Gmail sync poll (issue 216)', () => {
 
   it('never fetches the body of a message with no known participant', async () => {
     await createLeadWithContactEmail('known-contact-2@example.com');
-    await createGmailConnection('cogmap');
+    await createGmailConnection('sport-listing');
     mockGmailAndPeople({
       messages: [{
         id: 'msg-unrelated', from: 'stranger@nowhere.example.com', to: ['rep@example.com'], subject: 'Spam',
@@ -200,7 +202,7 @@ describe('Gmail sync poll (issue 216)', () => {
 
   it('re-running the poll for the same window never produces a duplicate entry', async () => {
     const leadId = await createLeadWithContactEmail('repeat-contact@example.com');
-    await createGmailConnection('cogmap');
+    await createGmailConnection('sport-listing');
     mockGmailAndPeople({
       messages: [{
         id: 'msg-repeat', from: 'repeat-contact@example.com', to: ['rep@example.com'], subject: 'Repeat me',
@@ -219,13 +221,13 @@ describe('Gmail sync poll (issue 216)', () => {
 
   it('recognizes a physically-identical email already logged via the inbound-webhook path and does not double-log it', async () => {
     await createLeadWithContactEmail('cross-source@example.com');
-    await createGmailConnection('cogmap');
+    await createGmailConnection('sport-listing');
     const database = await db();
     const dateIso = new Date().toUTCString();
     const { buildFallbackHash } = await import('../../lib/gmail-sync');
     const sharedHash = buildFallbackHash({ from: 'cross-source@example.com', toCc: ['rep@example.com'], subject: 'Already seen', dateIso: new Date(dateIso).toISOString() });
     await database.collection('activityLog').insertOne({
-      leadId: null, tenantId: 'default', brand: 'cogmap', type: 'email-inbound', direction: 'inbound',
+      leadId: null, tenantId: 'default', brand: 'sport-listing', type: 'email-inbound', direction: 'inbound',
       fromAddress: 'cross-source@example.com', toAddresses: ['rep@example.com'], subject: 'Already seen',
       matchedContactKey: null, source: 'inbound-webhook', externalId: 'resend-already-seen',
       fallbackHash: sharedHash, createdAt: new Date(dateIso),
@@ -240,7 +242,7 @@ describe('Gmail sync poll (issue 216)', () => {
     expect(summary.ingested).toBe(0);
     expect(summary.skipped).toBeGreaterThanOrEqual(1);
 
-    const count = await database.collection('activityLog').countDocuments({ brand: 'cogmap', fallbackHash: sharedHash });
+    const count = await database.collection('activityLog').countDocuments({ brand: 'sport-listing', fallbackHash: sharedHash });
     expect(count).toBe(1);
   });
 
@@ -256,7 +258,7 @@ describe('Gmail sync poll (issue 216)', () => {
 
 describe('Google Contacts search and import (issue 216)', () => {
   it('search returns mapped results', async () => {
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     mockGmailAndPeople({
       contactsSearchResults: [
         { resourceName: 'people/c1', names: [{ displayName: 'Jane Prospect' }], emailAddresses: [{ value: 'jane@prospect.example.com' }] },
@@ -276,7 +278,7 @@ describe('Google Contacts search and import (issue 216)', () => {
 
   it('import adds a new contact via the real lead write path, keeping contactEmails[] in sync', async () => {
     const leadId = await createLeadWithContactEmail('existing@example.com');
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     mockGmailAndPeople({
       contactsGet: { resourceName: 'people/c2', names: [{ displayName: 'Imported Person' }], emailAddresses: [{ value: 'imported@example.com' }] },
     });
@@ -297,7 +299,7 @@ describe('Google Contacts search and import (issue 216)', () => {
 
   it('re-importing the same person returns already-exists, never a duplicate write', async () => {
     const leadId = await createLeadWithContactEmail('existing-2@example.com');
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     mockGmailAndPeople({
       contactsGet: { resourceName: 'people/c3', names: [{ displayName: 'Dup Person' }], emailAddresses: [{ value: 'dup@example.com' }] },
     });
@@ -317,7 +319,7 @@ describe('Google Contacts search and import (issue 216)', () => {
   });
 
   it('empty query search returns recent connections (Issue 251)', async () => {
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     mockGmailAndPeople({
       contactsSearchResults: [
         { resourceName: 'people/recent-1', names: [{ displayName: 'Recent Person' }], emailAddresses: [{ value: 'recent@example.com' }] },
@@ -333,7 +335,7 @@ describe('Google Contacts search and import (issue 216)', () => {
 
   it('workspace import attaches to specified leadId (Issue 251)', async () => {
     const leadId = await createLeadWithContactEmail('target-lead@example.com');
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     mockGmailAndPeople({
       contactsGet: { resourceName: 'people/ws-1', names: [{ displayName: 'Workspace User' }], emailAddresses: [{ value: 'ws@example.com' }] },
     });
@@ -356,7 +358,7 @@ describe('Google Contacts search and import (issue 216)', () => {
     });
     const companyName = existingOrgLead!.entity_name;
 
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     mockGmailAndPeople({
       contactsGet: {
         resourceName: 'people/ws-2',
@@ -379,7 +381,7 @@ describe('Google Contacts search and import (issue 216)', () => {
   });
 
   it('workspace import creates new DISCOVERED lead when no lead matches (Issue 251)', async () => {
-    await createGoogleContactsConnection('cogmap');
+    await createGoogleContactsConnection('sport-listing');
     const uniqueOrgName = `Brand New Venture ${Date.now()}`;
     mockGmailAndPeople({
       contactsGet: {

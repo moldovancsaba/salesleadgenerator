@@ -61,6 +61,10 @@ let brandCounter = 0;
 // in a fresh test DB, silently create more than one connection document
 // for the same brand — neither of which reflects real production
 // behavior, where a Reconnect always upserts onto the same document.
+// `brand` is the stored slug. Requests in this file keep the `cogmap` alias
+// on purpose (a scheduling link sent before the rename still carries it); the
+// route resolves it to `sport-listing`, which is the key every stored
+// document carries.
 async function createGoogleCalendarConnection(brand: string) {
   const { encryptCredentials } = await import('../../lib/integration-crypto');
   const database = await db();
@@ -133,7 +137,7 @@ describe('GET /api/schedule/[brand]/availability (issue 207)', () => {
   });
 
   it('returns real open slots computed against Google freeBusy data', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     await setWideOpenAvailability('cogmap');
     mockGoogleCalendar({ busy: [] });
 
@@ -146,7 +150,7 @@ describe('GET /api/schedule/[brand]/availability (issue 207)', () => {
 
 describe('POST /api/schedule/[brand]/book (issue 207)', () => {
   it('books a real slot, logs a meeting-scheduled activity entry, and writes back nextActionDueAt', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     await setWideOpenAvailability('cogmap');
     mockGoogleCalendar({ busy: [] });
 
@@ -165,7 +169,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
     const linkRes = await linkPOST(req(`/api/leads/${leadId}/scheduling-link?brand=cogmap`, { method: 'POST' }), { params: Promise.resolve({ id: leadId }) });
     expect(linkRes.status).toBe(200);
     const { path } = await linkRes.json();
-    expect(path).toMatch(/^\/schedule\/cogmap\?t=[0-9a-f]{32}$/);
+    expect(path).toMatch(/^\/schedule\/sport-listing\?t=[0-9a-f]{32}$/);
     expect(path).not.toContain(leadId);
     const linkToken = new URL(path, 'http://localhost').searchParams.get('t');
 
@@ -195,7 +199,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
   // longer write onto a lead, since anyone holding one link could guess
   // another lead's id.
   it('books a legacy raw-leadId request without touching that lead', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     await setWideOpenAvailability('cogmap');
     mockGoogleCalendar({ busy: [] });
     const leadRes = await leadsPOST(req('/api/leads?brand=cogmap', {
@@ -226,7 +230,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
   });
 
   it('rejects an invalid email with 400 before touching Google at all', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     const res = await bookPOST(publicReq('/api/schedule/cogmap/book', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ slotStart: '2026-01-05T09:00:00.000Z', slotEnd: '2026-01-05T09:30:00.000Z', prospectName: 'X', prospectEmail: 'not-an-email' }),
@@ -235,7 +239,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
   });
 
   it('two concurrent bookings for the identical slot resolve to exactly one success', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     await setWideOpenAvailability('cogmap');
     mockGoogleCalendar({ busy: [] });
 
@@ -259,7 +263,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
   });
 
   it('releases the slot claim when Google rejects the event, so an immediate retry for the same slot can succeed', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     await setWideOpenAvailability('cogmap');
     mockGoogleCalendar({ busy: [], eventCreateFails: true });
 
@@ -278,7 +282,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
   });
 
   it('returns 503, not an unhandled error, when Google throws while creating the event, and releases the claim', async () => {
-    await createGoogleCalendarConnection('cogmap');
+    await createGoogleCalendarConnection('sport-listing');
     await setWideOpenAvailability('cogmap');
     global.fetch = vi.fn(async (input: any) => {
       const url = typeof input === 'string' ? input : input.url;
@@ -296,7 +300,7 @@ describe('POST /api/schedule/[brand]/book (issue 207)', () => {
     expect(attempt.status).toBe(503);
 
     const database = await db();
-    expect(await database.collection('scheduling_slot_claims').findOne({ brand: 'cogmap', slotStart: slot.start })).toBeNull();
+    expect(await database.collection('scheduling_slot_claims').findOne({ brand: 'sport-listing', slotStart: slot.start })).toBeNull();
   });
 
   it('gracefully degrades (never a 500) when the connection is missing', async () => {

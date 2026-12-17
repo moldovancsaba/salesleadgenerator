@@ -128,6 +128,8 @@ Several dependency bumps were attempted, hit a real blocker, and were reverted �
 
 35. **A renamed workspace keeps receiving mail at its old address.** Brand resolution by request (`resolveBrand()`) honours aliases; the inbound webhook matched the recipient's local-part against `Object.keys(getAllBrandConfigs())`, canonical slugs only. After `cogmap` became `sport-listing` (2.4.409), replies sent to `cogmap@…` were stored as `unresolved`, linked to no lead and cancelled no cadence, until 2.4.414 (#378). Anything that identifies a brand from outside input — a path, a query, an email address, a webhook payload — must resolve through the aliases, not through the list of current slugs.
 
+36. **The integration suite is not in the gate, so a change that breaks it ships green.** The `cogmap` → `sport-listing` rename (2.4.409) left 46 integration tests failing for four versions; one cause was a real fault (#378), the rest were tests still keyed to the old slug (#379). After a rename or any change to how a brand is resolved or stored, run `npm run test:integration` in full and read the result. Also re-read every assertion that expects *nothing* under the old key (`findOne({ brand: 'old' })` → `toBeNull()`, a count of `0`): after a rename it passes whatever the code does, so a guard test goes blind without failing.
+
 ---
 
 See also: `docs/ARCHITECTURE.md` (system design and the "why" for specific mechanisms, cross-referenced throughout), `docs/OPERATOR_GUIDE.md` (day-to-day usage and current Known Issues), `docs/STACK_AND_DEPENDENCIES.md` (dependency-specific rationale and blockers), and `CHANGELOG.md` (the complete, dated record every claim above is drawn from).

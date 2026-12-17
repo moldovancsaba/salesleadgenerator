@@ -45,7 +45,8 @@ describe('lib/sso-access — real MongoDB round trip', () => {
     const record = await upsertUserSeen(db, { ssoUserId: 'sso-user-2', email: 'new@example.com', name: 'New Name' });
     expect(record.email).toBe('new@example.com');
     expect(record.name).toBe('New Name');
-    expect(record.orgAccess).toEqual({ cogmap: 'admin' });
+    // Stored under the resolved slug: `cogmap` is an alias of `sport-listing`.
+    expect(record.orgAccess).toEqual({ 'sport-listing': 'admin' });
   });
 
   it('setUserOrgAccess grants and later revokes access to a single brand', async () => {
@@ -59,12 +60,12 @@ describe('lib/sso-access — real MongoDB round trip', () => {
     expect(revoked?.orgAccess).toEqual({});
   });
 
-  it('setUserOrgAccess manages cogmap and seyu independently on the same user', async () => {
+  it('setUserOrgAccess manages sport-listing (granted through its cogmap alias) and seyu independently on the same user', async () => {
     const db = await getDb();
     await upsertUserSeen(db, { ssoUserId: 'sso-user-4', email: 'both@example.com' });
     await setUserOrgAccess(db, 'sso-user-4', 'cogmap', 'user');
     const record = await setUserOrgAccess(db, 'sso-user-4', 'seyu', 'admin');
-    expect(record?.orgAccess).toEqual({ cogmap: 'user', seyu: 'admin' });
+    expect(record?.orgAccess).toEqual({ 'sport-listing': 'user', seyu: 'admin' });
   });
 
   it('setUserOrgAccess returns null for a user who has never logged in', async () => {

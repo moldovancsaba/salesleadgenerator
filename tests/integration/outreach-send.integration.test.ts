@@ -170,7 +170,7 @@ describe('sendAutomatedEmail — successful send (issue 150)', () => {
     expect(captured?.body.subject).toBe('Hello Acme Academy');
     expect(captured?.body.text).toBe('Hi Jamie Rivera, reaching out to Acme Academy.');
     expect(captured?.body.to).toBe('jamie@acme-academy.com');
-    expect(captured?.body.from).toBe('cogmap@haho.ai');
+    expect(captured?.body.from).toBe('sport-listing@haho.ai');
 
     const log = await latestLog(lead._id);
     expect(log?.routingAllowed).toBe(true);

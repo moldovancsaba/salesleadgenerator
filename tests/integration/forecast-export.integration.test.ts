@@ -97,13 +97,14 @@ describe('GET /api/forecast/export — deals take priority (issue 114)', () => {
 });
 
 describe('GET /api/forecast/export', () => {
-  it('exports the requested brand, not always cogmap', async () => {
+  it('exports the requested brand, not always the default one', async () => {
     await seedCogmapLead();
     await seedSeyuLead();
 
     const cogmapRes = await exportGET(req('/api/forecast/export?format=csv&brand=cogmap'));
     const cogmapBody = await cogmapRes.text();
-    expect(cogmapRes.headers.get('Content-Disposition')).toContain('cogmap-forecast.csv');
+    // Requested through the `cogmap` alias; the file is named after the resolved slug.
+    expect(cogmapRes.headers.get('Content-Disposition')).toContain('sport-listing-forecast.csv');
     expect(cogmapBody).toContain('40000'); // WON has probability 1.0, so raw and weighted both show 40000
     expect(cogmapBody).not.toContain('25000');
 
@@ -114,9 +115,9 @@ describe('GET /api/forecast/export', () => {
     expect(seyuBody).not.toContain('40000');
   });
 
-  it('defaults to cogmap when no brand is given, for backward compatibility', async () => {
+  it('defaults to sport-listing (the former cogmap) when no brand is given, for backward compatibility', async () => {
     const res = await exportGET(req('/api/forecast/export?format=csv'));
-    expect(res.headers.get('Content-Disposition')).toContain('cogmap-forecast.csv');
+    expect(res.headers.get('Content-Disposition')).toContain('sport-listing-forecast.csv');
   });
 
   it('json format includes the resolved brand and matches the CSV numbers', async () => {

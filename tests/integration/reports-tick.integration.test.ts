@@ -46,7 +46,7 @@ async function seedDueReport(overrides: Record<string, unknown> = {}) {
   const database = await db();
   const doc = {
     id: `report_${Math.random().toString(36).slice(2)}`,
-    brand: 'cogmap',
+    brand: 'sport-listing',
     tenantId: 'tick-test',
     name: 'Due Report',
     metric: 'lead_count',

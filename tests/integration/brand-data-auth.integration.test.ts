@@ -71,7 +71,7 @@ describe('sales settings (issue 226)', () => {
       { params: Promise.resolve({ brand: 'cogmap' }) }
     );
     expect(res.status).toBe(401);
-    expect(await (await db()).collection('company_settings').findOne({ brand: 'cogmap', tenantId: 'auth-test' })).toBeNull();
+    expect(await (await db()).collection('company_settings').findOne({ brand: 'sport-listing', tenantId: 'auth-test' })).toBeNull();
   });
 
   it('PUT with another brand\'s scoped key is refused and writes nothing', async () => {
@@ -80,7 +80,7 @@ describe('sales settings (issue 226)', () => {
       { params: Promise.resolve({ brand: 'cogmap' }) }
     );
     expect(res.status).toBe(403);
-    expect(await (await db()).collection('company_settings').findOne({ brand: 'cogmap', tenantId: 'auth-test' })).toBeNull();
+    expect(await (await db()).collection('company_settings').findOne({ brand: 'sport-listing', tenantId: 'auth-test' })).toBeNull();
   });
 
   it('GET and PUT still work with the legacy key', async () => {
@@ -122,7 +122,7 @@ describe('product catalog (issue 226)', () => {
     expect((await product.DELETE(anonymous(url, { method: 'DELETE' }), idParams())).status).toBe(401);
     expect((await product.DELETE(withSeyuKey(url, { method: 'DELETE' }), idParams())).status).toBe(403);
 
-    const stored = await (await db()).collection('products').findOne({ brand: 'cogmap', tenantId: 'auth-test', id: p.id });
+    const stored = await (await db()).collection('products').findOne({ brand: 'sport-listing', tenantId: 'auth-test', id: p.id });
     expect(stored?.unitPrice).toBe(100);
   });
 });

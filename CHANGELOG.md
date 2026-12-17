@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.415
+
+### Tests: Integration Suite Repaired After The `cogmap` → `sport-listing` Rename (Issue #379)
+
+- **State before:** `npm run test:integration` passed in full (637 tests) on 2.4.408 and failed 46 tests in 16 files from 2.4.409 on. The suite is outside the always-on gate, so nothing reported it. Six of the 46 were the application fault fixed in 2.4.414 (#378); the other 40 still treated `cogmap` as a stored slug.
+- **Repair (15 files under `tests/integration/`, no application change):**
+  - Requests keep the `cogmap` alias, so the alias stays covered; seeds, direct reads and expected values use the resolved slug `sport-listing`: `brand-data-auth`, `cadence-invariants`, `cadence-tick`, `duplicate-scan`, `forecast-export`, `gmail-sync`, `health`, `inbox-convert`, `integrations`, `leads-patch-actions`, `outreach-send`, `products-backfill`, `reports-tick`, `scheduling`, `sso-access`.
+  - Four checks that had been passing for the wrong reason since the rename — they asserted that nothing was stored under `cogmap`, where nothing is stored any more — now check `sport-listing`: the two "refused write leaves no settings" checks in `brand-data-auth`, the released slot claim in `scheduling`, and the dry-run "nothing written" count in `products-backfill`.
+- **State after:** 61 files, 643 tests, all passing.
+
 ## 2.4.414
 
 ### Fix: Mail To A Renamed Workspace's Previous Address Was Stored As `unresolved` (Issue #378)

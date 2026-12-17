@@ -38,8 +38,10 @@ describe('POST /api/admin/products-backfill (issue 215)', () => {
 
   it('dry-run (apply: false, default) reports what would change without writing', async () => {
     const database = await db();
+    // Stored under the resolved slug; the requests below keep the `cogmap`
+    // alias, which the route resolves to `sport-listing`.
     await database.collection('company_settings').insertOne({
-      brand: 'cogmap', tenantId: 'backfill-test',
+      brand: 'sport-listing', tenantId: 'backfill-test',
       products: [{ id: 'x', name: 'Widget', pricingModels: ['one_time'], pricing: { oneTimePrice: 100 } }],
     });
 
@@ -47,9 +49,9 @@ describe('POST /api/admin/products-backfill (issue 215)', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.apply).toBe(false);
-    expect(body.byBrand.cogmap.created).toBe(1);
+    expect(body.byBrand['sport-listing'].created).toBe(1);
 
-    const written = await database.collection('products').countDocuments({ brand: 'cogmap', tenantId: 'backfill-test' });
+    const written = await database.collection('products').countDocuments({ brand: 'sport-listing', tenantId: 'backfill-test' });
     expect(written).toBe(0);
   });
 
@@ -57,10 +59,10 @@ describe('POST /api/admin/products-backfill (issue 215)', () => {
     const res = await backfillPOST(apiReq({ brand: 'cogmap', tenantId: 'backfill-test', apply: true }));
     const body = await res.json();
     expect(body.apply).toBe(true);
-    expect(body.byBrand.cogmap.created).toBe(1);
+    expect(body.byBrand['sport-listing'].created).toBe(1);
 
     const database = await db();
-    const written = await database.collection('products').countDocuments({ brand: 'cogmap', tenantId: 'backfill-test' });
+    const written = await database.collection('products').countDocuments({ brand: 'sport-listing', tenantId: 'backfill-test' });
     expect(written).toBe(1);
   });
 

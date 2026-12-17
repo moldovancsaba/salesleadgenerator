@@ -42,7 +42,7 @@ describe('POST /api/inbox/[brand]/convert', () => {
     await db.collection(ACTIVITY_LOG_COLLECTION).insertMany([
       {
         threadId,
-        brand: 'cogmap',
+        brand: 'sport-listing',
         tenantId: 'default',
         type: 'email-inbound',
         direction: 'inbound',
@@ -133,7 +133,7 @@ describe('POST /api/inbox/[brand]/convert', () => {
 
     await db.collection(ACTIVITY_LOG_COLLECTION).insertOne({
       threadId,
-      brand: 'cogmap',
+      brand: 'sport-listing',
       tenantId: 'default',
       type: 'email-inbound',
       fromAddress: 'hans@fcbayern.com',
@@ -218,7 +218,7 @@ describe('POST /api/inbox/[brand]/convert', () => {
     await db.collection(ACTIVITY_LOG_COLLECTION).insertMany([
       {
         threadId,
-        brand: 'cogmap',
+        brand: 'sport-listing',
         tenantId: 'default',
         type: 'email-inbound',
         direction: 'inbound',

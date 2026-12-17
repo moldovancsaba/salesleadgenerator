@@ -75,7 +75,7 @@ describe('POST /api/admin/duplicate-scan', () => {
     expect(first.body.newPairs).toBe(1);
     expect(first.body.truncated).toBe(false);
 
-    const rows = await (await db()).collection('duplicate_reviews').find({ brand: 'cogmap' }).toArray();
+    const rows = await (await db()).collection('duplicate_reviews').find({ brand: 'sport-listing' }).toArray();
     expect(rows).toHaveLength(1);
     expect([rows[0].leadIdA, rows[0].leadIdB]).toEqual([idA, idB].sort());
 
@@ -90,7 +90,7 @@ describe('POST /api/admin/duplicate-scan', () => {
   // came back as a new pending row.
   it('recognises a decided pair stored in reverse order and does not resurface it', async () => {
     const database = await db();
-    const row = await database.collection('duplicate_reviews').findOne({ brand: 'cogmap' });
+    const row = await database.collection('duplicate_reviews').findOne({ brand: 'sport-listing' });
     expect(row).not.toBeNull();
     await database.collection('duplicate_reviews').updateOne(
       { _id: row!._id },
@@ -101,6 +101,6 @@ describe('POST /api/admin/duplicate-scan', () => {
     expect(res.body.newPairs).toBe(0);
     expect(res.body.candidatesFound).toBe(1);
     expect(res.body.unresolvedPairs).toBe(0);
-    expect(await database.collection('duplicate_reviews').countDocuments({ brand: 'cogmap' })).toBe(1);
+    expect(await database.collection('duplicate_reviews').countDocuments({ brand: 'sport-listing' })).toBe(1);
   });
 });

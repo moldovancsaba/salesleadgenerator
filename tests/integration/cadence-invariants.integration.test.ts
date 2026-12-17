@@ -39,7 +39,7 @@ function req(url: string, init?: Parameters<typeof buildApiRequest>[1]) {
 }
 
 describe('CRM Invariants Integration Tests', () => {
-  const brand = 'cogmap';
+  const brand = 'sport-listing';
   const tenantId = 'default';
 
   describe('Invariant 1: Suppression registry enforcement', () => {

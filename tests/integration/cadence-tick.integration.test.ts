@@ -108,7 +108,7 @@ describe('GET /api/admin/cadence-tick — email step (issue 151)', () => {
     expect(body.emailsSent).toBe(1);
     expect(sendAutomatedEmailMock).toHaveBeenCalledTimes(1);
     const [, , , context] = sendAutomatedEmailMock.mock.calls[0];
-    expect(context).toMatchObject({ brand: 'cogmap', tenantId: 'default', cadenceId, stepIndex: 0 });
+    expect(context).toMatchObject({ brand: 'sport-listing', tenantId: 'default', cadenceId, stepIndex: 0 });
 
     const lead = await getLead('leads', leadId);
     expect(lead?.activeCadence.currentStepIndex).toBe(1);

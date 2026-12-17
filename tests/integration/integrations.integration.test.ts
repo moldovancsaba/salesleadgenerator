@@ -349,7 +349,7 @@ describe('unique-index race — two concurrent connects resolve to one document 
 
     await Promise.all([attempt(), attempt()]);
 
-    const docs = await (await integrationsDb()).collection('integration_connections').find({ brand: 'cogmap', provider: 'calendly' }).toArray();
+    const docs = await (await integrationsDb()).collection('integration_connections').find({ brand: 'sport-listing', provider: 'calendly' }).toArray();
     expect(docs).toHaveLength(1);
   });
 });
@@ -364,7 +364,7 @@ describe('Disconnect and Test (issue 217)', () => {
       }),
       { params: Promise.resolve({ provider: 'calendly' }) }
     );
-    const doc = await (await integrationsDb()).collection('integration_connections').findOne({ brand: 'cogmap', provider: 'calendly' });
+    const doc = await (await integrationsDb()).collection('integration_connections').findOne({ brand: 'sport-listing', provider: 'calendly' });
     return doc!.id as string;
   }
 

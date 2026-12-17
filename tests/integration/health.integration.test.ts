@@ -27,7 +27,7 @@ describe('GET /api/health', () => {
     expect(body.status).toBe('ok');
     expect(body.database).not.toBe('unavailable');
     expect(typeof body.dbLatencyMs).toBe('number');
-    expect(body.leadCounts).toHaveProperty('cogmap');
+    expect(body.leadCounts).toHaveProperty('sport-listing');
     expect(body.leadCounts).toHaveProperty('seyu');
   });
 });

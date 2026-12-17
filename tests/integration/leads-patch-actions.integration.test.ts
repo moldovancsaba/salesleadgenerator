@@ -289,7 +289,7 @@ describe('PATCH /api/leads — MODIFY: deals with catalog lineItems (issue 215)'
     const client = await clientPromise;
     const db = client.db();
     const doc = {
-      id: 'catalog-product-1', brand: 'cogmap', tenantId: 'default', name: 'Season Sponsorship',
+      id: 'catalog-product-1', brand: 'sport-listing', tenantId: 'default', name: 'Season Sponsorship',
       description: '', unitPrice: 45000, currency: 'USD', pricingModel: 'annual_subscription', active: true,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
       ...overrides,
