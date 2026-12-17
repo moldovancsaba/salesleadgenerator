@@ -232,7 +232,7 @@ Every route imports `NextResponse`/`NextRequest` from `next/server`. The **Auth*
 | `app/api/products/[brand]/route.ts` | GET, POST | `requireBrandAccessApi` (since 2.4.226, issue #226; previously none) | List/create a brand's priced catalog line items (`app/lib/products.ts`'s `sanitizeProduct(s)`) |
 | `app/api/products/[brand]/[productId]/route.ts` | PATCH, DELETE | `requireBrandAccessApi` (since 2.4.226) | Update/delete one product |
 | `app/api/admin/products-backfill/route.ts` | POST | `requireApiKey` | One-time idempotent backfill promoting Sales Settings' free-text `ProductLine[]` into the priced catalog (`lib/backfill-products.ts`) |
-| `app/api/admin/inbound-unresolved/route.ts` | GET | `requireApiKey` (all brands) or `requireMachineKeyApi` (`brand=<slug>`) | Read-only report of `activityLog` rows stored as `unresolved` by the inbound webhook, re-resolved through brand aliases (`lib/inbound-unresolved-report.ts`); `find`/`countDocuments` only |
+| `app/api/admin/inbound-unresolved/route.ts` | GET | `requireApiKey` (all brands) or `requireMachineKeyApi` (`brand=<slug>`) | Read-only report of `activityLog` rows stored as `unresolved` by the inbound webhook, re-resolved through brand aliases (`lib/inbound-unresolved-report.ts`); control figures per stored group with message-set and connection-set digests; `provider=1` adds the mail provider's own received list against what the webhook stored; `find`/`countDocuments`/`aggregate` only |
 
 ### Today view workbench & action queues (issues #237, #274)
 

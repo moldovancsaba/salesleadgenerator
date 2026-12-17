@@ -154,7 +154,7 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
       { brand: 'unresolved', source: 'inbound-webhook', type: 'email-inbound', rows: 7, firstAt: '2026-12-01T08:00:00.000Z', lastAt: '2026-12-17T07:00:00.000Z' },
     ]);
     // Rows without a provider message id carry no digest.
-    expect(body.stored[0]).toMatchObject({ messages: 0, messageSetDigest: null, connections: 0 });
+    expect(body.stored[0]).toMatchObject({ messages: 0, messageSetDigest: null, idSuffixes: {}, connections: 0, connectionSetDigest: null });
     expect(body.provider).toBeNull();
 
     // The response carries no sender address.
@@ -239,20 +239,31 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
         gmailRow('dvsc', 'gm-2#dvsc', 'conn-seyu'), gmailRow('dvsc', 'gm-1#dvsc', 'conn-seyu'),
         // One message in common only, read through two connections.
         gmailRow('egm', 'gm-1', 'conn-egm-a'), gmailRow('egm', 'gm-3', 'conn-egm-b'),
+        // The same two messages again, one stored before a brand rename (the
+        // previous slug as suffix) and one after it.
+        gmailRow('vegas', 'gm-1#padel-africa', 'conn-seyu'), gmailRow('vegas', 'gm-2#vegas', 'conn-seyu'),
       ]);
 
       const group = async (brand: string) => {
         const body = await (await reportGET(buildApiRequest(`/api/admin/inbound-unresolved?brand=${brand}`))).json();
-        expect(body.stored).toHaveLength(1);
-        return body.stored[0];
+        const groups = body.stored.filter((g: { source: string }) => g.source === 'gmail-sync');
+        expect(groups).toHaveLength(1);
+        return groups[0];
       };
-      const [seyu, dvsc, egm] = [await group('seyu'), await group('dvsc'), await group('egm')];
+      const [seyu, dvsc, egm, vegas] = [await group('seyu'), await group('dvsc'), await group('egm'), await group('vegas')];
 
-      expect(seyu).toMatchObject({ brand: 'seyu', source: 'gmail-sync', rows: 2, messages: 2, connections: 1 });
+      expect(seyu).toMatchObject({ brand: 'seyu', source: 'gmail-sync', rows: 2, messages: 2, connections: 1, idSuffixes: {} });
       expect(seyu.messageSetDigest).toMatch(/^[0-9a-f]{16}$/);
+      expect(seyu.connectionSetDigest).toMatch(/^[0-9a-f]{16}$/);
       expect(dvsc.messageSetDigest).toBe(seyu.messageSetDigest);
+      expect(dvsc.connectionSetDigest).toBe(seyu.connectionSetDigest);
+      expect(dvsc.idSuffixes).toEqual({ dvsc: 2 });
       expect(egm).toMatchObject({ rows: 2, messages: 2, connections: 2 });
       expect(egm.messageSetDigest).not.toBe(seyu.messageSetDigest);
+      expect(egm.connectionSetDigest).not.toBe(seyu.connectionSetDigest);
+      // A suffix that is another brand's alias is still a known slug.
+      expect(vegas.messageSetDigest).toBe(seyu.messageSetDigest);
+      expect(vegas.idSuffixes).toEqual({ 'padel-africa': 1, vegas: 1 });
     });
   });
 

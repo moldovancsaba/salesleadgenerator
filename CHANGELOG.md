@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.421
+
+### Admin: The Message-Set Digest Explains Itself (Issue #380)
+
+- **Why:** after 2.4.420 two brands with the same row count, the same first and last times and one connection each still gave unequal digests in production, and the report could not say why.
+- **Changed (`lib/inbound-unresolved-report.ts`):** any trailing `#<slug>` that is a current brand slug or an alias is dropped before the ids are counted and hashed, not only the group's own slug — rows written before a brand rename carry the previous slug. Each `stored` group now also reports `idSuffixes` (rows per suffix found) and `connectionSetDigest` (a digest of the group's connection ids, equal for two groups read through the same connections).
+- **Docs:** the `docs/LLD.md` row for the route now names the control figures and `provider=1`.
+- **Tests:** the digest case covers a previous-slug suffix and the connection digest.
+
 ## 2.4.420
 
 ### Fix: The Message-Set Digest Compared Unequal For The Same Mailbox In Two Brands (Issue #380)

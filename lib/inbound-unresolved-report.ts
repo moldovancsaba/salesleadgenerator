@@ -71,7 +71,12 @@ export type InboundStoredGroup = {
   // when the group has no ids or is larger than INBOUND_DIGEST_MAX_ROWS.
   messages: number
   messageSetDigest: string | null
+  // Rows per brand suffix found on the ids (a current slug or an alias).
+  idSuffixes: Record<string, number>
+  // Distinct connections, and a digest of that set: equal for two groups read
+  // through the same connections.
   connections: number
+  connectionSetDigest: string | null
 }
 
 // The mail provider's own record of received mail, read through its list
@@ -371,32 +376,48 @@ export async function buildInboundUnresolvedReport(
       },
     ])
     .toArray()
+  const knownSlugs = new Set<string>()
+  for (const [slug, config] of Object.entries(registry)) {
+    knownSlugs.add(slug)
+    for (const alias of config.aliases || []) knownSlugs.add(alias)
+  }
+  const digestOf = (values: string[]) => createHash('sha256').update(values.join('\n')).digest('hex').slice(0, 16)
   const stored: InboundStoredGroup[] = []
   for (const group of storedGroups) {
     const { brand, source, type } = group._id || {}
     const rowCount = Number(group.rows) || 0
     let messages = 0
     let messageSetDigest: string | null = null
+    const idSuffixes: Record<string, number> = {}
     let connections = 0
+    let connectionSetDigest: string | null = null
     if (typeof brand === 'string' && typeof source === 'string' && typeof type === 'string' && rowCount <= INBOUND_DIGEST_MAX_ROWS) {
       const groupFilter: Record<string, unknown> = { brand, source, type }
       if (options.since) groupFilter.createdAt = { $gte: options.since }
       const members = await activityLog.find(groupFilter, { projection: { externalId: 1, connectionId: 1 } }).toArray()
       // Gmail sync stores a mailbox's message under a brand other than the
-      // connection's own with `#<brand>` appended to the id. Dropped here, so
-      // the same message compares equal across brands.
-      const brandSuffix = `#${brand}`
-      const ids = [
-        ...new Set(
-          members
-            .map((m) => m.externalId)
-            .filter((id): id is string => typeof id === 'string' && id.length > 0)
-            .map((id) => (id.endsWith(brandSuffix) ? id.slice(0, -brandSuffix.length) : id))
-        ),
-      ].sort()
+      // connection's own with `#<brand>` appended to the id; rows written
+      // before a brand rename carry the previous slug. Any known slug is
+      // dropped here, so the same message compares equal across brands.
+      const bareIds = new Set<string>()
+      for (const member of members) {
+        const id = member.externalId
+        if (typeof id !== 'string' || id.length === 0) continue
+        const mark = id.lastIndexOf('#')
+        const suffix = mark > 0 ? id.slice(mark + 1) : ''
+        if (suffix && knownSlugs.has(suffix)) {
+          bump(idSuffixes, suffix)
+          bareIds.add(id.slice(0, mark))
+        } else {
+          bareIds.add(id)
+        }
+      }
+      const ids = [...bareIds].sort()
       messages = ids.length
-      if (ids.length > 0) messageSetDigest = createHash('sha256').update(ids.join('\n')).digest('hex').slice(0, 16)
-      connections = new Set(members.map((m) => m.connectionId).filter(Boolean).map(String)).size
+      if (ids.length > 0) messageSetDigest = digestOf(ids)
+      const connectionIds = [...new Set(members.map((m) => m.connectionId).filter(Boolean).map(String))].sort()
+      connections = connectionIds.length
+      if (connectionIds.length > 0) connectionSetDigest = digestOf(connectionIds)
     }
     stored.push({
       brand: String(brand ?? 'unknown'),
@@ -407,7 +428,9 @@ export async function buildInboundUnresolvedReport(
       lastAt: toIso(group.lastAt),
       messages,
       messageSetDigest,
+      idSuffixes,
       connections,
+      connectionSetDigest,
     })
   }
   report.stored = stored.sort((a, b) => `${a.brand}|${a.source}|${a.type}`.localeCompare(`${b.brand}|${b.source}|${b.type}`))
