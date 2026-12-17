@@ -41,4 +41,35 @@ describe('computeTicketSizeForLead', () => {
     const result = await computeTicketSizeForLead(db, 'seyu', 'default', { size: 'Medium' });
     expect(result).toMatchObject({ method: 'tier_band', currency: 'EUR' });
   });
+
+  // Issue #377 — a company_settings document written directly (a setup
+  // script, not the Sales Settings save path that sanitizes each product)
+  // can hold products with no customerSize at all. Every lead write for
+  // that brand then threw inside the per-unit product lookup and answered
+  // 500. Such a product is priced for no tier: the estimate falls through
+  // to the brand's own deal-size band.
+  it('treats a stored product with no customerSize as priced for no tier instead of throwing', async () => {
+    const db = fakeDb({
+      dealSize: { medium: 6000 },
+      products: [
+        { id: 'product-a', name: 'Directory listing', pricingModel: 'annual_subscription', unitPrice: 1800 },
+        { id: 'product-b', name: 'Booking software', customerSize: 'medium', pricing: { perUserTypical: 5 } },
+        null,
+      ],
+    });
+    const result = await computeTicketSizeForLead(db, 'seyu', 'default', { size: 'Medium', estimated_participants: 200 });
+    expect(result).toMatchObject({ method: 'tier_band', expected: 6000 });
+  });
+
+  it('still prices per unit from a product whose customerSize lists the lead\'s tier', async () => {
+    const db = fakeDb({
+      dealSize: { medium: 6000 },
+      products: [
+        { id: 'product-a', name: 'Directory listing' },
+        { id: 'product-b', name: 'Booking software', customerSize: ['medium'], pricing: { perUserTypical: 5 } },
+      ],
+    });
+    const result = await computeTicketSizeForLead(db, 'seyu', 'default', { size: 'Medium', estimated_participants: 200 });
+    expect(result.method).toBe('per_unit');
+  });
 });

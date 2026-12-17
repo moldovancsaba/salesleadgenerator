@@ -119,7 +119,7 @@ export function sanitizeProducts(brand: string, tenantId: string, input: any, ex
 // Issue #215 §11's PRICING_MODEL_TO_PRICE_FIELD mapping — which
 // ProductPricing field on a Sales Settings ProductLine holds the price for
 // a given pricingModel. `per_user` prefers perUserTypical over perUserPrice,
-// the exact same precedence lib/backfill-ticket-size.ts's toProductInputs()
+// the exact same precedence lib/ticket-size.ts's toTicketSizeProductInputs()
 // already established for this same field pair.
 export function resolveProductLinePrice(pricing: ProductPricing | undefined, model: PricingModel): number | undefined {
   if (!pricing) return undefined;

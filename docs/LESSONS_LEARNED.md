@@ -124,6 +124,8 @@ Several dependency bumps were attempted, hit a real blocker, and were reverted â
 
 33. **Consent belongs to a person, not to a record.** A lead can hold several people. A first draft of the consent export (#361) copied the lead's merged answers to every contact, so in a test a person who had said "No" was exported as "Yes", and so was a contact who never filled in a form. Test any per-person field with two people on one record plus one who never answered, and look at the screen too: the same draft cut the "Yes"/"No" off long questions, which no test noticed.
 
+34. **A settings document written by a script has not been through the sanitizer.** `sanitizeSalesSettings()` guarantees each product's shape only on the Sales Settings save path. `scripts/rebrand-racket-land.ts` wrote `company_settings` directly, its products had no `customerSize`, and the live ticket-size mapping trusted the field: every write to a sized `racket-land` lead answered 500 until 2.4.413 (#377). Read stored settings defensively at the point of use, and keep one copy of such a mapping â€” the backfill's copy of the same function already had the guard, the live copy did not, and nothing compared the two.
+
 ---
 
 See also: `docs/ARCHITECTURE.md` (system design and the "why" for specific mechanisms, cross-referenced throughout), `docs/OPERATOR_GUIDE.md` (day-to-day usage and current Known Issues), `docs/STACK_AND_DEPENDENCIES.md` (dependency-specific rationale and blockers), and `CHANGELOG.md` (the complete, dated record every claim above is drawn from).

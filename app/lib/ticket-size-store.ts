@@ -1,19 +1,11 @@
 import type { Db } from 'mongodb';
-import { estimateTicketSize } from '../../lib/ticket-size';
-import type { TicketSizeResult, TicketSizeProductInput, TicketSizeTier } from '../../lib/ticket-size';
+import { estimateTicketSize, toTicketSizeProductInputs } from '../../lib/ticket-size';
+import type { TicketSizeResult, TicketSizeTier } from '../../lib/ticket-size';
 import { defaultRevenueTargetCurrency } from './sales-settings';
-import type { SalesSettings, ProductLine } from './sales-settings';
+import type { SalesSettings } from './sales-settings';
 import { getBrandConfig } from './brand';
 
 const VALID_SIZE_TIERS: TicketSizeTier[] = ['Small', 'Medium', 'Large', 'Enterprise'];
-
-function toProductInputs(products: ProductLine[]): TicketSizeProductInput[] {
-  if (!Array.isArray(products)) return [];
-  return products.map((p) => ({
-    customerSize: p?.customerSize,
-    perUnitRate: p?.pricing?.perUserTypical ?? p?.pricing?.perUserPrice,
-  }));
-}
 
 // Called synchronously from POST /api/leads and PUT /api/leads/[id] — this
 // is an in-process computation against a single small company_settings
@@ -47,6 +39,6 @@ export async function computeTicketSizeForLead(
   return estimateTicketSize(
     { sizeTier, unitCount, currency, regionMultiplier },
     settings?.dealSize || {},
-    settings ? toProductInputs(settings.products) : []
+    toTicketSizeProductInputs(settings?.products)
   );
 }

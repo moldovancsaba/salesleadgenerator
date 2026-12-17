@@ -1,5 +1,18 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.413
+
+### Fix: Lead Writes Returned 500 For A Brand Whose Stored Products Carry No `customerSize` (Issue #377)
+
+- **Cause (`lib/ticket-size.ts`, `app/lib/ticket-size-store.ts`):**
+  - `PUT /api/leads/[id]` recomputes the ticket-size estimate on every write. The live path's product mapping passed a stored product's `customerSize` through unchecked, and the per-unit lookup called `.includes()` on it. The `racket-land` workspace's `company_settings` products were written directly by `scripts/rebrand-racket-land.ts` and carry no `customerSize`, so every write to a sized `racket-land` lead threw and answered `500 Failed to update lead` (production log: first occurrence 2026-12-15 11:45 UTC). No other workspace was affected.
+- **Fix — one guarded mapping (`lib/ticket-size.ts`, `app/lib/ticket-size-store.ts`, `lib/backfill-ticket-size.ts`):**
+  - Added `toTicketSizeProductInputs()` next to the `TicketSizeProductInput` type and removed the two separate `toProductInputs()` copies (the backfill's copy already guarded the field; the live copy did not). A missing or non-array `customerSize`, a `null` product entry, or a missing `products` list is read as "priced for no tier", so the estimate falls through to the brand's deal-size band instead of throwing.
+  - No stored data was changed.
+- **Tests:**
+  - `tests/lib/ticket-size-store.test.ts`: products without `customerSize`, with a string `customerSize`, and a `null` entry give `tier_band`; a valid product still gives `per_unit`.
+  - `tests/integration/leads-id.integration.test.ts`: a real `PUT` on a sized lead whose brand's stored products carry no `customerSize` returns 200 (returns 500 with the guard removed).
+
 ## 2.4.412
 
 ### UI Fix: Unified Light Theme Lock, Kanban Column Auto-Height & Horizontal-Only ScrollArea, and EUR Pipeline Header Currency (Issue #376)

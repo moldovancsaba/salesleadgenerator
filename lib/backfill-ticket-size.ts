@@ -10,8 +10,8 @@
 // this repo's backfill scripts already carve out from the app/lib/ vs lib/
 // split, rather than re-deriving a second copy of the algorithm.
 
-import { estimateTicketSize } from './ticket-size';
-import type { DealSizeBands, TicketSizeCurrency, TicketSizeProductInput, TicketSizeTier } from './ticket-size';
+import { estimateTicketSize, toTicketSizeProductInputs } from './ticket-size';
+import type { DealSizeBands, TicketSizeCurrency, TicketSizeTier } from './ticket-size';
 
 const VALID_SIZE_TIERS: TicketSizeTier[] = ['Small', 'Medium', 'Large', 'Enterprise'];
 
@@ -23,14 +23,6 @@ export type BackfillCollectionResult = {
   methodCounts: Record<string, number>;
   docs: BackfillDocResult[];
 };
-
-function toProductInputs(products: any[]): TicketSizeProductInput[] {
-  if (!Array.isArray(products)) return [];
-  return products.map((p) => ({
-    customerSize: Array.isArray(p?.customerSize) ? p.customerSize : [],
-    perUnitRate: p?.pricing?.perUserTypical ?? p?.pricing?.perUserPrice,
-  }));
-}
 
 // `db` is a real mongodb driver Db instance (or mongoose's `connection.db`),
 // same convention as lib/migrate-decision-maker.ts/lib/backfill-title-normalization.ts.
@@ -45,7 +37,7 @@ export async function backfillTicketSizeCollection(
 ): Promise<BackfillCollectionResult> {
   const settings = await db.collection('company_settings').findOne({ brand, tenantId });
   const dealSize: DealSizeBands = settings?.dealSize || {};
-  const products = toProductInputs(settings?.products);
+  const products = toTicketSizeProductInputs(settings?.products);
   const regionMultipliers: Record<string, number> = settings?.regionMultipliers || {};
 
   const collection = db.collection(collectionName);

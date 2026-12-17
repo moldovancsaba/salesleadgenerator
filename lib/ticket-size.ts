@@ -73,6 +73,21 @@ export interface TicketSizeProductInput {
   perUnitRate?: number;
 }
 
+// The one mapping from a stored company_settings product to the estimator's
+// input, shared by every live write path (app/lib/ticket-size-store.ts) and
+// the backfill (lib/backfill-ticket-size.ts). A stored product is not
+// guaranteed to have passed the Sales Settings sanitizer — a setup script
+// can write the document directly — so a missing or non-array customerSize
+// is read as "priced for no tier" rather than left to throw in the per-unit
+// lookup below (issue #377).
+export function toTicketSizeProductInputs(products: unknown): TicketSizeProductInput[] {
+  if (!Array.isArray(products)) return [];
+  return products.map((p) => ({
+    customerSize: Array.isArray(p?.customerSize) ? p.customerSize : [],
+    perUnitRate: p?.pricing?.perUserTypical ?? p?.pricing?.perUserPrice,
+  }));
+}
+
 // Enterprise buyers typically pay a fraction of what SMB customers pay per
 // seat/participant for identical functionality — a flat per-unit rate
 // across all tiers is a documented modeling error (see issue #79's cited

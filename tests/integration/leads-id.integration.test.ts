@@ -205,6 +205,38 @@ describe('PUT /api/leads/[id]', () => {
 // Issue #206 — buyingRole accepted on PUT alongside the legacy
 // isDecisionMaker-only shape, both regression-tested against the real
 // write path (not just the pure normalizeContact() unit tests).
+describe('PUT /api/leads/[id] — products stored without customerSize (issue 377)', () => {
+  it('updates a sized lead when the brand\'s stored products carry no customerSize (previously a 500 on every write)', async () => {
+    const tenantId = 'no-customer-size';
+    const clientPromise = (await import('../../lib/mongodb')).default;
+    const database = (await clientPromise).db();
+    // Keyed by the resolved slug: the route resolves ?brand= before it
+    // looks the settings up, and `cogmap` is an alias of `sport-listing`.
+    await database.collection('company_settings').insertOne({
+      brand: 'sport-listing',
+      tenantId,
+      dealSize: { medium: 6000 },
+      products: [
+        { id: 'product-directory', name: 'Directory listing', pricingModel: 'annual_subscription', unitPrice: 1800, active: true },
+      ],
+    });
+    const id = await seedLeadDirect('Sized Venue Club', { tenantId, size: 'Medium' });
+
+    const res = await idPUT(
+      req(`/api/leads/${id}?brand=sport-listing&tenantId=${tenantId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value_proposition: 'Fill off-peak courts with online booking.' }),
+      }),
+      { params: Promise.resolve({ id }) }
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.value_proposition).toBe('Fill off-peak courts with online booking.');
+    expect(body.ticketSizeEstimate).toMatchObject({ method: 'tier_band', expected: 6000 });
+  });
+});
+
 describe('PUT /api/leads/[id] — buyingRole (issue 206)', () => {
   it('accepts the legacy isDecisionMaker-only payload shape unchanged', async () => {
     const id = await seedLeadDirect('Legacy Contact Shape FC');
