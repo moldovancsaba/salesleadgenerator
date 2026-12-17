@@ -58,7 +58,7 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
     const res = await reportGET(buildApiRequest('/api/admin/inbound-unresolved'));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body).toMatchObject({ since: null, total: 0, examined: 0, truncated: false, resolvable: 0, notResolvable: 0, byBrand: {} });
+    expect(body).toMatchObject({ since: null, total: 0, examined: 0, truncated: false, resolvable: 0, notResolvable: 0, byBrand: {}, stored: [] });
   });
 
   it('attributes stored rows through brand aliases and links single-lead replies', async () => {
@@ -147,6 +147,13 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
     expect(racketLand.leads).toHaveLength(1);
     expect(racketLand.leads[0]).toMatchObject({ entityName: 'Padel Venue', activeCadence: false, automatedSendsAfterFirstRow: 0 });
 
+    // Control figures: what the window holds as stored email activity.
+    expect(body.stored).toEqual([
+      { brand: 'sport-listing', source: 'inbound-webhook', type: 'email-inbound', rows: 1, firstAt: '2026-12-17T08:00:00.000Z', lastAt: '2026-12-17T08:00:00.000Z' },
+      { brand: 'unresolved', source: 'gmail-sync', type: 'email-inbound', rows: 1, firstAt: '2026-12-17T08:00:00.000Z', lastAt: '2026-12-17T08:00:00.000Z' },
+      { brand: 'unresolved', source: 'inbound-webhook', type: 'email-inbound', rows: 7, firstAt: '2026-12-01T08:00:00.000Z', lastAt: '2026-12-17T07:00:00.000Z' },
+    ]);
+
     // The response carries no sender address.
     expect(JSON.stringify(body)).not.toContain('club.example');
     expect(JSON.stringify(body)).not.toContain('nowhere.example');
@@ -190,6 +197,9 @@ describe('GET /api/admin/inbound-unresolved (issue 380)', () => {
       expect(Object.keys(body.byBrand)).toEqual(['sport-listing']);
       expect(body.byBrand['sport-listing'].leads).toHaveLength(1);
       expect(body.notResolvableWithLeadContact).toEqual({ 'sport-listing': { senderIsContact: 0, recipientIsContact: 1 } });
+      expect(body.stored).toEqual([
+        { brand: 'sport-listing', source: 'inbound-webhook', type: 'email-inbound', rows: 1, firstAt: '2026-12-17T08:00:00.000Z', lastAt: '2026-12-17T08:00:00.000Z' },
+      ]);
       expect(JSON.stringify(body)).not.toContain('Padel Venue');
       expect(JSON.stringify(body)).not.toContain('padel-africa');
     });

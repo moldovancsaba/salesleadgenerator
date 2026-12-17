@@ -49,6 +49,18 @@ export type InboundUnresolvedBrand = {
   leads: InboundUnresolvedLead[]
 }
 
+// Control figures: what the same window holds as stored email activity, so a
+// report with no unresolved rows can be told apart from a mailbox that
+// receives nothing.
+export type InboundStoredGroup = {
+  brand: string
+  source: string
+  type: string
+  rows: number
+  firstAt: string
+  lastAt: string
+}
+
 export type InboundUnresolvedReport = {
   since: string | null
   // Set when the report is limited to one brand: `byBrand`, the lead lookups
@@ -67,6 +79,7 @@ export type InboundUnresolvedReport = {
   // the shape of a rep's own send captured through Bcc.
   notResolvableWithLeadContact: Record<string, { senderIsContact: number; recipientIsContact: number }>
   byBrand: Record<string, InboundUnresolvedBrand>
+  stored: InboundStoredGroup[]
 }
 
 // The envelope recipient (`received_for`) is not stored on the row, so the
@@ -161,6 +174,7 @@ export async function buildInboundUnresolvedReport(
     notResolvableByDay: {},
     notResolvableWithLeadContact: {},
     byBrand: {},
+    stored: [],
   }
 
   type Resolved = { brand: string; tenantId: string; sender: string; at: string }
@@ -286,6 +300,35 @@ export async function buildInboundUnresolvedReport(
       if (counts.senderIsContact || counts.recipientIsContact) report.notResolvableWithLeadContact[brand] = counts
     }
   }
+
+  // Every webhook-written row and every inbound email row of any source, by
+  // brand, source and type. Limited to one brand when the report is.
+  const storedFilter: Record<string, unknown> = { $or: [{ source: 'inbound-webhook' }, { type: 'email-inbound' }] }
+  if (options.since) storedFilter.createdAt = { $gte: options.since }
+  if (options.brand) storedFilter.brand = options.brand
+  const storedGroups = await activityLog
+    .aggregate([
+      { $match: storedFilter },
+      {
+        $group: {
+          _id: { brand: '$brand', source: '$source', type: '$type' },
+          rows: { $sum: 1 },
+          firstAt: { $min: '$createdAt' },
+          lastAt: { $max: '$createdAt' },
+        },
+      },
+    ])
+    .toArray()
+  report.stored = storedGroups
+    .map((group) => ({
+      brand: String(group._id?.brand ?? 'unknown'),
+      source: String(group._id?.source ?? 'unknown'),
+      type: String(group._id?.type ?? 'unknown'),
+      rows: Number(group.rows) || 0,
+      firstAt: toIso(group.firstAt),
+      lastAt: toIso(group.lastAt),
+    }))
+    .sort((a, b) => `${a.brand}|${a.source}|${a.type}`.localeCompare(`${b.brand}|${b.source}|${b.type}`))
 
   return report
 }

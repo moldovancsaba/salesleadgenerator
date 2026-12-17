@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.418
+
+### Admin: Control Figures In The Unresolved Inbound Report (Issue #380)
+
+- **Why:** the first production run of `GET /api/admin/inbound-unresolved` returned no unresolved rows. On its own that does not say whether no mail was misfiled or whether the webhook stores no mail at all.
+- **Added (`lib/inbound-unresolved-report.ts`):** a `stored` list — every webhook-written `activityLog` row and every inbound email row of any source in the same window, grouped by brand, source and type, with row count and first and last time. Limited to the one brand when the report is. One `aggregate`; still no write.
+- **Tests:** `stored` asserted for the empty case, the all-brand case and the scoped-key case in `tests/integration/inbound-unresolved-report.integration.test.ts`.
+
 ## 2.4.417
 
 ### Admin: The Unresolved Inbound Report Can Be Limited To One Brand (Issue #380)
