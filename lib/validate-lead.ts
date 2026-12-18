@@ -8,6 +8,7 @@ import {
 import { validateFieldVerifications } from './field-verifications';
 import { isValidIsoCountry } from './iso-country-codes';
 import { isValidBuyingRole, BUYING_ROLES } from './contacts';
+import { getDisallowedLeadOrgDomain } from './lead-domain-guard';
 
 export interface ValidationResult {
   valid: boolean;
@@ -94,6 +95,11 @@ export function validateLeadPayload(body: any, brand: string, forbiddenTerms: st
   if (!partial || body.url !== undefined) {
     if (!body.url || typeof body.url !== 'string' || !URL_RE.test(body.url.trim())) {
       errors.push('url must be a valid HTTP(S) URL');
+    } else if (!partial) {
+      const blockedDomain = getDisallowedLeadOrgDomain(body.url);
+      if (blockedDomain) {
+        errors.push(`url must be the organization official website, not an encyclopedia or social platform (${blockedDomain})`);
+      }
     }
   }
 

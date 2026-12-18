@@ -648,3 +648,80 @@ describe('GET /api/leads/assignable-users (lead ownership)', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('POST /api/leads — domain, encyclopedia, and workspace self-lead guards (issue 385)', () => {
+  it('rejects encyclopedia URLs (400), workspace self-domain subdomains (422), and subpage duplicate hosts (409)', async () => {
+    const clientPromise = (await import('../../lib/mongodb')).default;
+    const db = (await clientPromise).db();
+
+    await db.collection('company_settings').updateOne(
+      { brand: 'dvsc', tenantId: 'default' },
+      {
+        $set: {
+          brand: 'dvsc',
+          tenantId: 'default',
+          companyName: 'DVSC Labdarugo Zrt',
+          website: 'https://www.dvsc.hu/',
+        },
+      },
+      { upsert: true }
+    );
+
+    const wikiRes = await POST(req('/api/leads?brand=dvsc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entity_name: 'Perce, Quebec',
+        url: 'https://en.wikipedia.org/wiki/Perc%C3%A9,_Quebec',
+        country: 'CA',
+        kanbanColumn: 'DISCOVERED',
+        ice: { impact: 5, confidence: 5, ease: 5 },
+      }),
+    }));
+    expect(wikiRes.status).toBe(400);
+
+    const selfSubdomainRes = await POST(req('/api/leads?brand=dvsc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entity_name: 'DVSC Archive Project',
+        url: 'https://old.dvsc.hu/project/archive',
+        country: 'HU',
+        kanbanColumn: 'DISCOVERED',
+        ice: { impact: 6, confidence: 7, ease: 6 },
+        contacts: [{ name: 'Test Contact', email: 'test@partner.hu', phone: '+36 30 555 0100' }],
+      }),
+    }));
+    expect(selfSubdomainRes.status).toBe(422);
+
+    const firstOrgRes = await POST(req('/api/leads?brand=dvsc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entity_name: 'SINN International',
+        url: 'https://www.sinn.international/about',
+        country: 'DE',
+        kanbanColumn: 'DISCOVERED',
+        ice: { impact: 6, confidence: 7, ease: 6 },
+        contacts: [{ name: 'Martin Strehler', email: 'ms@sinn.international', phone: '+49 89 1891719' }],
+      }),
+    }));
+    expect(firstOrgRes.status).toBe(201);
+
+    const duplicateHostSubpageRes = await POST(req('/api/leads?brand=dvsc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entity_name: 'SINN-i Network',
+        url: 'https://sinn.international/contact',
+        country: 'DE',
+        kanbanColumn: 'DISCOVERED',
+        ice: { impact: 6, confidence: 7, ease: 6 },
+        contacts: [{ name: 'Martin Strehler', email: 'ms@sinn.international', phone: '+49 89 1891719' }],
+      }),
+    }));
+    expect(duplicateHostSubpageRes.status).toBe(409);
+    const dupBody = await duplicateHostSubpageRes.json();
+    expect(dupBody.error).toBe('Duplicate lead domain detected');
+  });
+});

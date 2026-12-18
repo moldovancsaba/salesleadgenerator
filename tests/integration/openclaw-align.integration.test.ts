@@ -142,6 +142,11 @@ describe('POST /api/admin/openclaw-align (issue 374)', () => {
     expect(bySlug['sport-listing'].needsEnrichment).toBe(true);
     expect(bySlug.bozsik.needsLeadGeneration).toBe(true);
     expect(bySlug.bozsik.needsEnrichment).toBe(true);
+
+    const alignedBozsikBrand = await db.collection('brands').findOne({ slug: 'bozsik' });
+    expect(alignedBozsikBrand?.salesVocabulary?.customerTypes).toEqual(
+      expect.arrayContaining(['sports_clubs', 'federations', 'schools', 'academies', 'event_organisers'])
+    );
     expect(bySlug['racket-land'].connectedManagementService).toBe('racket-land');
     expect(bySlug['racket-land'].needsLeadGeneration).toBe(false);
     expect(bySlug['racket-land'].needsEnrichment).toBe(true);

@@ -22,6 +22,11 @@ import { computeTicketSizeForLead } from '../../lib/ticket-size-store'
 import { escapeRegExp } from '../../lib/search/tagged-content-filter'
 import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
+import {
+  detectWorkspaceSelfLead,
+  escapeRegexLiteral,
+  normalizeLeadHost,
+} from '../../../lib/lead-domain-guard'
 
 function normalizeAddress(address: string, country: string): string {
   if (!address) return address
@@ -287,6 +292,30 @@ export async function POST(request: NextRequest) {
     const normalizedBody = normalizeLead(body)
     const normalizedWarnings = extractWarnings(normalizedBody)
 
+    // Issue 385: reject self-referential leads whose website domain or
+    // organization name belongs to the workspace itself (e.g. epsi.eu or
+    // old.epsi.eu inside the EPSI/bozsik workspace).
+    const workspaceSettings = await db.collection('company_settings').findOne(
+      { brand, tenantId },
+      { projection: { website: 1, companyName: 1 } }
+    )
+    const selfLeadCheck = detectWorkspaceSelfLead({
+      leadName: normalizedBody.entity_name || normalizedBody.name || '',
+      leadUrl: normalizedBody.url || '',
+      workspaceWebsite: typeof workspaceSettings?.website === 'string' ? workspaceSettings.website : '',
+      workspaceCompanyName: typeof workspaceSettings?.companyName === 'string' ? workspaceSettings.companyName : '',
+      workspaceLabel: config.label,
+    })
+    if (selfLeadCheck.isSelfLead) {
+      return NextResponse.json(
+        {
+          error: 'Workspace cannot add its own organization or website domain as a lead',
+          details: selfLeadCheck,
+        },
+        { status: 422 }
+      )
+    }
+
     // contacts[] is the single source of truth for contact data — dedupeContacts
     // also applies per-contact phone/email formatting (lib/contacts.ts).
     // { verify: true } stamps lastVerifiedAt unconditionally — a brand-new
@@ -313,6 +342,50 @@ export async function POST(request: NextRequest) {
         { error: 'Duplicate lead detected', existing: { _id: existing._id, entity_name: existing.entity_name } },
         { status: 409 }
       )
+    }
+
+    // Issue 385: prevent subpage duplicates on the same normalized organization
+    // host (e.g. sinn.international/about vs sinn.international/contact) for
+    // top-level leads, while allowing explicit multi-unit child records that
+    // specify parentOrgId or businessUnitCode.
+    if (!normalizedBody.parentOrgId && !normalizedBody.businessUnitCode) {
+      const candidateHost = normalizeLeadHost(normalizedBody.url)
+      if (candidateHost) {
+        const hostPattern = new RegExp(
+          `^https?:\\/\\/(?:www\\.)?${escapeRegexLiteral(candidateHost)}(?:[/:?#]|$)`,
+          'i'
+        )
+        const hostCandidates = await db
+          .collection(config.dbCollection)
+          .find(
+            {
+              url: { $regex: hostPattern },
+              $or: [{ tenantId }, { tenantId: { $exists: false } }, { tenantId: 'default' }],
+            },
+            { projection: { _id: 1, entity_name: 1, url: 1, parentOrgId: 1, businessUnitCode: 1 } }
+          )
+          .limit(10)
+          .toArray()
+        const sameHostLead = hostCandidates.find(
+          (doc: any) =>
+            !doc.parentOrgId &&
+            !doc.businessUnitCode &&
+            normalizeLeadHost(doc.url) === candidateHost
+        )
+        if (sameHostLead) {
+          return NextResponse.json(
+            {
+              error: 'Duplicate lead domain detected',
+              existing: {
+                _id: sameHostLead._id,
+                entity_name: sameHostLead.entity_name,
+                url: sameHostLead.url,
+              },
+            },
+            { status: 409 }
+          )
+        }
+      }
     }
 
     // Hard-enforce no duplicate fingerprints for this tenant.

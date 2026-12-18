@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.424
+
+### Fix: Lead Intake Self-Domain, Encyclopedia, And Duplicate-Host Guards Plus `bozsik` Sport Vocabulary (Issue #385)
+
+- **Cause:** `validateLeadPayload` accepted encyclopedia and generic social platform URLs (e.g. `en.wikipedia.org/wiki/...`) on lead creation, `POST /api/leads` had no server-side check against the workspace's own `company_settings.website` registrable domain (allowing `epsi.eu` and `old.epsi.eu` self-leads inside the `bozsik`/EPSI workspace) or duplicate normalized hosts across subpages (`/about` vs `/contact`), and `bozsik`'s dynamically created `brands` record lacked a sport `salesVocabulary` extension (restricting `/salessettings/bozsik` to `brands`, `sponsors`, and `government`).
+- **Fix (`lib/lead-domain-guard.ts`, `lib/validate-lead.ts`, `app/api/leads/route.ts`, `lib/openclaw-align.ts`):**
+  - Added `extractRegistrableDomain`, `normalizeLeadHost`, `isDisallowedLeadOrganizationUrl`, and `detectWorkspaceSelfLead` in `lib/lead-domain-guard.ts`.
+  - Updated `validateLeadPayload` (`!partial`) to reject encyclopedia, wiki, and generic social platform URLs (`400`) as primary organization websites.
+  - Updated `POST /api/leads` to reject workspace self-referential leads matching `company_settings.website`'s registrable domain (including subdomains such as `old.epsi.eu`) or `companyName` (`422`), and to reject top-level leads duplicating an existing lead's normalized host within the workspace (`409`, while preserving distinct subdomains and explicit `parentOrgId`/`businessUnitCode` hierarchies).
+  - Extended `DEFAULT_OPENCLAW_BRAND_POLICIES.bozsik` in `lib/openclaw-align.ts` to seed sport-innovation customer types (`sports_clubs`, `federations`, `schools`, `academies`, `event_organisers`) and buyer roles (`federation`, `club`).
+- **Tests:** Added `tests/lib/lead-domain-guard.test.ts` and expanded `tests/integration/leads.integration.test.ts` and `tests/integration/openclaw-align.integration.test.ts`.
+
 ## 2.4.423
 
 ### Pipeline: Industry-Standard Fixed-Viewport Kanban Board With Per-Column Scroll & Whole-Card Drag (Issue #384)
