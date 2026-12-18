@@ -34,7 +34,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             minWidth: 0,
             display: 'flex',
             flexDirection: 'column',
-            overflowX: 'auto',
+            overflowX: 'clip',
           }}
         >
           {children}

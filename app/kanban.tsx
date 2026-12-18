@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
-import { Box, Group, Loader, Button, Checkbox, Text, Select, TextInput, Stack, ScrollArea, Paper } from '@mantine/core';
+import { Box, Group, Loader, Button, Checkbox, Text, Select, TextInput, Stack, Paper } from '@mantine/core';
 import { showNotification } from '@mantine/notifications';
 import { KanbanColumn as GdsKanbanColumn, StatusBadge, useGdsKanbanOrientation } from '@sovereignsquad/gds-core/client';
 import type { KanbanItem as GdsKanbanItem, KanbanColumnData as GdsKanbanColumnData } from '@sovereignsquad/gds-core/client';
@@ -215,7 +215,7 @@ function ReliableKanbanBoard({
     if (!viewport || columnPanZone !== 'header' || resolvedOrientation === 'stacked') {
       return undefined;
     }
-    if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine)').matches) {
+    if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine), (any-pointer: fine)').matches) {
       return undefined;
     }
     const onWheel = (event: WheelEvent) => {
@@ -350,11 +350,15 @@ function ReliableKanbanBoard({
       {resolvedOrientation === 'stacked' ? (
         <Stack gap="lg">{renderColumnList()}</Stack>
       ) : (
-        <ScrollArea scrollbars="x" type="auto" scrollbarSize={8} offsetScrollbars viewportRef={viewportRef}>
+        <div
+          ref={viewportRef}
+          data-kanban-scroll-viewport="true"
+          className="kanban-scroll-viewport"
+        >
           <Group gap="md" wrap="nowrap" align="stretch">
             {renderColumnList()}
           </Group>
-        </ScrollArea>
+        </div>
       )}
     </Stack>
   );
@@ -483,7 +487,7 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
 
   useEffect(() => {
     const el = boardWrapperRef.current
-    if (!el || typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine)').matches) return
+    if (!el || typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine), (any-pointer: fine)').matches) return
 
     function handleWheel(event: WheelEvent) {
       const target = event.target as HTMLElement | null

@@ -62,7 +62,8 @@ export async function requireBrandAccessApi(request: NextRequest, brand: Brand):
   }
 
   const idToken = request.cookies.get('sso_id_token')?.value;
-  const claims = await resolveSessionFromIdToken(idToken);
+  const refreshToken = request.cookies.get('sso_refresh_token')?.value;
+  const claims = await resolveSessionFromIdToken(idToken, refreshToken);
   if (!claims || !claims.email) {
     return NextResponse.json({ error: 'Not authenticated' }, { status: 401 });
   }

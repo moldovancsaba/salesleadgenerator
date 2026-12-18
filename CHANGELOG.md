@@ -1,5 +1,19 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.422
+
+### Fix: Kanban Vertical Scrolling On Desktop And Hybrid Touchscreen Laptops (Issue #381)
+
+- **Cause:** Desktop Kanban boards wrapped columns in Mantine's `<ScrollArea scrollbars="x">`, whose `ScrollAreaRoot` applies `overflow: hidden` and whose `ScrollAreaViewport` sets inline `overflowY: 'hidden'`, `height: 100%`, and hidden scrollbars. Combined with `<main style={{ overflowX: 'auto' }}>` (which per CSS Overflow Level 3 §3.2 forces computed `overflowY: 'auto'`), `overflow-x: clip` on both `html` and `body`, and `(pointer: fine)` failing on Windows touchscreen laptops (`pointer: coarse`, `any-pointer: fine`), users could not scroll vertically past the first two cards in tall columns such as `Discovered` (15+ leads).
+- **Fix (`app/kanban.tsx`, `app/globals.css`, `app/components/AppLayout.tsx`):** Replaced Mantine `ScrollArea` on the Kanban board with an unconstrained native horizontal scroller (`.kanban-scroll-viewport`, `height: auto`, `overflow-x: auto`), switched `<main>` to `overflowX: 'clip'` and scoped root `overflow-x: clip` to `body` so `window` remains the single unrestricted vertical scroll container with a visible browser scrollbar, and updated wheel listeners to match `(pointer: fine), (any-pointer: fine)`.
+- **Tests:** Updated `tests/lib/kanban-ui-layout.test.ts`.
+
+### Fix: Silent SSO Refresh Across Session/API Guards And Resilient Landing Page Save & Publish (Issue #382)
+
+- **Cause:** `sso_id_token` and `sso_access_token` cookies expired after `tokens.expires_in` while `sso_refresh_token` remained valid for 30 days. Once `tokens.expires_in` elapsed while a user edited fields in the Landing Page Builder (`/outreach/landing-pages/[brand]`), the browser dropped `sso_id_token`, `/api/auth/session` returned `401` before reaching its refresh branch, and API route guards (`requireBrandAccessApi`, `lib/session.ts`) never rotated tokens via `sso_refresh_token` — surfacing `Error: Not authenticated` on **Save & Publish Instantly**.
+- **Fix (`lib/session.ts`, `lib/require-brand-access-api.ts`, `lib/require-brand-session.ts`, `lib/require-brand-access.ts`, `app/api/oauth/callback/route.ts`, `app/api/auth/session/route.ts`, `app/components/AuthProvider.tsx`, `app/outreach/landing-pages/[brand]/landing-pages-client.tsx`):** Aligned SSO session cookie `maxAge` to 30 days while keeping strict JWT `exp` verification, added deduplicated silent `sso_refresh_token` recovery across `resolveSessionFromIdToken` and `/api/auth/session` (both on `JWTExpired` and when `sso_id_token` was evicted, failing closed on signature-invalid tokens), added silent background tab keepalive in `AuthProvider`, and added automatic `401` session refresh retry plus `sessionStorage` draft preservation in `LandingPagesClient`.
+- **Tests:** Added `tests/lib/sso-silent-refresh.test.ts`.
+
 ## 2.4.421
 
 ### Admin: The Message-Set Digest Explains Itself (Issue #380)

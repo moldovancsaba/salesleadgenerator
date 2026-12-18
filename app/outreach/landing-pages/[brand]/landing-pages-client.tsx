@@ -82,11 +82,24 @@ export function LandingPagesClient({
   const [activeTab, setActiveTab] = useState<string | null>('content');
   const [sendingBackfill, setSendingBackfill] = useState(false);
 
+  const fetchWithSessionRetry = async (url: string, init?: RequestInit): Promise<Response> => {
+    const requestInit: RequestInit = { credentials: 'include', ...init };
+    const first = await fetch(url, requestInit);
+    if (first.status !== 401) {
+      return first;
+    }
+    const refreshRes = await fetch('/api/auth/session', { credentials: 'include' }).catch(() => null);
+    if (refreshRes?.ok) {
+      return fetch(url, requestInit);
+    }
+    return first;
+  };
+
   const handleSendToSubmittedLeads = async () => {
     if (!editingPage?.slug || sendingBackfill) return;
     setSendingBackfill(true);
     try {
-      const previewRes = await fetch('/api/landing-pages/send-confirmations', {
+      const previewRes = await fetchWithSessionRetry('/api/landing-pages/send-confirmations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ brand, slug: editingPage.slug, dryRun: true }),
@@ -113,7 +126,7 @@ export function LandingPagesClient({
       let totalFailed = 0;
       let remaining = preview.remaining as number;
       while (remaining > 0) {
-        const sendRes = await fetch('/api/landing-pages/send-confirmations', {
+        const sendRes = await fetchWithSessionRetry('/api/landing-pages/send-confirmations', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ brand, slug: editingPage.slug, dryRun: false, limit: 50 }),
@@ -148,7 +161,7 @@ export function LandingPagesClient({
   const loadPages = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/landing-pages?brand=${encodeURIComponent(brand)}`);
+      const res = await fetchWithSessionRetry(`/api/landing-pages?brand=${encodeURIComponent(brand)}`);
       const data = await res.json();
       if (res.ok && Array.isArray(data.pages)) {
         setPages(data.pages);
@@ -167,11 +180,35 @@ export function LandingPagesClient({
   };
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const draftKey = `slg_landing_page_draft_${brand}`;
+    try {
+      const savedDraft = window.sessionStorage.getItem(draftKey);
+      if (savedDraft) {
+        window.sessionStorage.removeItem(draftKey);
+        const parsed = JSON.parse(savedDraft) as LandingPageRecord;
+        if (parsed && typeof parsed === 'object' && parsed.brand === brand) {
+          setEditingPage(parsed);
+          setActiveTab('blocks');
+          setEditorOpen(true);
+          notifications.show({
+            title: 'Draft restored',
+            message: 'Your unsaved landing page edits were restored. Click Save & Publish Instantly to finish.',
+            color: 'blue',
+          });
+        }
+      }
+    } catch {
+      // Ignore storage access or parse errors
+    }
+  }, [brand]);
+
+  useEffect(() => {
     let active = true;
     const fetchPages = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`/api/landing-pages?brand=${encodeURIComponent(brand)}`);
+        const res = await fetchWithSessionRetry(`/api/landing-pages?brand=${encodeURIComponent(brand)}`);
         const data = await res.json();
         if (active) {
           if (res.ok && Array.isArray(data.pages)) {
@@ -303,7 +340,7 @@ export function LandingPagesClient({
     if (!id) return;
     if (!confirm('Are you sure you want to delete this landing page?')) return;
     try {
-      const res = await fetch(`/api/landing-pages/${id}?brand=${encodeURIComponent(brand)}`, {
+      const res = await fetchWithSessionRetry(`/api/landing-pages/${id}?brand=${encodeURIComponent(brand)}`, {
         method: 'DELETE',
       });
       if (!res.ok) throw new Error('Failed to delete');
@@ -349,13 +386,34 @@ export function LandingPagesClient({
         : `/api/landing-pages?brand=${encodeURIComponent(brand)}`;
       const method = editingPage.id ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await fetchWithSessionRetry(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(editingPage),
       });
 
-      const data = await res.json();
+      if (res.status === 401) {
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage.setItem(`slg_landing_page_draft_${brand}`, JSON.stringify(editingPage));
+          } catch {
+            // Ignore storage quota errors
+          }
+          notifications.show({
+            title: 'Session expired',
+            message: 'Your edits have been saved locally. Redirecting to sign in so you can publish without losing work…',
+            color: 'orange',
+          });
+          const returnTo = `${window.location.pathname}${window.location.search}`;
+          window.setTimeout(() => {
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.href = `/api/auth/login?returnTo=${encodeURIComponent(returnTo)}`;
+          }, 900);
+          return;
+        }
+      }
+
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || 'Failed to save landing page');
       }

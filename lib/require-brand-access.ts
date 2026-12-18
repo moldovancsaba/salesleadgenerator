@@ -16,7 +16,8 @@ import type { Brand } from '@/app/lib/brand';
 export async function requireBrandAccess(brand: Brand): Promise<void> {
   const cookieStore = await cookies();
   const idToken = cookieStore.get('sso_id_token')?.value;
-  const claims = await resolveSessionFromIdToken(idToken);
+  const refreshToken = cookieStore.get('sso_refresh_token')?.value;
+  const claims = await resolveSessionFromIdToken(idToken, refreshToken);
 
   if (!claims || !claims.email) {
     redirect('/api/auth/login');

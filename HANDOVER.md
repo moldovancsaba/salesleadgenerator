@@ -1,6 +1,6 @@
-# HANDOVER — Sales Lead Generator (`v2.4.421`)
+# HANDOVER — Sales Lead Generator (`v2.4.422`)
 
-**Date:** 2026-12-15  
+**Date:** 2026-12-18  
 **Owner:** `moldovancsaba` (`moldovancsaba@gmail.com`)  
 **Repository:** `https://github.com/moldovancsaba/salesleadgenerator`  
 **Canonical Production URL:** `https://sales.haho.ai` (Legacy alias: `https://salesleadgenerator.vercel.app`)  
@@ -12,7 +12,7 @@
 
 Sales Lead Generator (Sales Haho) is a multi-tenant Next.js 16 App Router B2B sales workspace and execution platform operating across runtime-registered client workspaces (`sport-listing`, `seyu`, `dvsc`, `racket-land`, `vegas`, `egm`, plus any workspace created or slug-renamed in `/admin/clients` with instant auto-slug onboarding, non-destructive slug renaming that preserves `dbCollection` and cascades workspace records, automatic `company_settings`/`sso_user_access`/`prompts` provisioning, 1-tap built-in registry sync, and full user access & deletion lifecycle management in `/admin/users`).
 
-### Core Production Capabilities (`v2.4.421`)
+### Core Production Capabilities (`v2.4.422`)
 - **Daily Execution (`/today/[brand]`):** Native outreach action queue, editable sequence Approval Drafts, manual `wa.me` tasks, personal unread Gmail summary tile, and connected **Asana** assigned open to-dos.
 - **3-Pane Communication Center (`/inbox/[brand]`):** Strict per-user mailbox isolation (`From`/`To` participant MongoDB pushdown), paginated chronological Gmail sync, `sendAs` alias signatures, CRM Lead badges, and **Gmail Drafts + external Meeting-Assistant webhook drafts** (`POST /api/webhooks/meeting-assistant`) with deduplication and mandatory human review before Google dispatch.
 - **Pipeline, Contacts & Accounts (`/sales/[brand]`, `/contacts/[brand]`, `/accounts/[brand]`):** Container-first Kanban drag-and-drop, bulk sequence enrollment, un-capped server-paginated Contacts directory, per-person landing-page consent tracking, and multi-CRM CSV/TSV Import/Export (Apollo, HubSpot, Salesforce, Pipedrive, Google Sheets).

@@ -52,8 +52,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [hideNeedsReplyByBrand, setHideNeedsReplyByBrand] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
 
-  const checkSession = useCallback(async () => {
-    setLoading(true);
+  const checkSession = useCallback(async (silent = false) => {
+    if (!silent) {
+      setLoading(true);
+    }
     try {
       const res = await fetch('/api/auth/session', { credentials: 'include' });
       if (res.ok) {
@@ -67,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setHasSeenTour(Boolean(data.hasSeenTour));
         setPreferredStartScreen(data.preferredStartScreen ?? null);
         setHideNeedsReplyByBrand(data.hideNeedsReplyByBrand ?? {});
-      } else {
+      } else if (!silent) {
         setUser(null);
         setPermission(null);
         setAccessibleBrands([]);
@@ -80,22 +82,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err) {
       console.error('[AuthProvider] session check failed:', err);
-      setUser(null);
-      setPermission(null);
-      setAccessibleBrands([]);
-      setBrandLabels({});
-      setOrgRoles({});
-      setIsSuperAdmin(false);
-      setHasSeenTour(false);
-      setPreferredStartScreen(null);
-      setHideNeedsReplyByBrand({});
+      if (!silent) {
+        setUser(null);
+        setPermission(null);
+        setAccessibleBrands([]);
+        setBrandLabels({});
+        setOrgRoles({});
+        setIsSuperAdmin(false);
+        setHasSeenTour(false);
+        setPreferredStartScreen(null);
+        setHideNeedsReplyByBrand({});
+      }
     } finally {
-      setLoading(false);
+      if (!silent) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    checkSession();
+    checkSession(false);
+  }, [checkSession]);
+
+  // Silent background session keepalive (issue 382): rotates short-lived OIDC
+  // ID/access tokens via /api/auth/session while an editor drawer or board tab
+  // stays open, and immediately refreshes upon returning to a backgrounded tab,
+  // without toggling `loading` or disrupting unsaved form state.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+
+    const KEEPALIVE_INTERVAL_MS = 10 * 60 * 1000;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkSession(true);
+      }
+    }, KEEPALIVE_INTERVAL_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void checkSession(true);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [checkSession]);
 
   const login = useCallback((returnTo?: string) => {
@@ -144,7 +177,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isApproved: permission?.status === 'approved',
         login,
         logout,
-        refresh: checkSession,
+        refresh: () => checkSession(false),
       }}
     >
       {children}
