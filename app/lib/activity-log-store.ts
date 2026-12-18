@@ -22,7 +22,7 @@ export const ACTIVITY_LOG_COLLECTION = 'activityLog'
 // Google Calendar event, written by app/lib/scheduling-store.ts's
 // bookSlot().
 export type ActivityEntryType = 'email-outbound' | 'email-inbound' | 'note' | 'system' | 'call' | 'meeting-scheduled' | 'whatsapp' | 'imessage' | 'sms'
-export type ActivitySource = 'inbound-webhook' | 'manual' | 'outreach-log' | 'gmail-sync' | 'calendar-sync'
+export type ActivitySource = 'inbound-webhook' | 'manual' | 'outreach-log' | 'gmail-sync' | 'outlook-sync' | 'calendar-sync'
 
 // Closed set, chosen to cover the outcomes a rep needs to distinguish for
 // reportable call analytics — mirrors app/types.ts's DeclineReason as this

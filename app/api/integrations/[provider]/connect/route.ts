@@ -6,10 +6,15 @@ import { getTenantId } from '../../../../../lib/tenant';
 import { generateState, generateCodeVerifier, generateCodeChallenge } from '../../../../../lib/sso';
 import { isIntegrationEncryptionConfigured } from '../../../../../lib/integration-crypto';
 import {
-  isKnownProvider, isOAuthProvider, apiKeyConfigFor, buildApiKeyVerifyHeaders, buildGoogleAuthorizeUrl,
-  type IntegrationProvider,
+  isKnownProvider, isOAuthProvider, apiKeyConfigFor, buildApiKeyVerifyHeaders, buildOAuthAuthorizeUrl,
+  type IntegrationProvider, type OAuthIntegrationProvider,
 } from '../../../../../lib/integration-connections';
-import { isGoogleOAuthConfigured, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_REDIRECT_URI, upsertApiKeyConnection, savePendingOAuthState } from '../../../../lib/integration-store';
+import {
+  isOAuthProviderConfigured,
+  getOAuthClientCredentials,
+  upsertApiKeyConnection,
+  savePendingOAuthState,
+} from '../../../../lib/integration-store';
 import { fetchWithRetry } from '../../../../../lib/integration-http';
 
 const OAUTH_STATE_COOKIE = 'integ_oauth_state';
@@ -40,10 +45,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const fallbackReturnUrl = `/salessettings/${encodeURIComponent(brand)}/integrations`;
   const returnUrl = searchParams.get('returnUrl') || fallbackReturnUrl;
 
-  if (!isGoogleOAuthConfigured()) {
+  const reqOrigin = new URL(request.url).origin;
+  if (!isOAuthProviderConfigured(provider, reqOrigin)) {
+    const errCode = provider === 'outlook' ? 'microsoft_not_configured' : 'google_not_configured';
     const target = new URL(returnUrl, request.url);
-    target.searchParams.set('connect_error', 'google_not_configured');
-    target.searchParams.set('error', 'google_not_configured');
+    target.searchParams.set('connect_error', errCode);
+    target.searchParams.set('error', errCode);
     return NextResponse.redirect(target);
   }
   if (!isIntegrationEncryptionConfigured()) {
@@ -73,10 +80,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     expiresAt: new Date(Date.now() + OAUTH_COOKIE_MAX_AGE * 1000),
   });
 
-  const authorizeUrl = buildGoogleAuthorizeUrl({
-    provider: provider as 'google_calendar' | 'gmail' | 'google_contacts',
-    clientId: GOOGLE_OAUTH_CLIENT_ID,
-    redirectUri: GOOGLE_OAUTH_REDIRECT_URI,
+  const clientCreds = getOAuthClientCredentials(provider, reqOrigin);
+  const authorizeUrl = buildOAuthAuthorizeUrl({
+    provider: provider as OAuthIntegrationProvider,
+    clientId: clientCreds.clientId,
+    redirectUri: clientCreds.redirectUri,
     state,
     codeChallenge,
   });

@@ -28,6 +28,7 @@ import { deduplicateDocumentIds, resolveDocumentAttachmentRefs, type DocumentRec
 import { loadStoredDocumentBuffer } from './blob-storage';
 import { getUserConnection, getValidCredential } from '../app/lib/integration-store';
 import { buildRfc2822Message, sendGmailMessage, type Rfc2822Attachment } from './gmail-send';
+import { sendOutlookMimeMessage } from './outlook-send';
 import { appendSignatureToBody, resolveSignatureForSender } from './gmail-signature';
 import { resolveLeadThreadContext, formatReSubject, type LeadThreadContext } from './gmail-threading';
 
@@ -157,7 +158,7 @@ async function writeOutreachLog(
     resendEmailId?: string;
     gmailMessageId?: string;
     gmailThreadId?: string;
-    source?: 'resend' | 'gmail';
+    source?: 'resend' | 'gmail' | 'outlook';
     from?: string;
     senderUserId?: string;
     sentAutomatically: boolean;
@@ -524,11 +525,11 @@ export async function dispatchOutreachEmail(
   let resendEmailId: string | undefined;
   let gmailMessageId: string | undefined;
   let gmailThreadId: string | undefined;
-  let usedTransport: 'gmail' | 'resend' = 'resend';
+  let usedTransport: 'gmail' | 'outlook' | 'resend' = 'resend';
   let fromAddress: string | undefined;
 
-  // Issue #241 / #357 / #364: Resolve the active Gmail connection & sendAs alias signature for
-  // BOTH manual rep sends AND automated cadence sends when the lead's assigned rep has connected Google.
+  // Resolve the active personal mailbox connection (Gmail or Microsoft Outlook) & signature for
+  // BOTH manual rep sends AND automated cadence sends when the lead's assigned rep has connected a mailbox.
   const candidateSenderUserId =
     source.kind === 'manual'
       ? source.senderUserId
@@ -542,14 +543,28 @@ export async function dispatchOutreachEmail(
       ? lead.assignedToEmail
       : undefined;
 
+  const resolveMailboxConn = async (uid: string, email?: string) => {
+    const [gmailConn, rawOutlookConn] = await Promise.all([
+      getUserConnection(db, uid, 'gmail', email).catch(() => null),
+      getUserConnection(db, uid, 'outlook', email).catch(() => null),
+    ]);
+    const outlookConn = rawOutlookConn?.provider === 'outlook' ? rawOutlookConn : null;
+    const activeGmail = gmailConn?.status === 'active' ? gmailConn : null;
+    const activeOutlook = outlookConn?.status === 'active' ? outlookConn : null;
+    if (activeGmail && activeOutlook) {
+      return activeOutlook.isDefault && !activeGmail.isDefault ? activeOutlook : activeGmail;
+    }
+    return activeOutlook || activeGmail || gmailConn || outlookConn;
+  };
+
   let deliveredBody = body;
-  let resolvedGmailConn: Awaited<ReturnType<typeof getUserConnection>> = null;
+  let resolvedMailboxConn: Awaited<ReturnType<typeof getUserConnection>> = null;
   let resolvedSenderIdentity: ReturnType<typeof resolveSignatureForSender> | null = null;
   if (candidateSenderUserId) {
     try {
-      resolvedGmailConn = await getUserConnection(db, candidateSenderUserId, 'gmail', candidateSenderEmail);
-      if (resolvedGmailConn) {
-        resolvedSenderIdentity = resolveSignatureForSender(resolvedGmailConn, candidateSenderEmail);
+      resolvedMailboxConn = await resolveMailboxConn(candidateSenderUserId, candidateSenderEmail);
+      if (resolvedMailboxConn) {
+        resolvedSenderIdentity = resolveSignatureForSender(resolvedMailboxConn, candidateSenderEmail);
         const shouldIncludeSig = source.kind === 'manual' ? source.includeSignature !== false : true;
         if (shouldIncludeSig && resolvedSenderIdentity.signatureText) {
           deliveredBody = appendSignatureToBody(body, resolvedSenderIdentity.signatureText);
@@ -578,14 +593,15 @@ export async function dispatchOutreachEmail(
 
   let rfcMessageId: string | undefined;
 
-  // Issue #248 / #252 / #357 / #364: Route via connected Google / Gmail REST API (messages.send)
-  // for manual sends and for automated cadence sends owned by a connected rep.
+  // Route via connected Gmail REST API or Microsoft Graph MIME sendMail for manual sends
+  // and for automated cadence sends owned by a connected rep (issue 388).
   if (candidateSenderUserId) {
     try {
       const userConn =
-        resolvedGmailConn ?? (await getUserConnection(db, candidateSenderUserId, 'gmail', candidateSenderEmail));
+        resolvedMailboxConn ?? (await resolveMailboxConn(candidateSenderUserId, candidateSenderEmail));
       if (userConn && userConn.status === 'active') {
-        usedTransport = 'gmail';
+        const isOutlook = userConn.provider === 'outlook';
+        usedTransport = isOutlook ? 'outlook' : 'gmail';
         const accessToken = await getValidCredential(db, userConn);
         const repFromEmail =
           resolvedSenderIdentity?.fromEmail ||
@@ -607,16 +623,27 @@ export async function dispatchOutreachEmail(
           ...(loadedAttachments.length > 0 ? { attachments: loadedAttachments } : {}),
         });
         rfcMessageId = messageId;
-        const gmailResult = await sendGmailMessage({
-          accessToken,
-          rawMime: messageText,
-          threadId,
-        });
-        gmailMessageId = gmailResult.id;
-        gmailThreadId = gmailResult.threadId;
+        if (isOutlook) {
+          const outlookResult = await sendOutlookMimeMessage({
+            accessToken,
+            rawMime: messageText,
+            rfcMessageId: messageId,
+            threadId,
+          });
+          gmailMessageId = outlookResult.id;
+          gmailThreadId = outlookResult.threadId;
+        } else {
+          const gmailResult = await sendGmailMessage({
+            accessToken,
+            rawMime: messageText,
+            threadId,
+          });
+          gmailMessageId = gmailResult.id;
+          gmailThreadId = gmailResult.threadId;
+        }
       }
     } catch (err: any) {
-      sendError = err?.message || 'Gmail send failed';
+      sendError = err?.message || (usedTransport === 'outlook' ? 'Outlook send failed' : 'Gmail send failed');
     }
   }
 
@@ -689,7 +716,11 @@ export async function dispatchOutreachEmail(
 
   let activityLogWritten = false;
   const externalId = gmailMessageId || resendEmailId;
-  if (!sendError && (source.kind === 'manual' || source.kind === 'quote' || usedTransport === 'gmail') && externalId) {
+  if (
+    !sendError &&
+    (source.kind === 'manual' || source.kind === 'quote' || usedTransport === 'gmail' || usedTransport === 'outlook') &&
+    externalId
+  ) {
     activityLogWritten = await writeManualSendActivityLog(db, context, leadId, {
       resendEmailId: externalId,
       subject,

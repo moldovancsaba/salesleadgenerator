@@ -2,12 +2,18 @@ import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { isMongoConfigured } from '../../../../../lib/mongodb';
 import { isIntegrationEncryptionConfigured } from '../../../../../lib/integration-crypto';
 import { isKnownProvider, isOAuthProvider, oauthConfigFor, type IntegrationProvider } from '../../../../../lib/integration-connections';
-import { isGoogleOAuthConfigured, GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI, upsertOAuthConnection, consumePendingOAuthState } from '../../../../lib/integration-store';
+import {
+  isOAuthProviderConfigured,
+  getOAuthClientCredentials,
+  upsertOAuthConnection,
+  consumePendingOAuthState,
+} from '../../../../lib/integration-store';
 import { fetchWithRetry } from '../../../../../lib/integration-http';
 import { requireBrandAccessSession } from '../../../../../lib/require-brand-session';
 import { resolveBrand } from '../../../../lib/brand';
 import { syncUserGmailSignature } from '../../../../../lib/gmail-signature';
 import { pollUserGmail } from '../../../../lib/gmail-sync-store';
+import { pollUserOutlook } from '../../../../lib/outlook-sync-store';
 
 const OAUTH_STATE_COOKIE = 'integ_oauth_state';
 const OAUTH_VERIFIER_COOKIE = 'integ_oauth_verifier';
@@ -77,7 +83,7 @@ export async function GET(request: NextRequest) {
     return fail('invalid_state');
   }
 
-  if (!isGoogleOAuthConfigured() || !isIntegrationEncryptionConfigured() || !isMongoConfigured()) {
+  if (!isIntegrationEncryptionConfigured() || !isMongoConfigured()) {
     return fail('not_configured');
   }
 
@@ -105,23 +111,31 @@ export async function GET(request: NextRequest) {
   }
   const provider = pending.provider as IntegrationProvider;
   const cfg = oauthConfigFor(provider);
-  if (!cfg) return fail('not_configured', brand, pending.returnUrl);
+  const reqOrigin = new URL(request.url).origin;
+  if (!cfg || !isOAuthProviderConfigured(provider, reqOrigin)) {
+    return fail('not_configured', brand, pending.returnUrl);
+  }
 
   try {
-    // Real Google OAuth2 token endpoint contract: application/x-www-form-
-    // urlencoded body, not JSON (unlike lib/sso.ts's DoneIsBetter-specific
-    // JSON-body shape) — verified against Google's own published docs.
+    const clientCreds = getOAuthClientCredentials(provider, reqOrigin);
+    const tokenParams: Record<string, string> = {
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: clientCreds.redirectUri,
+      client_id: clientCreds.clientId,
+      client_secret: clientCreds.clientSecret,
+      code_verifier: verifier,
+    };
+    if (provider === 'outlook') {
+      tokenParams.scope = cfg.scopes.join(' ');
+    }
+
+    // Real Google & Microsoft Identity Platform v2.0 OAuth2 token endpoint contract:
+    // application/x-www-form-urlencoded body with PKCE code_verifier.
     const tokenRes = await fetchWithRetry(cfg.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'authorization_code',
-        code,
-        redirect_uri: process.env.GOOGLE_OAUTH_REDIRECT_URI || GOOGLE_OAUTH_REDIRECT_URI,
-        client_id: process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID,
-        client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET || GOOGLE_OAUTH_CLIENT_SECRET,
-        code_verifier: verifier,
-      }),
+      body: new URLSearchParams(tokenParams),
     });
 
     if (!tokenRes.ok) {
@@ -137,7 +151,24 @@ export async function GET(request: NextRequest) {
 
     let providerAccountLabel: string | undefined;
     let userEmail: string | undefined;
-    if (provider === 'gmail') {
+    if (provider === 'outlook') {
+      try {
+        const meRes = await fetchWithRetry(
+          'https://graph.microsoft.com/v1.0/me?$select=id,displayName,mail,userPrincipalName',
+          { headers: { Authorization: `Bearer ${tokens.access_token}` } }
+        );
+        if (meRes.ok) {
+          const me = await meRes.json();
+          const resolvedMail = (me.mail || me.userPrincipalName || '').trim().toLowerCase();
+          if (resolvedMail && resolvedMail.includes('@')) {
+            userEmail = resolvedMail;
+            providerAccountLabel = resolvedMail;
+          }
+        }
+      } catch (err) {
+        console.error('[api/integrations/oauth/callback] microsoft profile fetch failed', err);
+      }
+    } else if (provider === 'gmail') {
       try {
         const profileRes = await fetchWithRetry('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
           headers: { Authorization: `Bearer ${tokens.access_token}` },
@@ -154,7 +185,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    if (!userEmail) {
+    if (!userEmail && provider !== 'outlook') {
       try {
         const userinfoRes = await fetchWithRetry('https://www.googleapis.com/oauth2/v2/userinfo', {
           headers: { Authorization: `Bearer ${tokens.access_token}` },
@@ -166,7 +197,7 @@ export async function GET(request: NextRequest) {
             providerAccountLabel = userinfo.email;
           }
         }
-      } catch (err) {
+      } catch {
         // Non-fatal
       }
     }
@@ -195,6 +226,12 @@ export async function GET(request: NextRequest) {
         await pollUserGmail(db, claimsOrResponse.sub, brand).catch(() => {});
       } catch (sigErr) {
         console.error('[api/integrations/oauth/callback] auto signature/gmail sync failed:', sigErr);
+      }
+    } else if (provider === 'outlook' && isUserScope) {
+      try {
+        await pollUserOutlook(db, claimsOrResponse.sub, brand).catch(() => {});
+      } catch (syncErr) {
+        console.error('[api/integrations/oauth/callback] auto outlook sync failed:', syncErr);
       }
     }
 

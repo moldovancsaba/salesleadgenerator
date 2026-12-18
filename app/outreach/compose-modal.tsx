@@ -101,7 +101,8 @@ export function OutreachComposeModal({
   const [filterTags, setFilterTags] = useState<string[]>([]);
   const [battlecards, setBattlecards] = useState<Battlecard[]>([]);
   const [battlecardsLoading, setBattlecardsLoading] = useState(false);
-  const [senderInfo, setSenderInfo] = useState<{ email?: string; provider: 'gmail' | 'resend'; signatureText?: string }>({ provider: 'resend' });
+  const [senderInfo, setSenderInfo] = useState<{ email?: string; provider: 'gmail' | 'outlook' | 'resend'; signatureText?: string }>({ provider: 'resend' });
+  const [oauthConfigured, setOauthConfigured] = useState<{ google: boolean; microsoft: boolean }>({ google: true, microsoft: false });
   const [includeSignature, setIncludeSignature] = useState(true);
   const [threadContext, setThreadContext] = useState<{
     threadId?: string;
@@ -113,7 +114,7 @@ export function OutreachComposeModal({
   const [replyInThread, setReplyInThread] = useState(true);
   const [attachedDocs, setAttachedDocs] = useState<DocumentRecord[]>([]);
   const [pickerOpened, setPickerOpened] = useState(false);
-  const [gmailAccounts, setGmailAccounts] = useState<Array<{ id: string; email: string; label: string; signatureText?: string; isDefault?: boolean }>>([]);
+  const [gmailAccounts, setGmailAccounts] = useState<Array<{ id: string; email: string; label: string; provider: 'gmail' | 'outlook'; signatureText?: string; isDefault?: boolean }>>([]);
   const [selectedGmailAccount, setSelectedGmailAccount] = useState<string | null>(null);
   const [syncingSignature, setSyncingSignature] = useState(false);
   const [showSignaturePreview, setShowSignaturePreview] = useState(false);
@@ -143,10 +144,27 @@ export function OutreachComposeModal({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (cancelled) return;
-        const activeConns = (data?.connections || []).filter((c: any) => c.provider === 'gmail' && c.status === 'active');
-        const accounts: Array<{ id: string; email: string; label: string; signatureText?: string; isDefault?: boolean }> = [];
+        if (data?.configured) {
+          setOauthConfigured({
+            google: Boolean(data.configured.google),
+            microsoft: Boolean(data.configured.microsoft),
+          });
+        }
+        const activeConns = (data?.connections || []).filter(
+          (c: any) => (c.provider === 'gmail' || c.provider === 'outlook') && c.status === 'active'
+        );
+        const accounts: Array<{
+          id: string;
+          email: string;
+          label: string;
+          provider: 'gmail' | 'outlook';
+          signatureText?: string;
+          isDefault?: boolean;
+        }> = [];
         const seenEmails = new Set<string>();
         for (const c of activeConns) {
+          const connProvider: 'gmail' | 'outlook' = c.provider === 'outlook' ? 'outlook' : 'gmail';
+          const providerSuffix = connProvider === 'outlook' ? ' [Outlook]' : '';
           const primaryEmail = (c.userEmail || c.providerAccountLabel || '').trim().toLowerCase();
           const sendAsMap = c.sendAsSignatures && typeof c.sendAsSignatures === 'object' ? c.sendAsSignatures : {};
           const sendAsEntries = Object.values(sendAsMap) as Array<{
@@ -164,8 +182,9 @@ export function OutreachComposeModal({
               id: c.id,
               email: aliasEmail,
               label: entry.displayName
-                ? `${entry.displayName} <${aliasEmail}>${isDefaultIdentity ? ' (Default)' : ''}`
-                : `${aliasEmail}${isDefaultIdentity ? ' (Default)' : ''}`,
+                ? `${entry.displayName} <${aliasEmail}>${providerSuffix}${isDefaultIdentity ? ' (Default)' : ''}`
+                : `${aliasEmail}${providerSuffix}${isDefaultIdentity ? ' (Default)' : ''}`,
+              provider: connProvider,
               signatureText: entry.signatureText ?? c.signatureText,
               isDefault: isDefaultIdentity,
             });
@@ -175,7 +194,8 @@ export function OutreachComposeModal({
             accounts.push({
               id: c.id,
               email: primaryEmail,
-              label: `${primaryEmail}${c.isDefault ? ' (Default)' : ''}`,
+              label: `${primaryEmail}${providerSuffix}${c.isDefault ? ' (Default)' : ''}`,
+              provider: connProvider,
               signatureText: c.signatureText,
               isDefault: Boolean(c.isDefault),
             });
@@ -187,7 +207,7 @@ export function OutreachComposeModal({
           setSelectedGmailAccount(defaultAcc.email);
           setSenderInfo({
             email: defaultAcc.email,
-            provider: 'gmail',
+            provider: defaultAcc.provider,
             signatureText: defaultAcc.signatureText,
           });
         } else {
@@ -786,11 +806,11 @@ export function OutreachComposeModal({
             )}
           </Stack>
         )}
-        {channel === 'email' && senderInfo.provider === 'gmail' && includeSignature && senderInfo.signatureText && (
+        {channel === 'email' && (senderInfo.provider === 'gmail' || senderInfo.provider === 'outlook') && includeSignature && senderInfo.signatureText && (
           <Collapse expanded={showSignaturePreview}>
             <Paper p="xs" radius="sm" withBorder style={{ backgroundColor: 'var(--mantine-color-gray-0)' }}>
               <Text size="10px" fw={700} c="dimmed" tt="uppercase" mb={2}>
-                Gmail Signature Preview ({selectedGmailAccount || senderInfo.email})
+                {senderInfo.provider === 'outlook' ? 'Outlook' : 'Gmail'} Signature Preview ({selectedGmailAccount || senderInfo.email})
               </Text>
               <Text size="xs" c="dimmed" style={{ whiteSpace: 'pre-wrap' }}>
                 -- {'\n'}
@@ -801,11 +821,11 @@ export function OutreachComposeModal({
         )}
         <Group justify="space-between" align="center" wrap="wrap" gap="xs">
           <Group gap="xs">
-            {senderInfo.provider === 'gmail' ? (
+            {senderInfo.provider === 'gmail' || senderInfo.provider === 'outlook' ? (
               gmailAccounts.length > 1 ? (
                 <Select
                   size="xs"
-                  aria-label="Select sender Gmail account"
+                  aria-label="Select sender mailbox account"
                   data={gmailAccounts.map((a) => ({
                     value: a.email,
                     label: a.label,
@@ -818,17 +838,18 @@ export function OutreachComposeModal({
                     if (chosen) {
                       setSenderInfo({
                         email: chosen.email,
-                        provider: 'gmail',
+                        provider: chosen.provider,
                         signatureText: chosen.signatureText,
                       });
                     }
                   }}
                   comboboxProps={{ withinPortal: true }}
-                  w={250}
+                  w={260}
                 />
               ) : (
                 <StatusBadge status="success" size="xs">
-                  Gmail Connected: {senderInfo.email || 'Personal Gmail'}
+                  {senderInfo.provider === 'outlook' ? 'Outlook Connected' : 'Gmail Connected'}:{' '}
+                  {senderInfo.email || (senderInfo.provider === 'outlook' ? 'Personal Outlook' : 'Personal Gmail')}
                 </StatusBadge>
               )
             ) : (
@@ -836,18 +857,30 @@ export function OutreachComposeModal({
                 <StatusBadge status="neutral" size="xs">
                   Sending via: System Email (Resend)
                 </StatusBadge>
-                <Button
-                  size="compact-xs"
-                  variant="light"
-                  color="indigo"
-                  component="a"
-                  href={`/api/integrations/gmail/connect?brand=${encodeURIComponent(brand)}&scopeType=user&returnUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname + window.location.search : `/sales/${brand}`)}`}
-                >
-                  Connect Gmail
-                </Button>
+                {oauthConfigured.google && (
+                  <Button
+                    size="compact-xs"
+                    variant="light"
+                    color="indigo"
+                    component="a"
+                    href={`/api/integrations/gmail/connect?brand=${encodeURIComponent(brand)}&scopeType=user&returnUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname + window.location.search : `/sales/${brand}`)}`}
+                  >
+                    Connect Gmail
+                  </Button>
+                )}
+                {oauthConfigured.microsoft && (
+                  <Button
+                    size="compact-xs"
+                    variant="light"
+                    component="a"
+                    href={`/api/integrations/outlook/connect?brand=${encodeURIComponent(brand)}&scopeType=user&returnUrl=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname + window.location.search : `/sales/${brand}`)}`}
+                  >
+                    Connect Outlook
+                  </Button>
+                )}
               </>
             )}
-            {senderInfo.provider === 'gmail' && channel === 'email' && (
+            {(senderInfo.provider === 'gmail' || senderInfo.provider === 'outlook') && channel === 'email' && (
               <>
                 {senderInfo.signatureText && (
                   <>
@@ -856,7 +889,7 @@ export function OutreachComposeModal({
                       variant={includeSignature ? 'light' : 'subtle'}
                       color={includeSignature ? 'indigo' : 'gray'}
                       onClick={() => setIncludeSignature((v) => !v)}
-                      title={includeSignature ? 'Click to exclude Gmail signature' : 'Click to include Gmail signature'}
+                      title={includeSignature ? 'Click to exclude signature' : 'Click to include signature'}
                     >
                       {includeSignature ? 'Signature attached' : 'No signature'}
                     </Button>
@@ -873,51 +906,53 @@ export function OutreachComposeModal({
                     )}
                   </>
                 )}
-                <Button
-                  size="compact-xs"
-                  variant="subtle"
-                  color="gray"
-                  loading={syncingSignature}
-                  leftSection={<IconRefresh size={12} />}
-                  onClick={async () => {
-                    setSyncingSignature(true);
-                    try {
-                      const activeAcc = gmailAccounts.find((a) => a.email === selectedGmailAccount) || gmailAccounts[0];
-                      const res = await fetch('/api/user/integrations/gmail/signature/sync', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ id: activeAcc?.id || selectedGmailAccount || undefined }),
-                      });
-                      const data = await res.json().catch(() => ({}));
-                      if (res.ok && data.ok) {
-                        const sendAsMap = data.sendAsSignatures && typeof data.sendAsSignatures === 'object' ? data.sendAsSignatures : {};
-                        setGmailAccounts((prev) =>
-                          prev.map((acc) => {
-                            const entry = sendAsMap[acc.email];
-                            if (entry && typeof entry.signatureText === 'string') {
-                              return { ...acc, signatureText: entry.signatureText };
-                            }
-                            if (acc.id === activeAcc?.id && typeof data.signatureText === 'string') {
-                              return { ...acc, signatureText: data.signatureText };
-                            }
-                            return acc;
-                          })
-                        );
-                        const nextSig =
-                          (selectedGmailAccount && sendAsMap[selectedGmailAccount]?.signatureText) ??
-                          data.signatureText ??
-                          '';
-                        setSenderInfo((prev) => ({ ...prev, signatureText: nextSig }));
+                {senderInfo.provider === 'gmail' && (
+                  <Button
+                    size="compact-xs"
+                    variant="subtle"
+                    color="gray"
+                    loading={syncingSignature}
+                    leftSection={<IconRefresh size={12} />}
+                    onClick={async () => {
+                      setSyncingSignature(true);
+                      try {
+                        const activeAcc = gmailAccounts.find((a) => a.email === selectedGmailAccount) || gmailAccounts[0];
+                        const res = await fetch('/api/user/integrations/gmail/signature/sync', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ id: activeAcc?.id || selectedGmailAccount || undefined }),
+                        });
+                        const data = await res.json().catch(() => ({}));
+                        if (res.ok && data.ok) {
+                          const sendAsMap = data.sendAsSignatures && typeof data.sendAsSignatures === 'object' ? data.sendAsSignatures : {};
+                          setGmailAccounts((prev) =>
+                            prev.map((acc) => {
+                              const entry = sendAsMap[acc.email];
+                              if (entry && typeof entry.signatureText === 'string') {
+                                return { ...acc, signatureText: entry.signatureText };
+                              }
+                              if (acc.id === activeAcc?.id && typeof data.signatureText === 'string') {
+                                return { ...acc, signatureText: data.signatureText };
+                              }
+                              return acc;
+                            })
+                          );
+                          const nextSig =
+                            (selectedGmailAccount && sendAsMap[selectedGmailAccount]?.signatureText) ??
+                            data.signatureText ??
+                            '';
+                          setSenderInfo((prev) => ({ ...prev, signatureText: nextSig }));
+                        }
+                      } catch {
+                        // non-fatal
+                      } finally {
+                        setSyncingSignature(false);
                       }
-                    } catch {
-                      // non-fatal
-                    } finally {
-                      setSyncingSignature(false);
-                    }
-                  }}
-                >
-                  Sync signature
-                </Button>
+                    }}
+                  >
+                    Sync signature
+                  </Button>
+                )}
               </>
             )}
             {threadContext && channel === 'email' && (
@@ -951,7 +986,11 @@ export function OutreachComposeModal({
             </Button>
             {channel === 'email' && (
               <Button color="red" onClick={handleSendEmail} disabled={!canSendEmail || logging || sendingEmail} loading={sendingEmail}>
-                {senderInfo.provider === 'gmail' ? 'Send via Gmail' : 'Send email'}
+                {senderInfo.provider === 'outlook'
+                  ? 'Send via Outlook'
+                  : senderInfo.provider === 'gmail'
+                  ? 'Send via Gmail'
+                  : 'Send email'}
               </Button>
             )}
           </Group>

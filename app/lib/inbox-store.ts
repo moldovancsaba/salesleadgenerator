@@ -4,8 +4,9 @@ import { ACTIVITY_LOG_COLLECTION, truncateBody, ensureActivityLogIndexes } from 
 import { getBrandConfig } from './brand';
 import { sendManualEmail, type LeadForSend, type AutomatedSendResult } from '../../lib/outreach-send';
 import { formatReSubject, resolveLeadThreadContext } from '../../lib/gmail-threading';
-import { getUserConnection, getValidCredential } from './integration-store';
+import { getUserConnection, getPreferredUserMailConnection, getValidCredential } from './integration-store';
 import { buildRfc2822Message, sendGmailMessage } from '../../lib/gmail-send';
+import { sendOutlookMimeMessage } from '../../lib/outlook-send';
 import { appendSignatureToBody, resolveSignatureForSender } from '../../lib/gmail-signature';
 import type { OutreachTemplate } from './outreach/default-templates';
 import {
@@ -445,12 +446,12 @@ export async function listInboxThreads(
     }
   }
 
-  // Find all active Gmail connections for these userIds or emails
+  // Find all active personal mailbox connections (Gmail or Microsoft Outlook) for these userIds or emails
   if (userIds.size > 0 || candidateEmails.size > 0) {
     const userConns = await db.collection('integration_connections')
       .find(
         {
-          provider: 'gmail',
+          provider: { $in: ['gmail', 'outlook'] },
           status: 'active',
           $or: [
             ...(userIds.size > 0 ? [{ userId: { $in: Array.from(userIds) } }] : []),
@@ -1685,17 +1686,25 @@ export async function postInboxReply(
         return { success: false, error: 'Recipient email address is required to reply' };
       }
       if (!userContext.userId) {
-        return { success: false, error: 'Authenticated user session required to reply from Gmail' };
+        return { success: false, error: 'Authenticated user session required to reply from your connected mailbox' };
       }
-      const userConn = await getUserConnection(db, userContext.userId, 'gmail', payload.senderEmail || userContext.userEmail);
+      const preferredSender = payload.senderEmail || userContext.userEmail;
+      const userConn =
+        typeof getPreferredUserMailConnection === 'function'
+          ? (await getPreferredUserMailConnection(db, userContext.userId, preferredSender)) ??
+            (await getUserConnection(db, userContext.userId, 'gmail', preferredSender))
+          : await getUserConnection(db, userContext.userId, 'gmail', preferredSender);
       if (!userConn || userConn.status !== 'active') {
-        return { success: false, error: 'Connect Gmail in Email & Integrations to reply to non-CRM mailbox threads' };
+        return {
+          success: false,
+          error: 'Connect Google or Microsoft Outlook in Email & Integrations to reply to non-CRM mailbox threads',
+        };
       }
 
       try {
         const accessToken = await getValidCredential(db, userConn);
-        const senderIdentity = resolveSignatureForSender(userConn, payload.senderEmail || userContext.userEmail);
-        const fromAddress = senderIdentity.fromEmail || payload.senderEmail || userConn.userEmail || userContext.userEmail || 'me';
+        const senderIdentity = resolveSignatureForSender(userConn, preferredSender);
+        const fromAddress = senderIdentity.fromEmail || preferredSender || userConn.userEmail || 'me';
         const deliveredBody =
           payload.includeSignature !== false && senderIdentity.signatureText
             ? appendSignatureToBody(payload.body, senderIdentity.signatureText)
@@ -1720,11 +1729,19 @@ export async function postInboxReply(
           references,
         });
 
-        const gmailResult = await sendGmailMessage({
-          accessToken,
-          rawMime: messageText,
-          threadId: validGmailThreadId,
-        });
+        const dispatchResult =
+          userConn.provider === 'outlook'
+            ? await sendOutlookMimeMessage({
+                accessToken,
+                rawMime: messageText,
+                rfcMessageId: messageId,
+                threadId,
+              })
+            : await sendGmailMessage({
+                accessToken,
+                rawMime: messageText,
+                threadId: validGmailThreadId,
+              });
 
         await ensureActivityLogIndexes(db);
         await db.collection(ACTIVITY_LOG_COLLECTION).insertOne({
@@ -1739,9 +1756,9 @@ export async function postInboxReply(
           bodyExcerpt: truncateBody(deliveredBody),
           matchedContactKey: null,
           source: 'manual',
-          externalId: gmailResult.id,
-          gmailMessageId: gmailResult.id,
-          threadId: gmailResult.threadId || validGmailThreadId || threadId,
+          externalId: dispatchResult.id,
+          gmailMessageId: dispatchResult.id,
+          threadId: dispatchResult.threadId || validGmailThreadId || threadId,
           rfcMessageId: messageId,
           ...(inReplyTo ? { inReplyTo } : {}),
           ...(references ? { references } : {}),
@@ -1754,10 +1771,13 @@ export async function postInboxReply(
         await setThreadStatus(db, brand, tenantId, threadId, { isRead: true }, userContext.userId);
         return {
           success: true,
-          result: { sent: true, outreachLogId: gmailResult.id, gmailMessageId: gmailResult.id },
+          result: { sent: true, outreachLogId: dispatchResult.id, gmailMessageId: dispatchResult.id },
         };
       } catch (err: any) {
-        return { success: false, error: err?.message || 'Gmail reply failed' };
+        return {
+          success: false,
+          error: err?.message || (userConn.provider === 'outlook' ? 'Outlook reply failed' : 'Gmail reply failed'),
+        };
       }
     }
 

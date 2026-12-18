@@ -9,7 +9,7 @@ import { evaluateOutreachRouting } from '../../lib/outreach/routing-rules'
 import { getBrandConfig, resolveBrand } from '../../lib/brand'
 import { ObjectId, type Db } from 'mongodb'
 import { resolveSessionFromIdToken } from '../../../lib/session'
-import { getUserConnection } from '../../lib/integration-store'
+import { getUserConnection, getPreferredUserMailConnection } from '../../lib/integration-store'
 
 export const dynamic = 'force-dynamic'
 
@@ -92,15 +92,19 @@ export async function POST(request: NextRequest) {
     const client = await clientPromise
     const db = client.db()
 
-    // Issue #248 / #252: Check if sender has an active personal Gmail connection for the chosen account.
+    // Check if sender has an active personal mailbox connection (Gmail or Microsoft Outlook) for the chosen account.
     // If not, fall back to checking if Resend is configured.
-    let hasActiveGmail = false
+    let hasActiveMailbox = false
     if (senderUserId) {
-      const userConn = await getUserConnection(db, senderUserId, 'gmail', senderEmail)
-      hasActiveGmail = userConn?.status === 'active'
+      const userConn =
+        typeof getPreferredUserMailConnection === 'function'
+          ? (await getPreferredUserMailConnection(db, senderUserId, senderEmail)) ??
+            (await getUserConnection(db, senderUserId, 'gmail', senderEmail))
+          : await getUserConnection(db, senderUserId, 'gmail', senderEmail)
+      hasActiveMailbox = userConn?.status === 'active'
     }
 
-    if (!hasActiveGmail && !isResendSendConfigured()) {
+    if (!hasActiveMailbox && !isResendSendConfigured()) {
       return NextResponse.json({ error: 'Email sending is not configured for this environment' }, { status: 503 })
     }
 

@@ -31,9 +31,9 @@ Sales Lead Generator is a sales pipeline management and CRM platform that provid
 
 ## 4. Mailbox Authorization & External Integrations
 
-When you connect an external email account (such as Google / Gmail) to Sales Lead Generator:
+When you connect an external email account (such as Google / Gmail or Microsoft 365 / Outlook) to Sales Lead Generator:
 
-1. **Outbound Sending Authorization**: You expressly authorize Sales Lead Generator to access your connected mailbox via authorized OAuth 2.0 protocols to send 1:1 business outreach emails and automated sequence follow-up messages on your behalf, originating from your email address.
+1. **Outbound Sending Authorization**: You expressly authorize Sales Lead Generator to access your connected mailbox via authorized OAuth 2.0 protocols (Google Gmail REST API or Microsoft Graph API) to send 1:1 business outreach emails and automated sequence follow-up messages on your behalf, originating from your email address.
 2. **Inbound Reply Synchronization**: You authorize the Service to inspect and synchronize inbound messages received from leads and business contacts registered in your CRM workspace.
 3. **Threading & Signatures**: You authorize the Service to access your primary Gmail SendAs signature to append it to outbound messages sent from the CRM, and resolve message threading headers (`Message-ID`, `In-Reply-To`, `References`) to maintain cohesive conversation threads in your and your recipients' email clients.
 4. **Mailbox Ownership**: You represent and warrant that you are the rightful owner or authorized user of any email account you connect to the Service, and that connecting such account does not violate your employer's policies or any applicable third-party agreement.

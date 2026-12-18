@@ -418,3 +418,111 @@ describe('Disconnect and Test (issue 217)', () => {
     expect(doc!.status).toBe('error');
   });
 });
+
+describe('Microsoft 365 / Outlook OAuth PKCE connect -> callback -> test -> disconnect (issue 388)', () => {
+  afterEach(() => {
+    delete process.env.MICROSOFT_OAUTH_CLIENT_ID;
+    delete process.env.MICROSOFT_OAUTH_CLIENT_SECRET;
+    delete process.env.MICROSOFT_OAUTH_REDIRECT_URI;
+  });
+
+  it('redirects cleanly with microsoft_not_configured when MICROSOFT_OAUTH_CLIENT_ID is absent', async () => {
+    delete process.env.MICROSOFT_OAUTH_CLIENT_ID;
+    delete process.env.MICROSOFT_OAUTH_CLIENT_SECRET;
+    resolveSessionFromIdTokenMock.mockResolvedValue({ sub: 'outlook-rep-1', email: 'rep@clientcorp.com' });
+    await seedUserAccess({ ssoUserId: 'outlook-rep-1', email: 'rep@clientcorp.com', orgAccess: { seyu: 'admin' } });
+
+    const connectRes = await connectGET(
+      sessionReq('/api/integrations/outlook/connect?brand=seyu&scopeType=user&returnUrl=/inbox/seyu'),
+      { params: Promise.resolve({ provider: 'outlook' }) }
+    );
+    expect(connectRes.status).toBeGreaterThanOrEqual(300);
+    expect(connectRes.status).toBeLessThan(400);
+    expect(connectRes.headers.get('location')).toContain('connect_error=microsoft_not_configured');
+  });
+
+  it('completes a user-scoped Outlook PKCE connect, exchanges tokens, verifies Graph /v1.0/me with Bearer auth, and disconnects cleanly', async () => {
+    process.env.MICROSOFT_OAUTH_CLIENT_ID = 'test-ms-client-id';
+    process.env.MICROSOFT_OAUTH_CLIENT_SECRET = 'test-ms-client-secret';
+    process.env.MICROSOFT_OAUTH_REDIRECT_URI = 'https://sales.haho.ai/api/integrations/oauth/callback';
+    resolveSessionFromIdTokenMock.mockResolvedValue({ sub: 'outlook-rep-2', email: 'alex@clientcorp.onmicrosoft.com' });
+
+    global.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url === 'https://login.microsoftonline.com/common/oauth2/v2.0/token') {
+        return new Response(
+          JSON.stringify({
+            access_token: 'mock-ms-access-token',
+            refresh_token: 'mock-ms-refresh-token',
+            expires_in: 3600,
+            token_type: 'Bearer',
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.startsWith('https://graph.microsoft.com/v1.0/me/messages')) {
+        return new Response(JSON.stringify({ value: [] }), { status: 200 });
+      }
+      if (url.startsWith('https://graph.microsoft.com/v1.0/me')) {
+        expect(init?.headers?.Authorization).toBe('Bearer mock-ms-access-token');
+        return new Response(
+          JSON.stringify({
+            id: 'ms-user-42',
+            displayName: 'Alex Outlook',
+            mail: 'alex@clientcorp.onmicrosoft.com',
+          }),
+          { status: 200 }
+        );
+      }
+      throw new Error(`Unexpected fetch in Outlook integration test: ${url}`);
+    }) as any;
+
+    await seedUserAccess({ ssoUserId: 'outlook-rep-2', email: 'alex@clientcorp.onmicrosoft.com', orgAccess: { seyu: 'admin' } });
+
+    const connectRes = await connectGET(
+      sessionReq('/api/integrations/outlook/connect?brand=seyu&scopeType=user&returnUrl=/inbox/seyu'),
+      { params: Promise.resolve({ provider: 'outlook' }) }
+    );
+    expect(connectRes.status).toBeGreaterThanOrEqual(300);
+    expect(connectRes.headers.get('location')).toContain(
+      'https://login.microsoftonline.com/common/oauth2/v2.0/authorize'
+    );
+
+    const stateCookie = connectRes.cookies.get('integ_oauth_state')?.value;
+    const verifierCookie = connectRes.cookies.get('integ_oauth_verifier')?.value;
+    const parsedState = JSON.parse(decodeURIComponent(stateCookie!));
+
+    const callbackRes = await callbackGET(
+      sessionReq(
+        `/api/integrations/oauth/callback?code=ms-auth-code&state=${encodeURIComponent(parsedState.state)}`,
+        { headers: { cookie: `integ_oauth_state=${stateCookie}; integ_oauth_verifier=${verifierCookie}` } }
+      )
+    );
+    expect(callbackRes.status).toBeGreaterThanOrEqual(300);
+    expect(callbackRes.headers.get('location')).toContain('connected=outlook');
+
+    const db = await integrationsDb();
+    const stored = await db.collection('integration_connections').findOne({
+      provider: 'outlook',
+      userId: 'outlook-rep-2',
+    });
+    expect(stored).toBeTruthy();
+    expect(stored!.userEmail).toBe('alex@clientcorp.onmicrosoft.com');
+    expect(stored!.status).toBe('active');
+
+    const testRes = await testPOST(
+      sessionReq(`/api/integrations/connections/${stored!.id}/test`, { method: 'POST' }),
+      { params: Promise.resolve({ id: stored!.id }) }
+    );
+    const testBody = await testRes.json();
+    expect(testBody.status).toBe('active');
+
+    const disconnectRes = await disconnectPOST(
+      sessionReq(`/api/integrations/connections/${stored!.id}/disconnect`, { method: 'POST' }),
+      { params: Promise.resolve({ id: stored!.id }) }
+    );
+    expect(disconnectRes.status).toBe(200);
+    const revoked = await db.collection('integration_connections').findOne({ id: stored!.id });
+    expect(revoked!.status).toBe('revoked');
+  });
+});

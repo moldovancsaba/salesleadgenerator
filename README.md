@@ -1,6 +1,6 @@
 # Sales Lead Generator
 
-**Version:** 2.4.427  
+**Version:** 2.4.428  
 **Production:** https://sales.haho.ai (Legacy alias: salesleadgenerator.vercel.app)
 
 Sales Lead Generator is a Next.js sales intelligence app for managing sports organization leads across multiple brands on a kanban board. It supports lead discovery, enrichment, ICE scoring, outreach, and operator feedback learning.
@@ -24,7 +24,7 @@ Sales Lead Generator is a Next.js sales intelligence app for managing sports org
 - Mobile-first kanban board, table view, metrics dashboard, and search-learning panel
 - Multi-CRM Lead Import and Export (`/api/leads/export`, `/api/leads/import`, `/api/integrations/apollo/*`, `LeadExportModal`, `LeadImportModal`, `ApolloImportModal`) for **Apollo.io**, **HubSpot**, **Salesforce**, **Pipedrive**, and **Google Sheets** with live Apollo API key & entitlement checks, RFC 4180 parsing, UTF-8 BOM CSV downloads, and 1-click TSV clipboard copying
 - Modernized 5-Tab Sales Settings (`/salessettings/[client]`) with live central Product Catalog tab (`/salessettings/[client]?tab=products`), assignable brand sales team squad, default deal owner routing, deal sizing bands, and region multipliers
-- Multi-Google Account support for User Profiles, Gmail Outreach, and Contacts with per-account sync, test, disconnect, and default sender management (`/api/user/integrations`)
+- Multi-Account Google / Gmail and Microsoft 365 / Outlook mailbox support (OAuth 2.0 PKCE, Gmail REST API & Microsoft Graph MIME `sendMail`, 2-way sync, stop-on-reply, Drafts, signatures, and default sender management via `/api/user/integrations`)
 - Google Contacts 1-click OAuth integration and batch lead import workspace modal (`/contacts/[brand]`, `/api/contacts/import-google`)
 - Interactive Report Templates Gallery and View Switcher (`/reports/[brand]`, `/api/reports/templates`, `/api/reports/seed`) with Bar, Line, and Data Table visualizations
 - Document Library Management UI (`/documents/[brand]`) with workspace-wide collateral uploads, rename, deletion conflict protection, and inline attachment picker in outreach compose

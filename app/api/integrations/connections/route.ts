@@ -3,7 +3,8 @@ import clientPromise, { isMongoConfigured } from '../../../../lib/mongodb';
 import { requireBrandAccessSession } from '../../../../lib/require-brand-session';
 import { resolveBrand } from '../../../lib/brand';
 import { getTenantId } from '../../../../lib/tenant';
-import { listConnections } from '../../../lib/integration-store';
+import { listConnections, isGoogleOAuthConfigured, isMicrosoftOAuthConfigured } from '../../../lib/integration-store';
+import { isIntegrationEncryptionConfigured } from '../../../../lib/integration-crypto';
 
 // Issue #217 — lists this brand/tenant's integration connections. Never
 // returns encryptedCredentials (app/lib/integration-store.ts's toSafe()
@@ -26,7 +27,17 @@ export async function GET(request: NextRequest) {
   const db = client.db();
   const connections = await listConnections(db, brand, tenantId);
 
-  return NextResponse.json({ connections, brand, tenantId });
+  const reqOrigin = new URL(request.url).origin;
+  return NextResponse.json({
+    connections,
+    brand,
+    tenantId,
+    configured: {
+      google: isGoogleOAuthConfigured(),
+      microsoft: isMicrosoftOAuthConfigured(reqOrigin),
+      encryption: isIntegrationEncryptionConfigured(),
+    },
+  });
 }
 
 export const dynamic = 'force-dynamic';

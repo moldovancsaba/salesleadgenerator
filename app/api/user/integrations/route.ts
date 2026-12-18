@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resolveSessionFromIdToken } from '@/lib/session';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
-import { listUserConnections, isGoogleOAuthConfigured } from '@/app/lib/integration-store';
+import { listUserConnections, isGoogleOAuthConfigured, isMicrosoftOAuthConfigured } from '@/app/lib/integration-store';
 import { isIntegrationEncryptionConfigured } from '@/lib/integration-crypto';
 
 // Issue #247: Self-service endpoint for a logged-in rep to list their own
@@ -19,10 +19,12 @@ export async function GET(request: NextRequest) {
   const client = await clientPromise;
   const connections = await listUserConnections(client.db(), claims.sub);
 
+  const reqOrigin = new URL(request.url).origin;
   return NextResponse.json({
     connections,
     configured: {
       google: isGoogleOAuthConfigured(),
+      microsoft: isMicrosoftOAuthConfigured(reqOrigin),
       encryption: isIntegrationEncryptionConfigured(),
     },
   });

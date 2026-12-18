@@ -42,6 +42,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
   const router = useRouter()
   const [tenantId, setTenantId] = useState('default')
   const [connections, setConnections] = useState<ConnectionRow[]>([])
+  const [configured, setConfigured] = useState<{ google: boolean; microsoft: boolean; encryption: boolean } | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -79,6 +80,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
       if (!res.ok) throw new Error('Failed to load integration connections')
       const data = await res.json()
       setConnections(data.connections || [])
+      if (data.configured) setConfigured(data.configured)
     } catch (err: any) {
       setError(err?.message || 'Failed to load integration connections')
     } finally {
@@ -226,7 +228,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
               />
             </Group>
             <Text size="xs" c="dimmed" mt={2}>
-              Connect this brand to Google Calendar, Gmail, Google Contacts, Calendly, Apollo.io, and Pipedrive CRM.
+              Connect this brand to Google Calendar, Gmail, Google Contacts, Microsoft Outlook, Calendly, Apollo.io, and Pipedrive CRM.
             </Text>
           </div>
         </Group>
@@ -288,10 +290,26 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
                 align: 'end',
                 accessor: (row) => {
                   const connection = row.connection
+                  const missingProviderEnv =
+                    (row.provider === 'outlook' && configured?.microsoft === false) ||
+                    ((row.provider === 'gmail' || row.provider === 'google_calendar' || row.provider === 'google_contacts') &&
+                      configured?.google === false)
                   return (
                     <Group gap="xs" justify="flex-end" wrap="nowrap">
-                      <Button size="xs" variant="light" onClick={() => openConnect(row.provider)}>
-                        {connection ? 'Reconnect' : 'Connect'}
+                      <Button
+                        size="xs"
+                        variant="light"
+                        disabled={missingProviderEnv || configured?.encryption === false}
+                        title={
+                          missingProviderEnv
+                            ? row.provider === 'outlook'
+                              ? 'Server setup required (MICROSOFT_OAUTH_CLIENT_ID / MICROSOFT_OAUTH_CLIENT_SECRET)'
+                              : 'Server setup required (GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET)'
+                            : undefined
+                        }
+                        onClick={() => openConnect(row.provider)}
+                      >
+                        {missingProviderEnv ? 'Setup required' : connection ? 'Reconnect' : 'Connect'}
                       </Button>
                       {connection && connection.status !== 'revoked' && (
                         <>

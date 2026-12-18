@@ -59,6 +59,13 @@ function computeEnvReadiness(): EnvReadinessItem[] {
       configured: Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET),
     },
     {
+      id: 'microsoft_oauth',
+      label: 'Microsoft OAuth2 (Microsoft 365 / Outlook Mail)',
+      required: false,
+      configured: Boolean(process.env.MICROSOFT_OAUTH_CLIENT_ID && process.env.MICROSOFT_OAUTH_CLIENT_SECRET),
+      note: 'Enables Connect with Microsoft / Outlook (MICROSOFT_OAUTH_CLIENT_ID & MICROSOFT_OAUTH_CLIENT_SECRET)',
+    },
+    {
       id: 'resend',
       label: 'Resend Email & Health Alerts (RESEND_API_KEY)',
       required: true,

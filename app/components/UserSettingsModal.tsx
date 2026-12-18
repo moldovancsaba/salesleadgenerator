@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
-import { Modal, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select, TextInput } from '@mantine/core';
+import { Modal, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select, TextInput, Textarea } from '@mantine/core';
 import { StatusBadge, LabelTag, InlineAlert } from '@sovereignsquad/gds-core/client';
-import { IconMail, IconBrandGoogle, IconCheck, IconAlertTriangle, IconRefresh, IconUnlink, IconCalendar, IconInfoCircle, IconPlus } from '@tabler/icons-react';
+import { IconMail, IconBrandGoogle, IconBrandWindows, IconCheck, IconAlertTriangle, IconRefresh, IconUnlink, IconCalendar, IconPlus } from '@tabler/icons-react';
 import { useAuth } from './AuthProvider';
 
 type SafeConnection = {
@@ -55,11 +55,13 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
   const pathname = usePathname();
   const [prefsSaving, setPrefsSaving] = useState(false);
   const [connections, setConnections] = useState<SafeConnection[]>([]);
-  const [configured, setConfigured] = useState<{ google: boolean; encryption: boolean } | null>(null);
+  const [configured, setConfigured] = useState<{ google: boolean; microsoft?: boolean; encryption: boolean } | null>(null);
   const [loading, setLoading] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncingSignatureId, setSyncingSignatureId] = useState<string | null>(null);
+  const [outlookSignatureDrafts, setOutlookSignatureDrafts] = useState<Record<string, string>>({});
+  const [savingOutlookSignatureId, setSavingOutlookSignatureId] = useState<string | null>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
   const [settingDefaultId, setSettingDefaultId] = useState<string | null>(null);
   const [calendarSettings, setCalendarSettings] = useState<CalendarSyncSettings>(DEFAULT_CALENDAR_SETTINGS);
@@ -88,7 +90,17 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
       const res = await fetch('/api/user/integrations');
       if (res.ok) {
         const data = await res.json();
-        setConnections(data.connections || []);
+        const list: SafeConnection[] = data.connections || [];
+        setConnections(list);
+        setOutlookSignatureDrafts((prev) => {
+          const next = { ...prev };
+          for (const c of list) {
+            if (c.provider === 'outlook' && next[c.id] === undefined) {
+              next[c.id] = c.signatureText || '';
+            }
+          }
+          return next;
+        });
         if (data.configured) {
           setConfigured(data.configured);
         }
@@ -133,10 +145,17 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
         const conn = params.get('connected');
         if (conn === 'gmail') {
           setFeedback({ type: 'success', message: 'Google account successfully connected!' });
+        } else if (conn === 'outlook') {
+          setFeedback({ type: 'success', message: 'Microsoft Outlook account successfully connected!' });
         } else if (err === 'google_not_configured') {
           setFeedback({
             type: 'error',
             message: 'Google OAuth integration is not configured on the server. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET are required.',
+          });
+        } else if (err === 'microsoft_not_configured') {
+          setFeedback({
+            type: 'error',
+            message: 'Microsoft OAuth integration is not configured on the server. MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET are required.',
           });
         } else if (err === 'encryption_not_configured') {
           setFeedback({
@@ -169,6 +188,157 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
   }, [opened, loadConnections, loadCalendarSettings, loadAsanaConnection]);
 
   const gmailConnections = connections.filter((c) => c.provider === 'gmail' && c.status !== 'revoked');
+  const outlookConnections = connections.filter((c) => c.provider === 'outlook' && c.status !== 'revoked');
+
+  function handleConnectOutlook() {
+    if (configured && configured.microsoft === false) {
+      setFeedback({
+        type: 'error',
+        message: 'Microsoft OAuth is not configured on the server yet. An administrator must configure MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET.',
+      });
+      return;
+    }
+    if (configured && !configured.encryption) {
+      setFeedback({
+        type: 'error',
+        message: 'Credential encryption is not configured on the server. INTEGRATION_CREDENTIALS_ENCRYPTION_KEY is required.',
+      });
+      return;
+    }
+    const returnUrl = typeof window !== 'undefined' ? window.location.pathname + window.location.search : pathname;
+    const relativeUrl = `/api/integrations/outlook/connect?brand=${encodeURIComponent(brand)}&scopeType=user&returnUrl=${encodeURIComponent(returnUrl)}`;
+    const fullUrl = new URL(relativeUrl, window.location.origin).toString();
+    window.location.assign(fullUrl);
+  }
+
+  async function handleSetDefaultMailbox(provider: 'gmail' | 'outlook', id: string) {
+    setSettingDefaultId(id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/user/integrations/${provider}/default`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setFeedback({ type: 'success', message: 'Default sender mailbox updated.' });
+        await loadConnections();
+      } else {
+        setFeedback({ type: 'error', message: data.error || 'Failed to set default account.' });
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Could not reach server to set default account.' });
+    } finally {
+      setSettingDefaultId(null);
+    }
+  }
+
+  async function handleSyncMailbox(provider: 'gmail' | 'outlook', id?: string) {
+    setSyncingId(id || `${provider}-all`);
+    setFeedback(null);
+    try {
+      const url = `/api/user/integrations/${provider}/sync?brand=${encodeURIComponent(brand)}${id ? `&id=${encodeURIComponent(id)}` : ''}`;
+      const res = await fetch(url, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        const msg = data.ingested > 0
+          ? `Synced ${data.ingested} new message${data.ingested === 1 ? '' : 's'} from your inbox!`
+          : `Inbox checked — no new replies from CRM contacts (${data.skipped} messages skipped).`;
+        setFeedback({ type: 'success', message: msg });
+        await loadConnections();
+      } else {
+        setFeedback({ type: 'error', message: data.error || 'Sync could not be completed.' });
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Could not reach server to sync messages.' });
+    } finally {
+      setSyncingId(null);
+    }
+  }
+
+  async function handleTestMailbox(provider: 'gmail' | 'outlook', id: string) {
+    setTestingId(id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/user/integrations/${provider}/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setFeedback({
+          type: 'success',
+          message: provider === 'outlook' ? 'Microsoft Outlook connection verified and active.' : 'Gmail connection verified and active.',
+        });
+        await loadConnections();
+      } else {
+        setFeedback({ type: 'error', message: data.error || 'Verification failed. Reconnection may be required.' });
+        await loadConnections();
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Could not reach server to test connection.' });
+    } finally {
+      setTestingId(null);
+    }
+  }
+
+  async function handleSaveOutlookSignature(id: string) {
+    setSavingOutlookSignatureId(id);
+    setFeedback(null);
+    try {
+      const signatureText = outlookSignatureDrafts[id] ?? '';
+      const res = await fetch('/api/user/integrations/outlook/signature', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, signatureText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        setFeedback({
+          type: 'success',
+          message: data.signatureText ? 'Outlook signature saved.' : 'Outlook signature cleared.',
+        });
+        await loadConnections();
+      } else {
+        setFeedback({ type: 'error', message: data.error || 'Failed to save signature.' });
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Could not reach server to save signature.' });
+    } finally {
+      setSavingOutlookSignatureId(null);
+    }
+  }
+
+  async function handleDisconnectMailbox(provider: 'gmail' | 'outlook', id: string, label?: string) {
+    const accountDesc = label ? ` (${label})` : '';
+    const providerName = provider === 'outlook' ? 'Microsoft Outlook' : 'Google';
+    if (!window.confirm(`Disconnect your ${providerName} account${accountDesc}? You will no longer be able to send or receive emails from this address.`)) {
+      return;
+    }
+    setDisconnectingId(id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/user/integrations/${provider}/disconnect`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) {
+        setFeedback({ type: 'success', message: `${providerName} account disconnected.` });
+        setConnections((prev) => prev.filter((c) => c.id !== id));
+        await loadConnections();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setFeedback({ type: 'error', message: data.error || 'Failed to disconnect account.' });
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Network error while disconnecting.' });
+    } finally {
+      setDisconnectingId(null);
+    }
+  }
 
   function handleConnectGmail() {
     if (configured && !configured.google) {
@@ -371,7 +541,7 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
   }
 
   const isGoogleConnected = gmailConnections.some((c) => c.status === 'active');
-  const isAnyBusy = Boolean(testingId || syncingId || syncingSignatureId || disconnectingId || settingDefaultId);
+  const isAnyBusy = Boolean(testingId || syncingId || syncingSignatureId || savingOutlookSignatureId || disconnectingId || settingDefaultId);
 
   return (
     <Modal opened={opened} onClose={onClose} title={<Title order={4}>My Account & Integrations</Title>} size="md" centered>
@@ -645,6 +815,209 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
                   : configured?.encryption === false
                   ? 'Encryption Key Setup Required'
                   : 'Connect with Google'}
+              </Button>
+            </Stack>
+          </Paper>
+        )}
+
+        <Divider my="xs" />
+
+        <div>
+          <Title order={5} mb={4}>Personal Mailboxes (Microsoft 365 / Outlook)</Title>
+          <Text size="xs" c="dimmed">
+            Connect one or more Microsoft 365, Exchange Online, or Outlook.com accounts to send outreach via Microsoft Graph and sync lead replies automatically.
+          </Text>
+        </div>
+
+        {loading ? (
+          <Group justify="center" py="md">
+            <Loader size="sm" />
+          </Group>
+        ) : outlookConnections.length > 0 ? (
+          <Stack gap="sm">
+            {outlookConnections.map((conn) => {
+              const isConnActive = conn.status === 'active';
+              const isTestingThis = testingId === conn.id;
+              const isSyncingThis = syncingId === conn.id;
+              const isSavingSigThis = savingOutlookSignatureId === conn.id;
+              const isDisconnectingThis = disconnectingId === conn.id;
+              const isSettingDefaultThis = settingDefaultId === conn.id;
+              const sigDraft = outlookSignatureDrafts[conn.id] ?? conn.signatureText ?? '';
+
+              return (
+                <Paper
+                  key={conn.id}
+                  p="sm"
+                  withBorder
+                  radius="sm"
+                  style={{
+                    borderColor: 'var(--gds-border-card, var(--mantine-color-gray-3))',
+                  }}
+                >
+                  <Stack gap="xs">
+                    <Group justify="space-between" align="center">
+                      <Group gap="xs">
+                        <IconBrandWindows size={20} color="var(--color-accent-icon)" />
+                        <div>
+                          <Group gap={6} align="center">
+                            <Text size="sm" fw={600}>
+                              {conn.userEmail || conn.providerAccountLabel || user?.email || 'Connected Outlook Account'}
+                            </Text>
+                            {conn.isDefault && (
+                              <LabelTag tone="info" size="xs" label="Default Sender" />
+                            )}
+                          </Group>
+                          <Text size="xs" c="dimmed">
+                            Verified: {formatRelativeTime(conn.lastVerifiedAt)}
+                          </Text>
+                        </div>
+                      </Group>
+                      <Group gap="xs">
+                        {!conn.isDefault && isConnActive && (
+                          <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            onClick={() => handleSetDefaultMailbox('outlook', conn.id)}
+                            loading={isSettingDefaultThis}
+                            disabled={isAnyBusy}
+                          >
+                            Set as Default
+                          </Button>
+                        )}
+                        <StatusBadge status={isConnActive ? 'success' : 'danger'} size="xs">
+                          {isConnActive ? 'Connected' : conn.status}
+                        </StatusBadge>
+                      </Group>
+                    </Group>
+
+                    {conn.lastSyncError && (
+                      <Text size="xs" c="red">
+                        Error: {conn.lastSyncError}
+                      </Text>
+                    )}
+
+                    <Divider my={4} />
+
+                    <Stack gap={6}>
+                      <Group justify="space-between" align="center">
+                        <Text size="xs" fw={600} c="dimmed">Outlook Signature (Plain Text)</Text>
+                        <Button
+                          size="compact-xs"
+                          variant="subtle"
+                          onClick={() => handleSaveOutlookSignature(conn.id)}
+                          loading={isSavingSigThis}
+                          disabled={isAnyBusy}
+                        >
+                          Save Signature
+                        </Button>
+                      </Group>
+                      <Textarea
+                        size="xs"
+                        minRows={2}
+                        maxRows={4}
+                        autosize
+                        aria-label={`Outlook signature for ${conn.userEmail || 'mailbox'}`}
+                        placeholder="Optional signature appended to outbound Outlook emails…"
+                        value={sigDraft}
+                        onChange={(e) => {
+                          const val = e.currentTarget.value;
+                          setOutlookSignatureDrafts((prev) => ({ ...prev, [conn.id]: val }));
+                        }}
+                      />
+                    </Stack>
+
+                    <Divider my={4} />
+
+                    <Group justify="flex-end" gap="xs">
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconRefresh size={14} />}
+                        onClick={() => handleSyncMailbox('outlook', conn.id)}
+                        loading={isSyncingThis}
+                        disabled={isAnyBusy}
+                      >
+                        Sync Emails Now
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="light"
+                        leftSection={<IconCheck size={14} />}
+                        onClick={() => handleTestMailbox('outlook', conn.id)}
+                        loading={isTestingThis}
+                        disabled={isAnyBusy}
+                      >
+                        Test
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="subtle"
+                        color="red"
+                        leftSection={<IconUnlink size={14} />}
+                        onClick={() => handleDisconnectMailbox('outlook', conn.id, conn.userEmail || conn.providerAccountLabel)}
+                        loading={isDisconnectingThis}
+                        disabled={isAnyBusy}
+                      >
+                        Disconnect
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Paper>
+              );
+            })}
+
+            <Button
+              size="xs"
+              variant="light"
+              leftSection={<IconPlus size={14} />}
+              onClick={handleConnectOutlook}
+              disabled={configured?.microsoft === false || configured?.encryption === false || isAnyBusy}
+            >
+              + Connect another Microsoft Account
+            </Button>
+          </Stack>
+        ) : (
+          <Paper p="sm" withBorder radius="sm">
+            <Stack gap="xs">
+              <Group justify="space-between" align="center">
+                <Group gap="xs">
+                  <IconBrandWindows size={20} color="var(--color-text-muted)" />
+                  <div>
+                    <Text size="sm" fw={500}>Microsoft 365 / Outlook</Text>
+                    <Text size="xs" c="dimmed">Not connected</Text>
+                  </div>
+                </Group>
+                <StatusBadge status="neutral" size="xs">Not Connected</StatusBadge>
+              </Group>
+
+              {configured?.microsoft === false && (
+                <InlineAlert
+                  severity="warning"
+                  title="Microsoft OAuth Setup Required"
+                  message="Server environment requires MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET before Outlook accounts can be connected."
+                />
+              )}
+
+              {configured?.microsoft && configured?.encryption === false && (
+                <InlineAlert
+                  severity="warning"
+                  title="Encryption Key Required"
+                  message="Credential encryption key is missing in this deployment environment."
+                />
+              )}
+
+              <Button
+                size="sm"
+                leftSection={<IconMail size={16} />}
+                onClick={handleConnectOutlook}
+                mt="xs"
+                disabled={configured?.microsoft === false || configured?.encryption === false}
+              >
+                {configured?.microsoft === false
+                  ? 'Microsoft OAuth Setup Required'
+                  : configured?.encryption === false
+                  ? 'Encryption Key Setup Required'
+                  : 'Connect with Microsoft'}
               </Button>
             </Stack>
           </Paper>

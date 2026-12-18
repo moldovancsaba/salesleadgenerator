@@ -196,6 +196,7 @@ export function InboxClient({
   const [checkedThreadIds, setCheckedThreadIds] = useState<string[]>([]);
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [senderIdentities, setSenderIdentities] = useState<SenderIdentityOption[]>([]);
+  const [connectedMailProviders, setConnectedMailProviders] = useState<Array<'gmail' | 'outlook'>>([]);
   const [selectedSenderEmail, setSelectedSenderEmail] = useState<string | null>(null);
   const [userSignatureText, setUserSignatureText] = useState<string>('');
   const [syncingSignature, setSyncingSignature] = useState(false);
@@ -283,6 +284,7 @@ export function InboxClient({
         body: JSON.stringify({
           draftId: activeDraft.draftId,
           externalDraftId: activeDraft.externalDraftId,
+          sourceProvider: activeDraft.sourceProvider,
           connectionId: activeDraft.connectionId,
           to: unchanged ? activeDraft.to : draftTo,
           cc: unchanged ? activeDraft.cc : draftCc,
@@ -299,9 +301,13 @@ export function InboxClient({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Failed to send Gmail draft');
+        throw new Error(data.error || 'Failed to send draft');
       }
-      setDraftSuccess(`Draft sent through Google (${draftSenderEmail || activeDraft.senderEmail}).`);
+      const sentViaLabel =
+        data.provider === 'outlook' || activeDraft.sourceProvider === 'outlook'
+          ? 'Microsoft Outlook'
+          : 'Google';
+      setDraftSuccess(`Draft sent through ${sentViaLabel} (${draftSenderEmail || activeDraft.senderEmail}).`);
       setGmailDrafts((prev) => {
         const remaining = prev.filter((d) => d.draftId !== activeDraft.draftId);
         setSelectedDraftId(remaining[0]?.draftId || null);
@@ -336,12 +342,16 @@ export function InboxClient({
           );
         }
         if (intRes?.connections && Array.isArray(intRes.connections)) {
-          const activeGmails = intRes.connections.filter(
-            (c: any) => c.provider === 'gmail' && c.status === 'active'
+          const activeMailboxes = intRes.connections.filter(
+            (c: any) => (c.provider === 'gmail' || c.provider === 'outlook') && c.status === 'active'
           );
+          const providerSet = new Set<'gmail' | 'outlook'>();
           const options: SenderIdentityOption[] = [];
           const seenEmails = new Set<string>();
-          for (const conn of activeGmails) {
+          for (const conn of activeMailboxes) {
+            const connProvider: 'gmail' | 'outlook' = conn.provider === 'outlook' ? 'outlook' : 'gmail';
+            providerSet.add(connProvider);
+            const providerSuffix = connProvider === 'outlook' ? ' [Outlook]' : '';
             const primaryEmail = (conn.userEmail || conn.providerAccountLabel || '').trim().toLowerCase();
             const sendAsMap = conn.sendAsSignatures && typeof conn.sendAsSignatures === 'object' ? conn.sendAsSignatures : {};
             const sendAsEntries = Object.values(sendAsMap) as Array<{
@@ -357,7 +367,7 @@ export function InboxClient({
                 seenEmails.add(email);
                 options.push({
                   value: email,
-                  label: entry.displayName ? `${entry.displayName} <${email}>` : email,
+                  label: entry.displayName ? `${entry.displayName} <${email}>${providerSuffix}` : `${email}${providerSuffix}`,
                   connectionId: conn.id,
                   signatureText: entry.signatureText ?? conn.signatureText ?? '',
                 });
@@ -367,14 +377,15 @@ export function InboxClient({
               seenEmails.add(primaryEmail);
               options.push({
                 value: primaryEmail,
-                label: `${primaryEmail}${conn.isDefault ? ' (Default)' : ''}`,
+                label: `${primaryEmail}${providerSuffix}${conn.isDefault ? ' (Default)' : ''}`,
                 connectionId: conn.id,
                 signatureText: conn.signatureText || '',
               });
             }
           }
+          setConnectedMailProviders(Array.from(providerSet));
           setSenderIdentities(options);
-          const defaultConn = activeGmails.find((c: any) => c.isDefault) || activeGmails[0];
+          const defaultConn = activeMailboxes.find((c: any) => c.isDefault) || activeMailboxes[0];
           const defaultEmail = (defaultConn?.userEmail || defaultConn?.providerAccountLabel || '').trim().toLowerCase();
           const chosen = options.find((o) => o.value === defaultEmail) || options[0];
           if (chosen) {
@@ -502,25 +513,40 @@ export function InboxClient({
     setSyncingGmail(true);
     setSyncNotice(null);
     try {
-      const res = await fetch(`/api/user/integrations/gmail/sync?brand=${encodeURIComponent(brand)}`, {
-        method: 'POST',
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
-        const msg = data.ingested > 0
-          ? `Synced ${data.ingested} new message${data.ingested === 1 ? '' : 's'} from your Gmail inbox.`
-          : 'Gmail inbox checked — no new correspondence found.';
+      const providersToSync: Array<'gmail' | 'outlook'> =
+        connectedMailProviders.length > 0 ? connectedMailProviders : ['gmail'];
+      let totalIngested = 0;
+      let anySuccess = false;
+      let lastError = '';
+
+      for (const prov of providersToSync) {
+        const res = await fetch(`/api/user/integrations/${prov}/sync?brand=${encodeURIComponent(brand)}`, {
+          method: 'POST',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          anySuccess = true;
+          totalIngested += Number(data.ingested || 0);
+        } else if (data.error) {
+          lastError = data.error;
+        }
+      }
+
+      if (anySuccess) {
+        const msg = totalIngested > 0
+          ? `Synced ${totalIngested} new message${totalIngested === 1 ? '' : 's'} from your connected mailbox.`
+          : 'Mailbox checked — no new correspondence found.';
         setSyncNotice({ message: msg, color: 'teal' });
         loadThreads();
         void loadDrafts();
       } else {
-        const errorText = data.error === 'invalid_grant'
-          ? 'Google authorization has expired or was revoked. Please reconnect your account in Email & Integrations.'
-          : (data.error || 'Connect Gmail in Email & Integrations to sync correspondence.');
+        const errorText = lastError === 'invalid_grant'
+          ? 'Mailbox authorization has expired or was revoked. Please reconnect your account in Email & Integrations.'
+          : (lastError || 'Connect Google or Microsoft Outlook in Email & Integrations to sync correspondence.');
         setSyncNotice({ message: errorText, color: 'red' });
       }
     } catch {
-      setSyncNotice({ message: 'Could not reach server to sync Gmail.', color: 'red' });
+      setSyncNotice({ message: 'Could not reach server to sync mailbox.', color: 'red' });
     } finally {
       setSyncingGmail(false);
     }
@@ -1212,7 +1238,7 @@ export function InboxClient({
                   Gmail not connected
                 </Text>
                 <Text size="xs" c="dimmed" ta="center" mt={4}>
-                  Connect your Google account in Email &amp; Integrations to review and send Gmail Drafts.
+                  Connect your Google or Microsoft Outlook account in Email &amp; Integrations to review and send mailbox Drafts.
                 </Text>
               </Flex>
             ) : (
@@ -1232,7 +1258,7 @@ export function InboxClient({
                   return (
                     <Flex direction="column" justify="center" align="center" p="xl" h={200}>
                       <Text size="sm" c="dimmed" ta="center">
-                        No unsent Gmail drafts found.
+                        No unsent mailbox drafts found.
                       </Text>
                     </Flex>
                   );
@@ -1273,7 +1299,10 @@ export function InboxClient({
                           </Text>
                           <Group gap={4} wrap="wrap">
                             <LabelTag size="xs" tone="warning" label="Draft" />
-                            {d.sourceProvider && d.sourceProvider !== 'gmail' && (
+                            {d.sourceProvider === 'outlook' && (
+                              <LabelTag size="xs" tone="info" label="Outlook" />
+                            )}
+                            {d.sourceProvider && d.sourceProvider !== 'gmail' && d.sourceProvider !== 'outlook' && (
                               <LabelTag size="xs" tone="info" label={`Assistant: ${d.sourceProvider}`} />
                             )}
                             {d.meetingTitle && (

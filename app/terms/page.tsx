@@ -74,11 +74,11 @@ export default function TermsOfServicePage() {
           <Box id="mailbox-authorization">
             <Title order={3} size="h4" mb="xs">3. Mailbox Authorization &amp; External Integrations</Title>
             <Text size="sm" c="dimmed" lh={1.6} mb="sm">
-              When you connect an external email account (such as Google / Gmail) to Sales Lead Generator:
+              When you connect an external email account (such as Google / Gmail or Microsoft 365 / Outlook) to Sales Lead Generator:
             </Text>
             <List size="sm" spacing="xs" icon={<ThemeIcon size={18} radius="xl" color="indigo" variant="light"><IconCheck size={12} /></ThemeIcon>}>
               <List.Item>
-                <Text size="sm"><strong>Outbound Sending Authorization:</strong> You grant Sales Lead Generator express authorization to send 1:1 sales outreach emails and automated sequence follow-up messages on your behalf, originating from your authenticated email address via the official Gmail REST API.</Text>
+                <Text size="sm"><strong>Outbound Sending Authorization:</strong> You grant Sales Lead Generator express authorization to send 1:1 sales outreach emails and automated sequence follow-up messages on your behalf, originating from your authenticated email address via the official Gmail REST API or Microsoft Graph API.</Text>
               </List.Item>
               <List.Item>
                 <Text size="sm"><strong>Inbound Reply Synchronization:</strong> You authorize the Service to inspect incoming messages matching registered CRM leads and contacts to maintain accurate conversation timelines.</Text>

@@ -1,4 +1,4 @@
-# HANDOVER — Sales Lead Generator (`v2.4.427`)
+# HANDOVER — Sales Lead Generator (`v2.4.428`)
 
 **Date:** 2026-12-18  
 **Owner:** `moldovancsaba` (`moldovancsaba@gmail.com`)  
@@ -12,9 +12,9 @@
 
 Sales Lead Generator (Sales Haho) is a multi-tenant Next.js 16 App Router B2B sales workspace and execution platform operating across runtime-registered client workspaces (`sport-listing`, `seyu`, `dvsc`, `racket-land`, `vegas`, `egm`, plus any workspace created or slug-renamed in `/admin/clients` with instant auto-slug onboarding, non-destructive slug renaming that preserves `dbCollection` and cascades workspace records, automatic `company_settings`/`sso_user_access`/`prompts` provisioning, 1-tap built-in registry sync, and full user access & deletion lifecycle management in `/admin/users`).
 
-### Core Production Capabilities (`v2.4.427`)
-- **Daily Execution (`/today/[brand]`):** Native outreach action queue, editable sequence Approval Drafts, manual `wa.me` tasks, personal unread Gmail summary tile, and connected **Asana** assigned open to-dos.
-- **3-Pane Communication Center (`/inbox/[brand]`):** Strict per-user mailbox isolation (`From`/`To` participant MongoDB pushdown), paginated chronological Gmail sync, `sendAs` alias signatures, CRM Lead badges, and **Gmail Drafts + external Meeting-Assistant webhook drafts** (`POST /api/webhooks/meeting-assistant`) with deduplication and mandatory human review before Google dispatch.
+### Core Production Capabilities (`v2.4.428`)
+- **Daily Execution (`/today/[brand]`):** Native outreach action queue, editable sequence Approval Drafts, manual `wa.me` tasks, personal unread mailbox summary tile, and connected **Asana** assigned open to-dos.
+- **3-Pane Communication Center (`/inbox/[brand]`):** Strict per-user mailbox isolation (`From`/`To` participant MongoDB pushdown), paginated chronological **Google / Gmail** and **Microsoft 365 / Outlook** sync, `sendAs` alias & custom Outlook signatures, CRM Lead badges, and **Gmail Drafts, Outlook Drafts, + external Meeting-Assistant webhook drafts** (`POST /api/webhooks/meeting-assistant`) with deduplication and mandatory human review before dispatch.
 - **Pipeline, Contacts & Accounts (`/sales/[brand]`, `/contacts/[brand]`, `/accounts/[brand]`):** Container-first Kanban drag-and-drop, bulk sequence enrollment, un-capped server-paginated Contacts directory, per-person landing-page consent tracking, and multi-CRM CSV/TSV Import/Export (Apollo, HubSpot, Salesforce, Pipedrive, Google Sheets).
 - **Visual Sequences & Omnichannel Outreach (`/outreach/cadences/[brand]`, `/documents/[brand]`):** Connected visual sequence builder with Decision Gates (reply vs timeout branching), incomplete-branch activation guard, Document Library binary attachments (RFC 2046 `multipart/mixed` Gmail MIME + Resend), assigned-rep Google mailbox sequence sending, and **Meta WhatsApp Business Cloud / Twilio WhatsApp** opt-in messaging with signed inbound reply routing (`/api/webhooks/whatsapp`).
 - **CRM & Workspace Integrations (`/salessettings/[client]/integrations`):** Google Calendar, Gmail, Google Contacts, Calendly, **Apollo.io** (`x-api-key` health/entitlements + search/import), **Pipedrive CRM** (`x-api-token` idempotent Org/Person/Deal/Activity sync wired to Kanban stage moves & outreach), **WhatsApp Business**, and copy-ready **Meeting-Assistant Follow-Up Draft Webhook** endpoint URLs.
@@ -54,6 +54,7 @@ Pushing to `main` deploys automatically to Vercel Production (`https://sales.hah
 
 ### One-Time Production Environment Checklist (Vercel Settings)
 - `CRON_SECRET`, `INTEGRATION_CREDENTIALS_ENCRYPTION_KEY`, `RESEND_API_KEY`, `GOOGLE_OAUTH_*`, and `MEETING_ASSISTANT_WEBHOOK_SECRET` are provisioned in Vercel Production (live readiness badges visible on `/admin/operations`).
+- Set `MICROSOFT_OAUTH_CLIENT_ID` and `MICROSOFT_OAUTH_CLIENT_SECRET` (plus optional `MICROSOFT_OAUTH_REDIRECT_URI=https://sales.haho.ai/api/integrations/oauth/callback`; defaults automatically from `APP_URL`) in Vercel Production from a Microsoft Entra ID (Azure AD) App Registration to activate live **"Connect with Microsoft"** buttons for Microsoft 365 / Outlook clients (`#388`). Until set, the UI displays an honest `"Microsoft OAuth Setup Required"` disabled state (Rule 7).
 - Built-in hourly health & cron degradation email alerting (`/api/admin/health-alert-tick` at `55 * * * *`) automatically emails `SSO_SUPER_ADMIN_EMAILS` via Resend on degradation or recovery; an external uptime monitor against `GET https://sales.haho.ai/api/health` remains optional defense-in-depth.
 - Set `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY` only if enabling native Android Google Wallet passes (`#345`; Apple Wallet `.pkpass` and universal SVG QR badges work without it).
 

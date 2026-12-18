@@ -9,10 +9,13 @@ export type IntegrationProvider =
   | 'google_calendar'
   | 'gmail'
   | 'google_contacts'
+  | 'outlook'
   | 'calendly'
   | 'apollo'
   | 'pipedrive'
   | 'whatsapp_business';
+export type OAuthIntegrationProvider = 'google_calendar' | 'gmail' | 'google_contacts' | 'outlook';
+export type MailboxIntegrationProvider = 'gmail' | 'outlook';
 export type IntegrationAuthMethod = 'oauth2' | 'api_key';
 export type IntegrationStatus = 'active' | 'expired' | 'revoked' | 'error';
 
@@ -59,9 +62,14 @@ export type IntegrationConnection = {
   >;
 };
 
-export const OAUTH_PROVIDERS: IntegrationProvider[] = ['google_calendar', 'gmail', 'google_contacts'];
+export const OAUTH_PROVIDERS: IntegrationProvider[] = ['google_calendar', 'gmail', 'google_contacts', 'outlook'];
+export const MAILBOX_PROVIDERS: MailboxIntegrationProvider[] = ['gmail', 'outlook'];
 export const API_KEY_PROVIDERS: IntegrationProvider[] = ['calendly', 'apollo', 'pipedrive', 'whatsapp_business'];
 export const ALL_PROVIDERS: IntegrationProvider[] = [...OAUTH_PROVIDERS, ...API_KEY_PROVIDERS];
+
+export function isMailboxProvider(value: unknown): value is MailboxIntegrationProvider {
+  return value === 'gmail' || value === 'outlook';
+}
 
 export function isKnownProvider(value: unknown): value is IntegrationProvider {
   return typeof value === 'string' && (ALL_PROVIDERS as string[]).includes(value);
@@ -78,8 +86,9 @@ export function authMethodForProvider(provider: IntegrationProvider): Integratio
 type OAuthProviderConfig = {
   authorizeUrl: string;
   tokenUrl: string;
-  revokeUrl: string;
+  revokeUrl?: string;
   tokenInfoUrl: string;
+  tokenInfoAuthStyle?: 'query' | 'bearer';
   scopes: string[];
 };
 
@@ -103,13 +112,17 @@ const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 // never requests (least-privilege, issue #217 §17) and would 403 a
 // perfectly valid calendar-only token.
 const GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
+const MICROSOFT_AUTHORIZE_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
+const MICROSOFT_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
+const MICROSOFT_GRAPH_ME_URL = 'https://graph.microsoft.com/v1.0/me?$select=id,displayName,mail,userPrincipalName';
 
-export const OAUTH_PROVIDER_CONFIG: Record<'google_calendar' | 'gmail' | 'google_contacts', OAuthProviderConfig> = {
+export const OAUTH_PROVIDER_CONFIG: Record<OAuthIntegrationProvider, OAuthProviderConfig> = {
   google_calendar: {
     authorizeUrl: GOOGLE_AUTHORIZE_URL,
     tokenUrl: GOOGLE_TOKEN_URL,
     revokeUrl: GOOGLE_REVOKE_URL,
     tokenInfoUrl: GOOGLE_TOKENINFO_URL,
+    tokenInfoAuthStyle: 'query',
     scopes: ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.freebusy', 'https://www.googleapis.com/auth/userinfo.email'],
   },
   gmail: {
@@ -117,6 +130,7 @@ export const OAUTH_PROVIDER_CONFIG: Record<'google_calendar' | 'gmail' | 'google
     tokenUrl: GOOGLE_TOKEN_URL,
     revokeUrl: GOOGLE_REVOKE_URL,
     tokenInfoUrl: GOOGLE_TOKENINFO_URL,
+    tokenInfoAuthStyle: 'query',
     scopes: [
       'https://www.googleapis.com/auth/gmail.readonly',
       'https://www.googleapis.com/auth/gmail.send',
@@ -129,7 +143,24 @@ export const OAUTH_PROVIDER_CONFIG: Record<'google_calendar' | 'gmail' | 'google
     tokenUrl: GOOGLE_TOKEN_URL,
     revokeUrl: GOOGLE_REVOKE_URL,
     tokenInfoUrl: GOOGLE_TOKENINFO_URL,
+    tokenInfoAuthStyle: 'query',
     scopes: ['https://www.googleapis.com/auth/contacts.readonly', 'https://www.googleapis.com/auth/userinfo.email'],
+  },
+  outlook: {
+    authorizeUrl: MICROSOFT_AUTHORIZE_URL,
+    tokenUrl: MICROSOFT_TOKEN_URL,
+    tokenInfoUrl: MICROSOFT_GRAPH_ME_URL,
+    tokenInfoAuthStyle: 'bearer',
+    scopes: [
+      'openid',
+      'email',
+      'profile',
+      'offline_access',
+      'User.Read',
+      'Mail.Read',
+      'Mail.ReadWrite',
+      'Mail.Send',
+    ],
   },
 };
 
@@ -178,7 +209,7 @@ export function buildApiKeyVerifyHeaders(cfg: ApiKeyProviderConfig, apiKey: stri
 
 export function oauthConfigFor(provider: IntegrationProvider): OAuthProviderConfig | null {
   if (!isOAuthProvider(provider)) return null;
-  return OAUTH_PROVIDER_CONFIG[provider as 'google_calendar' | 'gmail' | 'google_contacts'];
+  return OAUTH_PROVIDER_CONFIG[provider as OAuthIntegrationProvider] || null;
 }
 
 export function apiKeyConfigFor(provider: IntegrationProvider): ApiKeyProviderConfig | null {
@@ -186,8 +217,8 @@ export function apiKeyConfigFor(provider: IntegrationProvider): ApiKeyProviderCo
   return API_KEY_PROVIDER_CONFIG[provider as 'calendly' | 'apollo' | 'pipedrive' | 'whatsapp_business'] || null;
 }
 
-export function buildGoogleAuthorizeUrl(params: {
-  provider: 'google_calendar' | 'gmail' | 'google_contacts';
+export function buildOAuthAuthorizeUrl(params: {
+  provider: OAuthIntegrationProvider;
   clientId: string;
   redirectUri: string;
   state: string;
@@ -202,18 +233,34 @@ export function buildGoogleAuthorizeUrl(params: {
   url.searchParams.set('state', params.state);
   url.searchParams.set('code_challenge', params.codeChallenge);
   url.searchParams.set('code_challenge_method', 'S256');
-  // access_type=offline + prompt=select_account consent guarantees:
-  // 1. Google renders the account chooser so reps can connect multiple accounts (issue 252)
-  // 2. A refresh_token is returned on every connect/reconnect flow
-  url.searchParams.set('access_type', 'offline');
-  url.searchParams.set('prompt', 'select_account consent');
+  if (params.provider === 'outlook') {
+    url.searchParams.set('response_mode', 'query');
+    url.searchParams.set('prompt', 'select_account');
+  } else {
+    // access_type=offline + prompt=select_account consent guarantees:
+    // 1. Google renders the account chooser so reps can connect multiple accounts (issue 252)
+    // 2. A refresh_token is returned on every connect/reconnect flow
+    url.searchParams.set('access_type', 'offline');
+    url.searchParams.set('prompt', 'select_account consent');
+  }
   return url.toString();
+}
+
+export function buildGoogleAuthorizeUrl(params: {
+  provider: 'google_calendar' | 'gmail' | 'google_contacts';
+  clientId: string;
+  redirectUri: string;
+  state: string;
+  codeChallenge: string;
+}): string {
+  return buildOAuthAuthorizeUrl(params);
 }
 
 export const PROVIDER_LABELS: Record<IntegrationProvider, string> = {
   google_calendar: 'Google Calendar',
   gmail: 'Gmail',
   google_contacts: 'Google Contacts',
+  outlook: 'Microsoft Outlook',
   calendly: 'Calendly',
   apollo: 'Apollo.io',
   pipedrive: 'Pipedrive CRM',

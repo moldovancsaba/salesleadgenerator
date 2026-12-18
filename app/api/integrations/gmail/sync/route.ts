@@ -3,6 +3,7 @@ import clientPromise, { isMongoConfigured } from '../../../../../lib/mongodb';
 import { requireCronOrApiKey, requireApiKey } from '../../../../../lib/api-auth';
 import { getAllBrandConfigs } from '../../../../lib/brand';
 import { pollGmailForBrand } from '../../../../lib/gmail-sync-store';
+import { pollOutlookForBrand } from '../../../../lib/outlook-sync-store';
 import { runWithCronHeartbeat } from '../../../../../lib/cron-heartbeats';
 
 export const maxDuration = 300;
@@ -44,12 +45,20 @@ async function runSync() {
     for (const brand of Object.keys(allBrandConfigs)) {
       processed++;
       try {
-        const result = await pollGmailForBrand(db, brand, TENANT_ID);
-        ingested += result.ingested;
-        skipped += result.skipped;
-        if (result.failure) failures.push({ brand, reason: result.failure });
+        const gmailResult = await pollGmailForBrand(db, brand, TENANT_ID);
+        ingested += gmailResult.ingested;
+        skipped += gmailResult.skipped;
+        if (gmailResult.failure) failures.push({ brand, reason: gmailResult.failure });
       } catch (error: any) {
         failures.push({ brand, reason: error?.message || 'unexpected_error' });
+      }
+      try {
+        const outlookResult = await pollOutlookForBrand(db, brand, TENANT_ID);
+        ingested += outlookResult.ingested;
+        skipped += outlookResult.skipped;
+        if (outlookResult.failure) failures.push({ brand, reason: `outlook:${outlookResult.failure}` });
+      } catch (error: any) {
+        failures.push({ brand, reason: `outlook:${error?.message || 'unexpected_error'}` });
       }
     }
 

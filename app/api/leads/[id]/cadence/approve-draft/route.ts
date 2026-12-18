@@ -5,7 +5,7 @@ import { getBrandConfig, resolveBrand, type Brand } from '@/app/lib/brand';
 import { requireBrandAccessApi } from '@/lib/require-brand-access-api';
 import { getTenantId, tenantFilter } from '@/lib/tenant';
 import { resolveSessionFromIdToken } from '@/lib/session';
-import { getUserConnection } from '@/app/lib/integration-store';
+import { getUserConnection, getPreferredUserMailConnection } from '@/app/lib/integration-store';
 import { isResendSendConfigured, sendManualEmail, type LeadForSend } from '@/lib/outreach-send';
 import { completeTaskStep, type ActiveCadence } from '@/lib/cadences';
 import { syncLeadWithPipedrive } from '@/lib/pipedrive-sync';
@@ -75,12 +75,16 @@ export async function POST(
         ? body.senderEmail.trim()
         : claims?.email;
 
-    let hasActiveGmail = false;
+    let hasActiveMailbox = false;
     if (senderUserId) {
-      const userConn = await getUserConnection(db, senderUserId, 'gmail', senderEmail);
-      hasActiveGmail = userConn?.status === 'active';
+      const userConn =
+        typeof getPreferredUserMailConnection === 'function'
+          ? (await getPreferredUserMailConnection(db, senderUserId, senderEmail)) ??
+            (await getUserConnection(db, senderUserId, 'gmail', senderEmail))
+          : await getUserConnection(db, senderUserId, 'gmail', senderEmail);
+      hasActiveMailbox = userConn?.status === 'active';
     }
-    if (!hasActiveGmail && !isResendSendConfigured()) {
+    if (!hasActiveMailbox && !isResendSendConfigured()) {
       return NextResponse.json(
         { error: 'Email sending is not configured for this environment' },
         { status: 503 }

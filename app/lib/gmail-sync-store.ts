@@ -711,13 +711,15 @@ export async function getGmailSyncHealth(
   try {
     let connections: IntegrationConnection[] = [];
     if (options.userId) {
-      connections = await listActiveUserConnections(db, options.userId, 'gmail');
+      const gmailConns = await listActiveUserConnections(db, options.userId, 'gmail');
+      const outlookConns = await listActiveUserConnections(db, options.userId, 'outlook');
+      connections = [...gmailConns, ...outlookConns];
       if (connections.length === 0) {
         // Check if user has a non-active (expired/error) connection so we distinguish failed vs disconnected
         const anyUserConns = await db
           .collection('integration_connections')
           .find({
-            provider: 'gmail',
+            provider: { $in: ['gmail', 'outlook'] },
             status: { $ne: 'revoked' },
             $or: [
               { userId: options.userId },
@@ -740,8 +742,9 @@ export async function getGmailSyncHealth(
         }
       }
     } else {
-      const brandConn = await getActiveConnectionByProvider(db, brand, tenantId, 'gmail');
-      if (brandConn) connections = [brandConn];
+      const brandGmail = await getActiveConnectionByProvider(db, brand, tenantId, 'gmail');
+      const brandOutlook = await getActiveConnectionByProvider(db, brand, tenantId, 'outlook');
+      connections = [brandGmail, brandOutlook].filter((c): c is IntegrationConnection => Boolean(c));
     }
 
     if (connections.length === 0) {

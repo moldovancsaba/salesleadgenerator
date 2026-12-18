@@ -1,5 +1,20 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.428
+
+### Feature: Native Microsoft 365 / Outlook OAuth 2.0 Mailbox Integration, Graph MIME Send, 2-Way Sync, And Drafts Parity (Issue #388)
+
+- **Added (`lib/integration-connections.ts`, `app/lib/integration-store.ts`, `app/api/integrations/[provider]/connect/route.ts`, `app/api/integrations/oauth/callback/route.ts`, `app/api/user/integrations/route.ts`, `app/api/integrations/connections/route.ts`, `app/api/user/integrations/[provider]/signature/route.ts`):**
+  - Registered `'outlook'` (`Microsoft Outlook`) as a first-class OAuth 2.0 PKCE provider on Microsoft Identity Platform v2.0 (`https://login.microsoftonline.com/common/oauth2/v2.0/authorize` and `/token`) supporting work/school Microsoft 365 and personal Outlook.com accounts with scopes `openid email profile offline_access User.Read Mail.Read Mail.ReadWrite Mail.Send`.
+  - Generalized credential refresh (`getValidCredential`), Bearer-authenticated profile verification (`GET https://graph.microsoft.com/v1.0/me` in `testConnection`), local revocation (`disconnectConnection`), cross-provider default sender selection (`getPreferredUserMailConnection`), and custom plain-text signature persistence (`POST /api/user/integrations/outlook/signature`).
+  - Uses `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`, and `MICROSOFT_OAUTH_REDIRECT_URI` (defaulting to `${APP_URL}/api/integrations/oauth/callback`), and disables connect buttons with an explicit setup notice when unconfigured (`AGENTS.md` Rule 7).
+- **Outbound & 2-Way Sync (`lib/outlook-send.ts`, `app/lib/outlook-sync-store.ts`, `lib/outlook-drafts.ts`, `lib/outreach-send.ts`, `app/api/outreach-send/route.ts`, `app/api/leads/[id]/cadence/approve-draft/route.ts`, `app/lib/inbox-store.ts`, `app/lib/gmail-sync-store.ts`, `app/api/user/integrations/[provider]/sync/route.ts`, `app/api/integrations/gmail/sync/route.ts`, `app/api/inbox/[brand]/drafts/route.ts`):**
+  - Added `sendOutlookMimeMessage()` dispatching Base64-encoded RFC 2822 MIME messages (`buildRfc2822Message()`) via `POST https://graph.microsoft.com/v1.0/me/sendMail` (`Content-Type: text/plain`), preserving `Message-ID`, `In-Reply-To`, `References`, signatures, and `multipart/mixed` Document Library attachments while saving automatically to Outlook Sent Items across 1:1 Compose, Inbox replies, sequence approval drafts, and automated cadence steps.
+  - Added `pollSingleOutlookConnection()`, `pollOutlookForBrand()`, and `pollUserOutlook()` polling `GET https://graph.microsoft.com/v1.0/me/messages` (`$filter=receivedDateTime ge ...`, `$orderby=receivedDateTime asc`) on demand and in the hourly `5 * * * *` cron, enforcing `INTERNAL_COMPANY_DOMAINS` shielding, strict per-user mailbox isolation in `/inbox/[brand]`, CRM `matchReplyToLeads`, contact harvesting, and automatic cadence stop-on-reply (`applyInboundReplyToLeadSequence`).
+  - Added `listUserOutlookDrafts()` and `sendUserOutlookDraft()` so Outlook Drafts appear, match CRM leads, and can be edited and sent from `/inbox/[brand]` alongside Gmail Drafts and meeting-assistant drafts.
+- **UI & Docs (`app/components/UserSettingsModal.tsx`, `app/outreach/compose-modal.tsx`, `app/inbox/[brand]/inbox-client.tsx`, `app/salessettings/[client]/integrations/integrations-client.tsx`, `app/api/admin/operations/route.ts`, `.env.example`, `docs/USER_EMAIL_INTEGRATION_SPEC.md`, `docs/PRIVACY_POLICY.md`, `docs/TERMS_OF_SERVICE.md`):** Added Microsoft 365 / Outlook account management + signature editor in My Account & Integrations, unified Gmail + Outlook sender selector (`Send via Outlook`) in Outreach Compose and Inbox, and `microsoft_oauth` readiness badge in Admin Operations.
+- **Tests:** Added `tests/lib/outlook-integration.test.ts` and Microsoft Outlook PKCE integration tests in `tests/integration/integrations.integration.test.ts`.
+
 ## 2.4.427
 
 ### UI & Brand: Complete Design System v1.0 Across All Logged-In Surfaces, GDS/Mantine Primitives, Kanban & Legal Pages (Issue #387)

@@ -2,7 +2,7 @@ import type { Db } from 'mongodb';
 import { encryptCredentials, decryptCredentials } from '../../lib/integration-crypto';
 import {
   type IntegrationConnection, type IntegrationProvider, type IntegrationStatus,
-  oauthConfigFor, apiKeyConfigFor, buildApiKeyVerifyHeaders,
+  oauthConfigFor, apiKeyConfigFor, buildApiKeyVerifyHeaders, isMailboxProvider, MAILBOX_PROVIDERS,
 } from '../../lib/integration-connections';
 import { fetchWithRetry } from '../../lib/integration-http';
 import { resolveLinkedUserIdentities } from '../../lib/sso-access';
@@ -13,6 +13,10 @@ const GOOGLE_OAUTH_CLIENT_ID = process.env.GOOGLE_OAUTH_CLIENT_ID || '';
 const GOOGLE_OAUTH_CLIENT_SECRET = process.env.GOOGLE_OAUTH_CLIENT_SECRET || '';
 const GOOGLE_OAUTH_REDIRECT_URI = process.env.GOOGLE_OAUTH_REDIRECT_URI || '';
 
+const MICROSOFT_OAUTH_CLIENT_ID = process.env.MICROSOFT_OAUTH_CLIENT_ID || '';
+const MICROSOFT_OAUTH_CLIENT_SECRET = process.env.MICROSOFT_OAUTH_CLIENT_SECRET || '';
+const MICROSOFT_OAUTH_REDIRECT_URI = process.env.MICROSOFT_OAUTH_REDIRECT_URI || '';
+
 export function isGoogleOAuthConfigured(): boolean {
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET || GOOGLE_OAUTH_CLIENT_SECRET;
@@ -20,7 +24,51 @@ export function isGoogleOAuthConfigured(): boolean {
   return Boolean(clientId && clientSecret && redirectUri);
 }
 
-export { GOOGLE_OAUTH_CLIENT_ID, GOOGLE_OAUTH_CLIENT_SECRET, GOOGLE_OAUTH_REDIRECT_URI };
+export function resolveMicrosoftRedirectUri(fallbackOrigin?: string): string {
+  const explicit = (process.env.MICROSOFT_OAUTH_REDIRECT_URI || MICROSOFT_OAUTH_REDIRECT_URI).trim();
+  if (explicit) return explicit;
+  const appUrl = (process.env.APP_URL || fallbackOrigin || '').trim().replace(/\/$/, '');
+  return appUrl ? `${appUrl}/api/integrations/oauth/callback` : '';
+}
+
+export function isMicrosoftOAuthConfigured(fallbackOrigin?: string): boolean {
+  const clientId = (process.env.MICROSOFT_OAUTH_CLIENT_ID || MICROSOFT_OAUTH_CLIENT_ID).trim();
+  const clientSecret = (process.env.MICROSOFT_OAUTH_CLIENT_SECRET || MICROSOFT_OAUTH_CLIENT_SECRET).trim();
+  const redirectUri = resolveMicrosoftRedirectUri(fallbackOrigin);
+  return Boolean(clientId && clientSecret && redirectUri);
+}
+
+export function isOAuthProviderConfigured(provider: IntegrationProvider, fallbackOrigin?: string): boolean {
+  if (provider === 'outlook') return isMicrosoftOAuthConfigured(fallbackOrigin);
+  return isGoogleOAuthConfigured();
+}
+
+export function getOAuthClientCredentials(
+  provider: IntegrationProvider,
+  fallbackOrigin?: string
+): { clientId: string; clientSecret: string; redirectUri: string } {
+  if (provider === 'outlook') {
+    return {
+      clientId: (process.env.MICROSOFT_OAUTH_CLIENT_ID || MICROSOFT_OAUTH_CLIENT_ID).trim(),
+      clientSecret: (process.env.MICROSOFT_OAUTH_CLIENT_SECRET || MICROSOFT_OAUTH_CLIENT_SECRET).trim(),
+      redirectUri: resolveMicrosoftRedirectUri(fallbackOrigin),
+    };
+  }
+  return {
+    clientId: process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET || GOOGLE_OAUTH_CLIENT_SECRET,
+    redirectUri: process.env.GOOGLE_OAUTH_REDIRECT_URI || GOOGLE_OAUTH_REDIRECT_URI,
+  };
+}
+
+export {
+  GOOGLE_OAUTH_CLIENT_ID,
+  GOOGLE_OAUTH_CLIENT_SECRET,
+  GOOGLE_OAUTH_REDIRECT_URI,
+  MICROSOFT_OAUTH_CLIENT_ID,
+  MICROSOFT_OAUTH_CLIENT_SECRET,
+  MICROSOFT_OAUTH_REDIRECT_URI,
+};
 
 const indexesEnsured = new Set<string>();
 export async function ensureIntegrationConnectionIndexes(db: Db, force = false): Promise<void> {
@@ -196,12 +244,16 @@ export async function upsertOAuthConnection(
     filter = { brand: params.brand, tenantId: params.tenantId, provider: params.provider, userId: { $in: [null, undefined] } };
   }
 
-  // Check if user already has an active connection for this provider; if none, set as default
+  // Check if user already has an active connection (across personal mailboxes when connecting gmail/outlook,
+  // or for this specific provider otherwise); if none, mark this first account as default.
   let isDefault = false;
   if (params.userId) {
+    const providerQuery = isMailboxProvider(params.provider)
+      ? { $in: MAILBOX_PROVIDERS }
+      : params.provider;
     const existingActive = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne({
       userId: params.userId,
-      provider: params.provider,
+      provider: providerQuery,
       status: 'active',
     });
     isDefault = !existingActive;
@@ -390,9 +442,10 @@ export async function disconnectUserConnection(
 
   // If the disconnected connection was default, promote another active connection to default
   if ((connection as any).isDefault) {
+    const promotionProviders = isMailboxProvider(provider) ? { $in: MAILBOX_PROVIDERS } : provider;
     const nextActive = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION)
       .find({
-        provider,
+        provider: promotionProviders,
         status: 'active',
         id: { $ne: connection.id },
         ...userClause,
@@ -435,13 +488,126 @@ export async function setUserDefaultConnection(
   if (!target) return false;
 
   const now = new Date().toISOString();
+  const clearProviderScope = isMailboxProvider(provider) ? { $in: MAILBOX_PROVIDERS } : provider;
   await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).updateMany(
-    { provider, ...userClause },
+    { provider: clearProviderScope, ...userClause },
     { $set: { isDefault: false, updatedAt: now } }
   );
   await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).updateOne(
     { id: connectionId },
     { $set: { isDefault: true, updatedAt: now } }
+  );
+  return true;
+}
+
+// Resolves a user's preferred active personal mailbox connection across both Gmail and Microsoft Outlook
+// (issue 388). Matches an explicit connectionId or sender email/alias when provided, else returns the
+// user's default active mailbox connection (or most recently updated active mailbox connection).
+export async function getPreferredUserMailConnection(
+  db: Db,
+  userId: string,
+  connectionIdOrEmail?: string
+): Promise<IntegrationConnection | null> {
+  const { userIds, emails } = await resolveLinkedUserIdentities(db, userId).catch(() => ({
+    userIds: [userId],
+    emails: [] as string[],
+  }));
+  const hasMultiple = userIds.length > 1 || emails.length > 0;
+  const userClause: Record<string, any> = hasMultiple
+    ? {
+        $or: [
+          { userId: { $in: userIds } },
+          { connectedBy: { $in: userIds } },
+          ...(emails.length > 0 ? [{ userEmail: { $in: emails } }] : []),
+        ],
+      }
+    : { userId };
+
+  const baseQuery: Record<string, any> = {
+    ...userClause,
+    provider: { $in: MAILBOX_PROVIDERS },
+    status: 'active',
+  };
+
+  if (connectionIdOrEmail) {
+    const trimmed = connectionIdOrEmail.trim();
+    if (trimmed.includes('@')) {
+      const normEmail = trimmed.toLowerCase();
+      const byEmail = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne({
+        ...baseQuery,
+        $or: [
+          { userEmail: normEmail },
+          { providerAccountLabel: normEmail },
+          { sendAsAliases: normEmail },
+        ],
+      });
+      if (byEmail) return byEmail as unknown as IntegrationConnection;
+    } else {
+      const byId = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne({
+        ...baseQuery,
+        id: trimmed,
+      });
+      if (byId) return byId as unknown as IntegrationConnection;
+    }
+    return null;
+  }
+
+  const defaultDoc = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne({
+    ...baseQuery,
+    isDefault: true,
+  });
+  if (defaultDoc) return defaultDoc as unknown as IntegrationConnection;
+
+  const doc = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne(baseQuery);
+  return doc as unknown as IntegrationConnection | null;
+}
+
+export async function listActiveUserMailboxConnections(
+  db: Db,
+  userId: string
+): Promise<IntegrationConnection[]> {
+  const all = await listActiveUserConnections(db, userId);
+  return all.filter((c) => isMailboxProvider(c.provider));
+}
+
+export async function updateUserConnectionSignature(
+  db: Db,
+  userId: string,
+  provider: IntegrationProvider,
+  connectionId: string,
+  signatureText: string
+): Promise<boolean> {
+  const { userIds, emails } = await resolveLinkedUserIdentities(db, userId);
+  const hasMultiple = userIds.length > 1 || emails.length > 0;
+  const userClause = hasMultiple
+    ? {
+        $or: [
+          { userId: { $in: userIds } },
+          { connectedBy: { $in: userIds } },
+          ...(emails.length > 0 ? [{ userEmail: { $in: emails } }] : []),
+        ],
+      }
+    : { userId };
+
+  const target = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne({
+    id: connectionId,
+    provider,
+    status: { $ne: 'revoked' },
+    ...userClause,
+  });
+  if (!target) return false;
+
+  const now = new Date().toISOString();
+  const cleanText = signatureText.trim();
+  await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).updateOne(
+    { id: connectionId },
+    {
+      $set: {
+        signatureText: cleanText,
+        signatureSyncedAt: now,
+        updatedAt: now,
+      },
+    }
   );
   return true;
 }
@@ -479,7 +645,7 @@ export async function disconnectConnection(db: Db, connection: IntegrationConnec
   if (connection.authMethod === 'oauth2') {
     try {
       const cfg = oauthConfigFor(connection.provider);
-      if (cfg) {
+      if (cfg?.revokeUrl) {
         const creds = decryptCredentials<{ accessToken: string; refreshToken?: string }>(connection.encryptedCredentials);
         const tokenToRevoke = creds.refreshToken || creds.accessToken;
         await fetchWithRetry(cfg.revokeUrl, {
@@ -536,20 +702,26 @@ export async function getValidCredential(db: Db, connection: IntegrationConnecti
   }
 
   const cfg = oauthConfigFor(connection.provider);
-  if (!cfg || !isGoogleOAuthConfigured()) {
+  if (!cfg || !isOAuthProviderConfigured(connection.provider)) {
     await markConnectionError(db, connection.id, 'oauth_not_configured');
     throw new ConnectionRevokedError('OAuth client is not configured');
+  }
+
+  const clientCreds = getOAuthClientCredentials(connection.provider);
+  const refreshParams: Record<string, string> = {
+    grant_type: 'refresh_token',
+    refresh_token: creds.refreshToken,
+    client_id: clientCreds.clientId,
+    client_secret: clientCreds.clientSecret,
+  };
+  if (connection.provider === 'outlook') {
+    refreshParams.scope = cfg.scopes.join(' ');
   }
 
   const res = await fetchWithRetry(cfg.tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'refresh_token',
-      refresh_token: creds.refreshToken,
-      client_id: process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID,
-      client_secret: process.env.GOOGLE_OAUTH_CLIENT_SECRET || GOOGLE_OAUTH_CLIENT_SECRET,
-    }),
+    body: new URLSearchParams(refreshParams),
   });
 
   if (!res.ok) {
@@ -610,10 +782,17 @@ export async function testConnection(db: Db, connection: IntegrationConnection):
 
     let ok = false;
     if (oauthCfg) {
-      const url = new URL(oauthCfg.tokenInfoUrl);
-      url.searchParams.set('access_token', credential);
-      const res = await fetchWithRetry(url.toString());
-      ok = res.ok;
+      if (oauthCfg.tokenInfoAuthStyle === 'bearer') {
+        const res = await fetchWithRetry(oauthCfg.tokenInfoUrl, {
+          headers: { Authorization: `Bearer ${credential}` },
+        });
+        ok = res.ok;
+      } else {
+        const url = new URL(oauthCfg.tokenInfoUrl);
+        url.searchParams.set('access_token', credential);
+        const res = await fetchWithRetry(url.toString());
+        ok = res.ok;
+      }
     } else if (apiKeyCfg) {
       const res = await fetchWithRetry(apiKeyCfg.verifyUrl, {
         headers: buildApiKeyVerifyHeaders(apiKeyCfg, credential),

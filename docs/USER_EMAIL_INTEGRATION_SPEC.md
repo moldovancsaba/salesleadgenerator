@@ -1,8 +1,8 @@
 # User Email Integration & 2-Way Sync Specification
 
-**Issues:** #247, #248, #249, #270, #271, #272  
-**Version:** 2.4.330  
-**Date:** 2026-10-22  
+**Issues:** #247, #248, #249, #270, #271, #272, #388  
+**Version:** 2.4.428  
+**Date:** 2026-12-18  
 
 ---
 
@@ -205,4 +205,21 @@ Sales Lead Generator strictly complies with the [Google API Services User Data P
 ### Canonical Legal Documentation & Public Routes
 - Canonical Privacy Policy: `docs/PRIVACY_POLICY.md` and public endpoint `/privacy` (`app/privacy/page.tsx`).
 - Canonical Terms of Service: `docs/TERMS_OF_SERVICE.md` and public endpoint `/terms` (`app/terms/page.tsx`).
+
+---
+
+## 7. Native Microsoft 365 / Outlook Mailbox Integration (Issue #388)
+
+Sales Lead Generator supports native **Microsoft 365 / Exchange Online / Outlook.com** mailbox connections (`provider: 'outlook'`) alongside Google / Gmail with full outbound, 2-way sync, stop-on-reply, and Drafts parity:
+
+1. **OAuth 2.0 PKCE (`lib/integration-connections.ts`, `app/lib/integration-store.ts`):**
+   - Authorize endpoint: `https://login.microsoftonline.com/common/oauth2/v2.0/authorize` (`response_mode=query`, `prompt=select_account`, `code_challenge_method=S256`).
+   - Token endpoint: `https://login.microsoftonline.com/common/oauth2/v2.0/token`.
+   - Scopes: `openid email profile offline_access User.Read Mail.Read Mail.ReadWrite Mail.Send`.
+   - Environment variables: `MICROSOFT_OAUTH_CLIENT_ID`, `MICROSOFT_OAUTH_CLIENT_SECRET`, and `MICROSOFT_OAUTH_REDIRECT_URI` (defaults to `${APP_URL}/api/integrations/oauth/callback` when omitted). When unconfigured, the UI disables the connect trigger and displays an explicit setup notice (Rule 7).
+2. **Outbound Sending (`lib/outlook-send.ts`):**
+   - Reuses `buildRfc2822Message()` (`lib/gmail-send.ts`) and posts standard Base64-encoded RFC 2822 MIME (`Content-Type: text/plain`) to `POST https://graph.microsoft.com/v1.0/me/sendMail`, preserving `Message-ID`, `In-Reply-To`, `References`, custom plain-text signatures (`POST /api/user/integrations/outlook/signature`), and `multipart/mixed` Document Library attachments while automatically saving to Outlook **Sent Items**.
+3. **2-Way Sync, Stop-on-Reply, & Drafts (`app/lib/outlook-sync-store.ts`, `lib/outlook-drafts.ts`):**
+   - Polls `GET https://graph.microsoft.com/v1.0/me/messages` (`$filter=receivedDateTime ge ...`, `$orderby=receivedDateTime asc`) on demand (`POST /api/user/integrations/outlook/sync`) and in the hourly `5 * * * *` cron (`app/api/integrations/gmail/sync/route.ts`), enforcing `INTERNAL_COMPANY_DOMAINS` shielding, strict per-user mailbox isolation in `/inbox/[brand]`, CRM `matchReplyToLeads`, and automatic cadence stop-on-reply (`applyInboundReplyToLeadSequence`).
+   - Loads, matches, edits, and sends **Outlook Drafts** (`GET /v1.0/me/mailFolders/drafts/messages`, MIME `sendMail` + `DELETE /v1.0/me/messages/{id}`) inside `/inbox/[brand]`.
 

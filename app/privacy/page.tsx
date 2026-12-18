@@ -112,7 +112,7 @@ export default function PrivacyPolicyPage() {
           <Box id="mailbox-connection">
             <Title order={3} size="h4" mb="xs">3. How to Connect Your Mailbox (Google / Gmail)</Title>
             <Text size="sm" c="dimmed" lh={1.6} mb="sm">
-              Sales representatives connect their individual Google Workspace or personal Gmail accounts directly to Sales Lead Generator using standard OAuth 2.0 with PKCE (Proof Key for Code Exchange):
+              Sales representatives connect their individual Google Workspace / Gmail or Microsoft 365 / Outlook accounts directly to Sales Lead Generator using standard OAuth 2.0 with PKCE (Proof Key for Code Exchange):
             </Text>
 
             <List type="ordered" size="sm" spacing="xs" mb="md">

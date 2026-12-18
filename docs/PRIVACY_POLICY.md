@@ -66,6 +66,9 @@ When connecting your Google account, Sales Lead Generator requests the minimum n
 - `https://www.googleapis.com/auth/calendar.events` & `https://www.googleapis.com/auth/calendar.freebusy`: Allows the meeting scheduler to check your free/busy availability and automatically create calendar invitations with Google Meet conferencing links when a prospect books a meeting with you.
 - `https://www.googleapis.com/auth/contacts.readonly`: Used only when you choose to import business contacts from Google Contacts into a CRM lead record.
 
+### Microsoft 365 / Outlook Mailbox Integration (Microsoft Graph)
+Sales Lead Generator also supports connecting Microsoft 365, Exchange Online, and Outlook.com mailboxes via Microsoft Identity Platform OAuth 2.0 PKCE (`https://login.microsoftonline.com/common/oauth2/v2.0/authorize`) requesting only `User.Read`, `Mail.Read`, `Mail.ReadWrite`, `Mail.Send`, and `offline_access`. All encrypted token storage (`AES-256-GCM`), Data Minimization, `INTERNAL_COMPANY_DOMAINS` shielding, strict per-user mailbox isolation, no-AI-training, and no-data-selling commitments in this policy apply identically to Microsoft Graph mailbox data.
+
 ---
 
 ## 4. How We Receive & Synchronize Emails (Inbound Sync)
