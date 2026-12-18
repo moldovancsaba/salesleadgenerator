@@ -65,108 +65,151 @@ textarea {
 }
 
 /*
-  Kanban column geometry:
-  1. Multi-column boards (Discovered, Qualified, Engaged, Proposal, Won, Lost):
-     Enforces uniform, identical 320px column width across all uncollapsed columns
-     so columns with WIP limits or longer titles never balloon wider than others.
+  Industry-standard Kanban board layout (Pipedrive / Linear / Trello / Jira):
+  1. Multi-column pipeline board:
+     - Board wrapper and horizontal track fill remaining viewport height (`flex: 1 1 0%; min-height: 0; overflow: hidden`).
+     - `.kanban-board-track` scrolls horizontally (`overflow-x: auto; overflow-y: hidden`) with a permanently visible bottom scrollbar.
+     - Each uncollapsed column is fixed 320px wide on desktop/tablet (`min(312px, calc(100vw - 36px))` with horizontal snap on phones), `height: 100%; max-height: 100%; min-height: 0; overflow: hidden` so cards can NEVER spill outside the rounded column frame.
+     - Column header stays pinned at top (`flex: 0 0 auto`), while `[data-gds-kanban-column-body]` (`flex: 1 1 0%; min-height: 0; overflow-y: auto`) scrolls cards independently inside each column.
   2. Backlog single-column board:
-     Expands to 100% width with cards arranged in a responsive multi-column grid
-     (minmax 320px, 1fr) across the viewport to eliminate empty wasted space.
-  3. Collapsed columns cleanly shrink to width: auto.
-  4. Fill viewport vertical space:
-     Ensure the board wrapper, Mantine ScrollArea, and columns stretch to fill
-     the viewport height so that the horizontal scrollbar is pinned cleanly at
-     the bottom of the board/viewport, rather than floating halfway up the screen
-     when columns are short or empty.
+     - Expands to 100% width with cards in a responsive multi-column grid (`repeat(auto-fill, minmax(320px, 1fr))`) scrolling naturally with the document.
+  3. Collapsed columns shrink to a compact 52px vertical rail.
 */
 [data-tour="kanban-board"] {
-  display: flex !important;
-  flex-direction: column !important;
-  flex: 1 1 auto !important;
-  min-height: calc(100dvh - 220px) !important;
-}
-
-[data-tour="kanban-board"] > [data-gds-kanban-orientation] {
-  display: flex !important;
-  flex-direction: column !important;
-  flex: 1 1 auto !important;
-  min-height: 100% !important;
-}
-
-/* Native unconstrained horizontal Kanban scroller: expands to full column height
-   so vertical scrolling always flows naturally on window/document with a visible
-   browser scrollbar, while allowing horizontal panning across 6+ columns. */
-[data-tour="kanban-board"] .kanban-scroll-viewport {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
   width: 100%;
+  overflow: hidden;
+}
+
+[data-tour="kanban-board"]:has(.kanban-board-backlog-root) {
   flex: 1 1 auto;
-  height: auto;
+  overflow: visible;
+}
+
+.kanban-board-root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0%;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.kanban-board-backlog-root {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  width: 100%;
+}
+
+.kanban-board-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 12px;
   overflow-x: auto;
-  padding-bottom: 12px;
+  overflow-y: hidden;
+  padding-bottom: 8px;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Target ONLY the columns row Group inside the Kanban horizontal viewport, NEVER inner Groups like headers or card content */
-[data-tour="kanban-board"] .kanban-scroll-viewport > .m_4081bf90,
-[data-tour="kanban-board"] .kanban-scroll-viewport > .mantine-Group-root {
-  flex: 1 1 auto !important;
-  align-items: stretch !important;
-  min-height: 100% !important;
+@media (max-width: 767px) {
+  .kanban-board-track {
+    scroll-snap-type: x proximity;
+  }
+  .kanban-column-shell:not([data-gds-kanban-drop-shell-collapsed="true"]):not([data-gds-kanban-drop-shell="BACKLOG"]) {
+    scroll-snap-align: start;
+    flex: 0 0 min(312px, calc(100vw - 36px)) !important;
+    width: min(312px, calc(100vw - 36px)) !important;
+  }
 }
 
-[data-tour="kanban-board"] [data-gds-kanban-column-header] {
-  flex: 0 0 auto !important;
-  min-height: auto !important;
-  align-items: center !important;
+.kanban-backlog-viewport {
+  width: 100%;
+}
+
+.kanban-column-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+
+.kanban-column-shell[data-gds-kanban-drop-shell="BACKLOG"] {
+  height: auto;
+  max-height: none;
 }
 
 [data-gds-kanban-column]:not([data-gds-kanban-column="BACKLOG"]):not([data-gds-kanban-column-collapsed="true"]) {
   width: 320px !important;
   min-width: 320px !important;
   max-width: 320px !important;
-  flex: 0 0 320px !important;
+  flex: 1 1 0% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
   box-sizing: border-box !important;
   display: flex !important;
   flex-direction: column !important;
-  height: auto !important;
-  min-height: calc(100dvh - 260px) !important;
+  overflow: hidden !important;
+  background-color: var(--mantine-color-gray-0, #f8f9fa);
 }
 
-[data-gds-kanban-column] > .mantine-Stack-root {
-  flex: 1 1 auto !important;
-  display: flex !important;
-  flex-direction: column !important;
-  height: auto !important;
+@media (max-width: 767px) {
+  [data-gds-kanban-column]:not([data-gds-kanban-column="BACKLOG"]):not([data-gds-kanban-column-collapsed="true"]) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
 }
 
+.kanban-column-header,
+[data-tour="kanban-board"] [data-gds-kanban-column-header] {
+  flex: 0 0 auto !important;
+  min-height: auto !important;
+  align-items: center !important;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--mantine-color-gray-2, #e9ecef);
+  user-select: none;
+}
+
+.kanban-column-scroll-body,
 [data-gds-kanban-column] [data-gds-kanban-column-body] {
-  flex: 1 1 auto !important;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  padding: 10px;
   display: flex !important;
   flex-direction: column !important;
-  height: auto !important;
-  min-height: auto !important;
 }
 
-[data-gds-kanban-column] [data-gds-kanban-column-body] > .mantine-Stack-root,
-[data-gds-kanban-column] [data-gds-kanban-column-body] > .m_6d731127 {
-  flex: 1 1 auto !important;
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: flex-start !important;
-  height: auto !important;
-  min-height: auto !important;
-}
-
+.kanban-column-drop-zone,
 [data-gds-kanban-column] [data-gds-kanban-drop-zone] {
   flex: 1 1 auto !important;
+  flex-shrink: 0 !important;
   min-height: 120px !important;
   width: 100% !important;
   display: flex !important;
   flex-direction: column !important;
   justify-content: flex-start !important;
+  gap: 10px;
 }
 
 [data-gds-kanban-drop-shell] > [data-gds-kanban-column] {
-  flex: 1 1 auto !important;
+  flex: 1 1 0% !important;
+  min-height: 0 !important;
   transition: outline-color 0.12s ease, background-color 0.12s ease;
 }
 
@@ -181,9 +224,18 @@ textarea {
   min-width: 100% !important;
   max-width: 100% !important;
   flex: 1 1 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
   box-sizing: border-box !important;
 }
 
+[data-gds-kanban-column="BACKLOG"] [data-gds-kanban-column-body="BACKLOG"] {
+  overflow-y: visible !important;
+  flex: 1 1 auto !important;
+}
+
+[data-gds-kanban-column="BACKLOG"] [data-gds-kanban-drop-zone="BACKLOG"],
 [data-gds-kanban-column="BACKLOG"] [data-gds-kanban-column-body="BACKLOG"] > .mantine-Stack-root {
   display: grid !important;
   grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
@@ -191,10 +243,39 @@ textarea {
 }
 
 [data-gds-kanban-column-collapsed="true"] {
-  width: auto !important;
-  min-width: unset !important;
-  max-width: unset !important;
-  flex: 0 0 auto !important;
+  width: 52px !important;
+  min-width: 52px !important;
+  max-width: 52px !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  min-height: 0 !important;
+  flex: 1 1 0% !important;
+  overflow: hidden !important;
+  background-color: var(--mantine-color-gray-0, #f8f9fa);
+}
+
+.kanban-collapsed-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  width: 100%;
+  padding: 12px 4px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.kanban-collapsed-title {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mantine-color-gray-7, #495057);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: calc(100% - 80px);
 }
 
 /* Kanban Card Interactivity & Elevation */

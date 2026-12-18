@@ -12,44 +12,51 @@ describe('Kanban UI layout, light color-scheme lock, and EUR forecast currency (
     expect(providersSrc).toContain('forceColorScheme="light"');
   });
 
-  it('uses an unconstrained native horizontal Kanban scroller, clip-only main/body overflow, and hybrid fine-pointer wheel support (issue 381)', () => {
+  it('implements industry-standard fixed-viewport board track with independent per-column vertical scroll and overflow-contained column frames (issue 384)', () => {
     const kanbanSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/kanban.tsx'), 'utf8');
-    const appLayoutSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/components/AppLayout.tsx'), 'utf8');
+    const salesPageSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'app/sales/[brand]/sales-page-client.tsx'),
+      'utf8',
+    );
     const globalsCss = fs
       .readFileSync(path.resolve(process.cwd(), 'app/globals.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
 
-    // Native horizontal scroller replaces Mantine ScrollArea so inline overflowY: 'hidden'
-    // and ScrollAreaRoot overflow: hidden never trap vertical page scrolling.
-    expect(kanbanSrc).not.toContain('<ScrollArea');
-    expect(kanbanSrc).toContain('className="kanban-scroll-viewport"');
-    expect(kanbanSrc).toContain("'(pointer: fine), (any-pointer: fine)'");
+    // Viewport-bounded pipeline board shell on SalesPageClient (kanban view only)
+    expect(salesPageSrc).toContain("const isKanbanViewportLocked = view === 'kanban'");
+    expect(salesPageSrc).toContain("flex: isKanbanViewportLocked ? '0 0 auto' : 1");
+    expect(salesPageSrc).toContain("height: 'calc(100dvh - 48px)'");
 
-    // AppLayout <main> must use overflowX: 'clip' rather than 'auto' so computed
-    // overflowY remains 'visible' and window/document remains the single vertical scroller.
-    expect(appLayoutSrc).toContain("overflowX: 'clip'");
-    expect(appLayoutSrc).not.toContain("overflowX: 'auto'");
+    // Absolute inset-0 track inside relative flex-1 root guarantees definite 100% column height
+    expect(globalsCss).toMatch(/\.kanban-board-root\s*\{[^}]*position\s*:\s*relative/);
+    expect(globalsCss).toMatch(/\.kanban-board-track\s*\{[^}]*position\s*:\s*absolute/);
+    expect(globalsCss).toMatch(/\.kanban-board-track\s*\{[^}]*inset\s*:\s*0/);
 
-    // html stays at default overflow: visible; body owns overflow-x: clip
-    expect(globalsCss).not.toMatch(/html\s*,\s*body\s*\{[\s\S]*?overflow-x\s*:\s*clip/);
-    expect(globalsCss).toMatch(/body\s*\{[^}]*overflow-x\s*:\s*clip/);
+    // Self-owned StandardKanbanColumn + StandardKanbanCard + SmartMouseSensor/SmartTouchSensor + autoScroll
+    expect(kanbanSrc).toContain('function StandardKanbanColumn(');
+    expect(kanbanSrc).toContain('function StandardKanbanCard(');
+    expect(kanbanSrc).toContain('class SmartMouseSensor extends MouseSensor');
+    expect(kanbanSrc).toContain('class SmartTouchSensor extends TouchSensor');
+    expect(kanbanSrc).toContain('autoScroll');
+    expect(kanbanSrc).not.toContain('window.scrollBy(');
 
-    // [data-gds-kanban-column-body] must never force min-height: 0, which caused
-    // column Paper containers to freeze at viewport height while cards spilled out below.
+    // Column frame inside column-direction shell MUST use flex: 1 1 0% (NEVER flex: 0 0 320px,
+    // which set a 320px vertical flex-basis and froze the rounded column box after 1.5 cards).
+    const colRuleMatch = globalsCss.match(
+      /\[data-gds-kanban-column\]:not\(\[data-gds-kanban-column="BACKLOG"\]\):not\(\[data-gds-kanban-column-collapsed="true"\]\)\s*\{([^}]*)\}/,
+    );
+    expect(colRuleMatch).not.toBeNull();
+    expect(colRuleMatch![1]).not.toMatch(/flex\s*:\s*0\s+0\s+320px/);
+    expect(colRuleMatch![1]).toMatch(/flex\s*:\s*1\s+1\s+0%/);
+    expect(colRuleMatch![1]).toMatch(/overflow\s*:\s*hidden\s*!important/);
+
+    // Column scroll body MUST enforce min-height: 0 and overflow-y: auto so each column scrolls independently
     const bodyRuleMatch = globalsCss.match(
-      /\[data-gds-kanban-column\]\s+\[data-gds-kanban-column-body\]\s*\{([^}]*)\}/
+      /\.kanban-column-scroll-body,\s*\[data-gds-kanban-column\]\s+\[data-gds-kanban-column-body\]\s*\{([^}]*)\}/,
     );
     expect(bodyRuleMatch).not.toBeNull();
-    expect(bodyRuleMatch![1]).not.toMatch(/min-height\s*:\s*0\b/);
-    expect(bodyRuleMatch![1]).toMatch(/height\s*:\s*auto\b/);
-
-    // Kanban horizontal viewport grows vertically with unconstrained height
-    const viewportRuleMatch = globalsCss.match(
-      /\[data-tour="kanban-board"\]\s+\.kanban-scroll-viewport\s*\{([^}]*)\}/
-    );
-    expect(viewportRuleMatch).not.toBeNull();
-    expect(viewportRuleMatch![1]).toMatch(/height\s*:\s*auto\b/);
-    expect(viewportRuleMatch![1]).toMatch(/overflow-x\s*:\s*auto\b/);
+    expect(bodyRuleMatch![1]).toMatch(/min-height\s*:\s*0\s*!important/);
+    expect(bodyRuleMatch![1]).toMatch(/overflow-y\s*:\s*auto\s*!important/);
   });
 
   it('includes currency in computeDealSizeBandForecast and falls back to workspace currency in SalesPageClient', () => {

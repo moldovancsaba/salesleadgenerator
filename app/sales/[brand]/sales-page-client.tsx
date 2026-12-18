@@ -390,9 +390,30 @@ export function SalesPageClient({ brand, currency }: Props) {
     return () => registerCommandsRef.current([])
   }, [isFinePointer, accessibleBrands, brandLabels, brand, visibleLeads, router])
 
+  const isKanbanViewportLocked = view === 'kanban';
+
   return (
-    <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <Stack gap="md" style={{ flex: 1, minHeight: 0 }}>
+    <Box
+      px={{ base: 'sm', sm: 'md', md: 'lg' }}
+      py="md"
+      w="100%"
+      data-sales-view={view}
+      style={{
+        flex: isKanbanViewportLocked ? '0 0 auto' : 1,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        ...(isKanbanViewportLocked
+          ? {
+              height: 'calc(100dvh - 48px)',
+              maxHeight: 'calc(100dvh - 48px)',
+              minHeight: 480,
+              overflow: 'hidden',
+            }
+          : undefined),
+      }}
+    >
+      <Stack gap="md" style={{ flex: 1, minHeight: 0, overflow: isKanbanViewportLocked ? 'hidden' : undefined }}>
         {/* Compact Application Header matching Contacts reference */}
         <Group justify="space-between" align="center" wrap="wrap" gap="sm">
           <div>
@@ -709,7 +730,16 @@ export function SalesPageClient({ brand, currency }: Props) {
           )}
         </Paper>
 
-        <Box style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        <Box
+          style={{
+            flex: 1,
+            minWidth: 0,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: isKanbanViewportLocked ? 'hidden' : undefined,
+          }}
+        >
           {view === 'kanban' && (
             <ErrorBoundary
               fallback={

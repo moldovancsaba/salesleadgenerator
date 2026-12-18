@@ -1,16 +1,23 @@
 'use client';
 
-import { useState, useEffect, useRef, useCallback, useMemo, type ReactNode } from 'react';
-import { Box, Group, Loader, Button, Checkbox, Text, Select, TextInput, Stack, Paper } from '@mantine/core';
+import { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext, type ReactNode } from 'react';
+import { ActionIcon, Badge, Box, Group, Loader, Button, Checkbox, Menu, Text, Title, Select, TextInput, Stack, Paper } from '@mantine/core';
 import { showNotification } from '@mantine/notifications';
-import { KanbanColumn as GdsKanbanColumn, StatusBadge, useGdsKanbanOrientation } from '@sovereignsquad/gds-core/client';
+import { StatusBadge } from '@sovereignsquad/gds-core/client';
 import type { KanbanItem as GdsKanbanItem, KanbanColumnData as GdsKanbanColumnData } from '@sovereignsquad/gds-core/client';
+import {
+  IconChevronDown,
+  IconChevronRight,
+  IconDotsVertical,
+  IconGripVertical,
+} from '@tabler/icons-react';
 import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
   MeasuringStrategy,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useDroppable,
   useSensor,
   useSensors,
@@ -19,6 +26,13 @@ import {
   type DragOverEvent,
   type DragStartEvent,
 } from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import type { Lead, KanbanColumn } from './types';
 import type { CurrencyCode } from './lib/brand';
 import { LeadCard } from './card';
@@ -37,7 +51,6 @@ import {
   toColumnShellId,
 } from '../lib/kanban-collision';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { isVerticalScrollIntent } from '../lib/desktop-scroll-passthrough';
 import { matchesQuickFilterPreset, type QuickFilterPreset } from '../lib/quick-filter-presets';
 
 type ColumnState = {
@@ -108,15 +121,72 @@ type LeadKanbanColumn = {
   totalCount: number;
 };
 
-// GDS's KanbanColumn has no dedicated "load more" slot for server-paginated
-// columns — it renders whatever `items` it's given, full stop. Rather than
-// duplicate GDS's internal DndContext/sensors setup ourselves (the
-// @dnd-kit dependency is deliberately encapsulated, never a consumer
-// import, per the 3.11.0 changelog), this renders inline at the end of the
-// last card's body via `renderItem`, visually set off with a top divider
-// so it still reads as "below" the card rather than part of it.
+const ColumnScrollRootContext = createContext<HTMLDivElement | null>(null);
+
+function isDragAllowedOnTarget(target: EventTarget | null): boolean {
+  let cur = target instanceof HTMLElement ? target : null;
+  while (cur) {
+    if (cur.dataset?.kanbanDragHandle === 'true') {
+      return true;
+    }
+    if (
+      cur.dataset?.noDnd === 'true' ||
+      cur.tagName === 'BUTTON' ||
+      cur.tagName === 'A' ||
+      cur.tagName === 'INPUT' ||
+      cur.tagName === 'TEXTAREA' ||
+      cur.tagName === 'SELECT' ||
+      cur.tagName === 'LABEL' ||
+      cur.getAttribute('role') === 'menuitem' ||
+      cur.getAttribute('role') === 'checkbox'
+    ) {
+      return false;
+    }
+    if (cur.dataset?.gdsKanbanCard) {
+      return true;
+    }
+    cur = cur.parentElement;
+  }
+  return true;
+}
+
+class SmartMouseSensor extends MouseSensor {
+  static activators = [
+    {
+      eventName: 'onMouseDown' as const,
+      handler: ({ nativeEvent }: { nativeEvent: MouseEvent }) => {
+        if (nativeEvent.button !== 0) return false;
+        return isDragAllowedOnTarget(nativeEvent.target);
+      },
+    },
+  ];
+}
+
+class SmartTouchSensor extends TouchSensor {
+  static activators = [
+    {
+      eventName: 'onTouchStart' as const,
+      handler: ({ nativeEvent }: { nativeEvent: TouchEvent }) => {
+        return isDragAllowedOnTarget(nativeEvent.target);
+      },
+    },
+  ];
+}
+
+function getColumnPlainLabel(column: LeadKanbanColumn | GdsKanbanColumnData): string {
+  if (typeof column.title === 'string') return column.title;
+  if ('ariaLabel' in column && typeof column.ariaLabel === 'string' && column.ariaLabel) {
+    return column.ariaLabel.split(',')[0] || column.id;
+  }
+  return column.id;
+}
+
+// Per-column IntersectionObserver pagination sentinel. Observes intersection
+// inside the enclosing column's vertical scroll container (or viewport in
+// Backlog grid mode) so scrolling down a 50+ lead column loads the next page.
 function LoadMoreSentinel({ onLoadMore }: { onLoadMore: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const scrollRoot = useContext(ColumnScrollRootContext);
   const onLoadMoreRef = useRef(onLoadMore);
 
   useEffect(() => {
@@ -126,15 +196,18 @@ function LoadMoreSentinel({ onLoadMore }: { onLoadMore: () => void }) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting)) {
-        observer.disconnect();
-        onLoadMoreRef.current();
-      }
-    }, { rootMargin: '200px' });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          observer.disconnect();
+          onLoadMoreRef.current();
+        }
+      },
+      { root: scrollRoot, rootMargin: '200px' },
+    );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [scrollRoot]);
 
   return (
     <Box ref={ref} pt="xs" mt="xs" style={{ borderTop: '1px solid var(--gds-border-card)' }}>
@@ -145,41 +218,268 @@ function LoadMoreSentinel({ onLoadMore }: { onLoadMore: () => void }) {
   );
 }
 
-function DroppableColumnShell({
-  columnId,
-  disabled,
+function StandardKanbanCard({
+  item,
+  column,
+  columns,
+  onMoveItem,
+  renderItem,
+  enableDrag,
+}: {
+  item: LeadKanbanItem;
+  column: LeadKanbanColumn;
+  columns: LeadKanbanColumn[];
+  onMoveItem: (itemId: string, fromColumnId: string, toColumnId: string, toIndex?: number) => void;
+  renderItem: (item: GdsKanbanItem, column: GdsKanbanColumnData) => ReactNode;
+  enableDrag: boolean;
+}) {
+  const sortable = useSortable({ id: item.id, disabled: !enableDrag });
+  const moveTargets = useMemo(
+    () => columns.filter((candidate) => candidate.id !== column.id),
+    [columns, column.id],
+  );
+  const accessibleName = item.ariaLabel || item.title;
+
+  const cardStyle = enableDrag
+    ? {
+        transform: CSS.Transform.toString(sortable.transform),
+        transition: sortable.transition,
+        opacity: sortable.isDragging ? 0.35 : 1,
+      }
+    : undefined;
+
+  return (
+    <Paper
+      withBorder
+      radius="md"
+      p="sm"
+      data-gds-kanban-card={item.id}
+      ref={enableDrag ? sortable.setNodeRef : undefined}
+      style={cardStyle}
+      {...(enableDrag ? sortable.attributes : undefined)}
+      {...(enableDrag ? sortable.listeners : undefined)}
+    >
+      <Group justify="space-between" align="flex-start" gap={6} wrap="nowrap">
+        {enableDrag && (
+          <Box
+            data-kanban-drag-handle="true"
+            aria-label={`Drag to move ${accessibleName}`}
+            title="Drag card to move"
+            style={{
+              cursor: 'grab',
+              touchAction: 'none',
+              flexShrink: 0,
+              color: 'var(--mantine-color-gray-5)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              paddingTop: 2,
+            }}
+          >
+            <IconGripVertical size={15} />
+          </Box>
+        )}
+
+        <Box style={{ minWidth: 0, flex: 1 }}>
+          {renderItem(item as unknown as GdsKanbanItem, column as unknown as GdsKanbanColumnData)}
+        </Box>
+
+        {moveTargets.length > 0 && (
+          <Menu withinPortal position="bottom-end" shadow="md">
+            <Menu.Target>
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="sm"
+                data-no-dnd="true"
+                aria-label={`Move ${accessibleName}`}
+                onClick={(e) => e.stopPropagation()}
+                style={{ flexShrink: 0 }}
+              >
+                <IconDotsVertical size={15} />
+              </ActionIcon>
+            </Menu.Target>
+            <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
+              {moveTargets.map((target) => (
+                <Menu.Item
+                  key={target.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMoveItem(item.id, column.id, target.id);
+                  }}
+                >
+                  Move to {getColumnPlainLabel(target)}
+                </Menu.Item>
+              ))}
+            </Menu.Dropdown>
+          </Menu>
+        )}
+      </Group>
+    </Paper>
+  );
+}
+
+function StandardKanbanColumn({
+  column,
+  columns,
+  onMoveItem,
+  renderItem,
+  emptyLabel,
+  enableDrag,
   isDropTarget,
   isBacklog,
   isCollapsed,
-  children,
+  onCollapsedChange,
+  columnWidth,
 }: {
-  columnId: string;
-  disabled: boolean;
+  column: LeadKanbanColumn;
+  columns: LeadKanbanColumn[];
+  onMoveItem: (itemId: string, fromColumnId: string, toColumnId: string, toIndex?: number) => void;
+  renderItem: (item: GdsKanbanItem, column: GdsKanbanColumnData) => ReactNode;
+  emptyLabel: string;
+  enableDrag: boolean;
   isDropTarget: boolean;
   isBacklog: boolean;
   isCollapsed: boolean;
-  children: ReactNode;
+  onCollapsedChange: (collapsed: boolean) => void;
+  columnWidth: number;
 }) {
-  const { setNodeRef } = useDroppable({
-    id: toColumnShellId(columnId),
-    disabled,
+  const shellDroppable = useDroppable({
+    id: toColumnShellId(column.id),
+    disabled: !enableDrag || isCollapsed,
   });
+  const zoneDroppable = useDroppable({
+    id: column.id,
+    disabled: !enableDrag || isCollapsed,
+  });
+  const [scrollBodyEl, setScrollBodyEl] = useState<HTMLDivElement | null>(null);
+
+  const count = column.totalCount ?? column.items.length;
+  const plainLabel = getColumnPlainLabel(column);
+  const itemIds = useMemo(() => column.items.map((i) => i.id), [column.items]);
 
   return (
     <div
-      ref={disabled ? undefined : setNodeRef}
-      data-gds-kanban-drop-shell={columnId}
+      ref={!enableDrag || isCollapsed ? undefined : shellDroppable.setNodeRef}
+      data-gds-kanban-drop-shell={column.id}
       data-gds-kanban-drop-shell-collapsed={isCollapsed ? 'true' : undefined}
       data-gds-kanban-drop-target={isDropTarget ? 'true' : undefined}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        flex: isBacklog ? '1 1 100%' : '0 0 auto',
-        width: isBacklog ? '100%' : undefined,
-        alignSelf: 'stretch',
-      }}
+      className="kanban-column-shell"
+      style={
+        isBacklog
+          ? { flex: '1 1 100%', width: '100%' }
+          : isCollapsed
+            ? { flex: '0 0 52px', width: 52 }
+            : { flex: `0 0 ${columnWidth}px`, width: columnWidth }
+      }
     >
-      {children}
+      <Paper
+        withBorder
+        radius="lg"
+        data-gds-kanban-column={column.id}
+        data-gds-kanban-column-collapsed={isCollapsed ? 'true' : undefined}
+        className="kanban-column-frame"
+      >
+        {isCollapsed ? (
+          <div
+            data-gds-kanban-column-header={column.id}
+            className="kanban-collapsed-rail"
+            onClick={() => onCollapsedChange(false)}
+            role="button"
+            tabIndex={0}
+            aria-expanded={false}
+            aria-label={`Expand column: ${plainLabel} (${count})`}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onCollapsedChange(false);
+              }
+            }}
+          >
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              aria-label={`Expand column: ${plainLabel}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCollapsedChange(false);
+              }}
+            >
+              <IconChevronRight size={15} />
+            </ActionIcon>
+            <Badge variant="light" size="sm">
+              {count}
+            </Badge>
+            <span className="kanban-collapsed-title">{plainLabel}</span>
+          </div>
+        ) : (
+          <>
+            <Group
+              justify="space-between"
+              align="center"
+              wrap="nowrap"
+              data-gds-kanban-column-header={column.id}
+              className="kanban-column-header"
+            >
+              <Group gap={6} wrap="nowrap" style={{ minWidth: 0, flex: 1 }}>
+                {!isBacklog && (
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    size="sm"
+                    aria-label={`Collapse column: ${plainLabel}`}
+                    aria-expanded
+                    onClick={() => onCollapsedChange(true)}
+                    style={{ flexShrink: 0 }}
+                  >
+                    <IconChevronDown size={15} />
+                  </ActionIcon>
+                )}
+                <Title order={4} size="h6" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {column.title}
+                </Title>
+              </Group>
+              <Badge variant="light" size="sm" style={{ flexShrink: 0 }}>
+                {count}
+              </Badge>
+            </Group>
+
+            <div
+              ref={setScrollBodyEl}
+              data-gds-kanban-column-body={column.id}
+              className="kanban-column-scroll-body"
+            >
+              <ColumnScrollRootContext.Provider value={isBacklog ? null : scrollBodyEl}>
+                <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+                  <div
+                    ref={enableDrag ? zoneDroppable.setNodeRef : undefined}
+                    data-gds-kanban-drop-zone={column.id}
+                    className="kanban-column-drop-zone"
+                  >
+                    {column.items.length > 0 ? (
+                      column.items.map((item) => (
+                        <StandardKanbanCard
+                          key={item.id}
+                          item={item}
+                          column={column}
+                          columns={columns}
+                          onMoveItem={onMoveItem}
+                          renderItem={renderItem}
+                          enableDrag={enableDrag}
+                        />
+                      ))
+                    ) : (
+                      <Text size="xs" c="dimmed" py="md" ta="center">
+                        {emptyLabel}
+                      </Text>
+                    )}
+                  </div>
+                </SortableContext>
+              </ColumnScrollRootContext.Provider>
+            </div>
+          </>
+        )}
+      </Paper>
     </div>
   );
 }
@@ -205,14 +505,14 @@ function ReliableKanbanBoard({
   columnPanZone: 'header' | 'none';
   columnWidth: number;
 }) {
-  const resolvedOrientation = useGdsKanbanOrientation();
+  const isBacklogBoard = columns.length === 1 && columns[0]?.id === 'BACKLOG';
   const [activeItem, setActiveItem] = useState<{ item: LeadKanbanItem; column: LeadKanbanColumn } | null>(null);
   const [activeOverColumnId, setActiveOverColumnId] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const viewport = viewportRef.current;
-    if (!viewport || columnPanZone !== 'header' || resolvedOrientation === 'stacked') {
+    if (!viewport || columnPanZone !== 'header' || isBacklogBoard) {
       return undefined;
     }
     if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine), (any-pointer: fine)').matches) {
@@ -231,11 +531,12 @@ function ReliableKanbanBoard({
     };
     viewport.addEventListener('wheel', onWheel, { passive: false });
     return () => viewport.removeEventListener('wheel', onWheel);
-  }, [columnPanZone, resolvedOrientation]);
+  }, [columnPanZone, isBacklogBoard]);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(KeyboardSensor),
+    useSensor(SmartMouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(SmartTouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   const { columnIds, itemToColumn } = useMemo(() => {
@@ -310,57 +611,49 @@ function ReliableKanbanBoard({
     onMoveItem(itemId, fromColumnId, dest.columnId, dest.toIndex);
   }, [columns, activeItem, onMoveItem]);
 
-  const gdsColumns = columns as GdsKanbanColumnData[];
-  const renderColumnList = () => columns.map((column) => {
-    const isCollapsed = collapsedColumnIds.includes(column.id);
-    const isDropTarget = Boolean(
-      enableDrag &&
-      activeItem &&
-      activeOverColumnId === column.id &&
-      activeItem.column.id !== column.id &&
-      !isCollapsed,
-    );
-    return (
-      <DroppableColumnShell
-        key={column.id}
-        columnId={column.id}
-        disabled={!enableDrag || isCollapsed}
-        isDropTarget={isDropTarget}
-        isBacklog={column.id === 'BACKLOG'}
-        isCollapsed={isCollapsed}
-      >
-        <GdsKanbanColumn
+  const renderColumnList = () =>
+    columns.map((column) => {
+      const isCollapsed = collapsedColumnIds.includes(column.id);
+      const isDropTarget = Boolean(
+        enableDrag &&
+          activeItem &&
+          activeOverColumnId === column.id &&
+          activeItem.column.id !== column.id &&
+          !isCollapsed,
+      );
+      return (
+        <StandardKanbanColumn
+          key={column.id}
           column={column}
-          columns={gdsColumns}
+          columns={columns}
           onMoveItem={onMoveItem}
           renderItem={renderItem}
           emptyLabel={emptyColumnLabel}
           enableDrag={enableDrag}
-          width={resolvedOrientation === 'stacked' ? undefined : columnWidth}
-          collapsible
-          collapsed={isCollapsed}
+          isDropTarget={isDropTarget}
+          isBacklog={column.id === 'BACKLOG'}
+          isCollapsed={isCollapsed}
           onCollapsedChange={(next) => onCollapsedChange(column.id, next)}
+          columnWidth={columnWidth}
         />
-      </DroppableColumnShell>
-    );
-  });
+      );
+    });
 
   const board = (
-    <Stack gap="md" role="region" aria-label="Kanban board" data-gds-kanban-orientation={resolvedOrientation}>
-      {resolvedOrientation === 'stacked' ? (
-        <Stack gap="lg">{renderColumnList()}</Stack>
-      ) : (
-        <div
-          ref={viewportRef}
-          data-kanban-scroll-viewport="true"
-          className="kanban-scroll-viewport"
-        >
-          <Group gap="md" wrap="nowrap" align="stretch">
-            {renderColumnList()}
-          </Group>
-        </div>
-      )}
-    </Stack>
+    <div
+      role="region"
+      aria-label="Kanban board"
+      data-gds-kanban-orientation={isBacklogBoard ? 'backlog' : 'columns'}
+      className={isBacklogBoard ? 'kanban-board-backlog-root' : 'kanban-board-root'}
+    >
+      <div
+        ref={viewportRef}
+        data-kanban-scroll-viewport="true"
+        className={isBacklogBoard ? 'kanban-backlog-viewport' : 'kanban-board-track'}
+      >
+        {renderColumnList()}
+      </div>
+    </div>
   );
 
   if (!enableDrag) {
@@ -370,6 +663,7 @@ function ReliableKanbanBoard({
   return (
     <DndContext
       sensors={sensors}
+      autoScroll
       collisionDetection={collisionDetection}
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       onDragStart={handleDragStart}
@@ -462,48 +756,7 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
     }
   }, [columnStates, onVisibleLeadsChange])
 
-  // Desktop trackpad and mouse wheel "natural scroll" fix: on desktop layouts,
-  // GDS's KanbanBoard wraps its columns in a horizontally-scrolling Mantine
-  // ScrollArea. While columnPanZone="header" lets GDS pan columns horizontally
-  // when hovering over headers, Chromium desktop browsers trap wheel gestures
-  // over cards/board-body in the Mantine ScrollArea viewport without scrolling
-  // the page vertically.
-  //
-  // Attached as a real (non-passive) DOM listener via addEventListener: React attaches
-  // its root wheel listeners as passive, so event.preventDefault() inside a React
-  // onWheel handler is silently a no-op — only a non-passive listener can cancel
-  // the browser container capture.
-  //
-  // Dual-zone routing:
-  // 1. If target is within [data-gds-kanban-column-header], return early so GDS's
-  //    native columnPanZone="header" handles horizontal column panning.
-  // 2. Otherwise (over cards, empty column space, card actions), if the gesture is
-  //    vertical-dominant, prevent default container capture and dispatch
-  //    window.scrollBy so the page scrolls vertically.
-  //
-  // Desktop-only (matchMedia('(pointer: fine)')): on touch devices / mobile PWA,
-  // GDS handles touch panning natively and native touch gestures must never be intercepted.
   const boardWrapperRef = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const el = boardWrapperRef.current
-    if (!el || typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine), (any-pointer: fine)').matches) return
-
-    function handleWheel(event: WheelEvent) {
-      const target = event.target as HTMLElement | null
-      if (target?.closest?.('[data-gds-kanban-column-header]')) {
-        return
-      }
-
-      if (!isVerticalScrollIntent(event.deltaX, event.deltaY)) return
-      event.preventDefault()
-      const multiplier = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1
-      window.scrollBy({ top: event.deltaY * multiplier, left: 0, behavior: 'instant' })
-    }
-
-    el.addEventListener('wheel', handleWheel, { passive: false })
-    return () => el.removeEventListener('wheel', handleWheel)
-  }, [])
 
   // Real in-place collapse (issue #53) — GDS 3.14.0 added native
   // collapsible/collapsedColumnIds/onCollapsedChange support to KanbanBoard,

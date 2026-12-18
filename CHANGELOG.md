@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.423
+
+### Pipeline: Industry-Standard Fixed-Viewport Kanban Board With Per-Column Scroll & Whole-Card Drag (Issue #384)
+
+- **Cause of column card overflow:** Wrapping `[data-gds-kanban-column]` inside `DroppableColumnShell` (`flex-direction: column`) while `[data-gds-kanban-column]:not(...)` carried `flex: 0 0 320px !important` (specificity `0,3,0` outranking `0,2,0`) set the column Paper's **vertical** flex basis to `320px` (floored only by `min-height: calc(100dvh - 260px)`), freezing the rounded white column frame after ~1.5 cards while cards 2..17 overflowed out the bottom of the column box.
+- **Rebuilt (`app/kanban.tsx`, `app/globals.css`, `app/sales/[brand]/sales-page-client.tsx`):** Replaced `GdsKanbanColumn` + `DroppableColumnShell` + `!important` CSS hacks + custom `window.scrollBy` wheel interception with the standard CRM Kanban board architecture (Pipedrive / Linear / Trello / Jira + `@dnd-kit/sortable`):
+  - Viewport-bounded board on `/sales/[brand]` (`view === 'kanban'`, `height: calc(100dvh - 48px)`), keeping the page header, Search/Filter toolbar, every column header, and the bottom horizontal scrollbar permanently visible (`Table`, `Backlog`, `Metrics`, and `Search Learning` retain normal full-page scrolling).
+  - Self-contained `StandardKanbanColumn` (`height: 100%; max-height: 100%; min-height: 0; overflow: hidden`) with a pinned column header, a compact `52px` vertical collapsed rail when collapsed, and an independent per-column vertical scroll container (`flex: 1 1 0%; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain`) with thin visible scrollbars and column-rooted `IntersectionObserver` pagination so cards never spill outside a column box.
+  - Self-owned `StandardKanbanCard` with `SmartMouseSensor` (`distance: 6`) and `SmartTouchSensor` (`delay: 200, tolerance: 8`) supporting whole-card drag (automatically ignoring buttons, links, inputs, checkboxes, and `⋮ Move to...` menus), instant grip-handle drag, keyboard sorting, and `<DndContext autoScroll>`.
+- **Tests:** Updated `tests/lib/kanban-ui-layout.test.ts` and verified live rendered column/card geometry and scrolling in headless Chromium across desktop, iPad, and mobile viewports.
+
 ## 2.4.422
 
 ### Fix: Kanban Vertical Scrolling On Desktop And Hybrid Touchscreen Laptops (Issue #381)
