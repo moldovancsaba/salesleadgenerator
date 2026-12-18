@@ -5,16 +5,16 @@ import { LANDING_CONTENT } from '@/content/landing';
 
 const root = join(__dirname, '..', '..');
 
-describe('Landing Page Content and Presentation Decoupling (Issue 287)', () => {
+describe('Landing Page Content and Design System v1.0 Presentation (Issue 287 / Issue 383)', () => {
   it('defines structured, typed landing content separated from page components', () => {
     expect(LANDING_CONTENT).toBeDefined();
     expect(LANDING_CONTENT.navigation.brandName).toBe('Sales Lead Generator');
-    expect(LANDING_CONTENT.hero.title).toContain('Turn raw prospect accounts into closed deals');
-    expect(LANDING_CONTENT.metrics.length).toBeGreaterThanOrEqual(4);
-    expect(LANDING_CONTENT.valuePillars.pillars.length).toBeGreaterThanOrEqual(3);
-    expect(LANDING_CONTENT.features.items.length).toBeGreaterThanOrEqual(6);
-    expect(LANDING_CONTENT.workflow.steps.length).toBeGreaterThanOrEqual(4);
-    expect(LANDING_CONTENT.pricing.tiers.length).toBeGreaterThanOrEqual(3);
+    expect(LANDING_CONTENT.hero.title).toBe('Find sponsors and partners. Close them faster.');
+    expect(LANDING_CONTENT.metrics.length).toBe(3);
+    expect(LANDING_CONTENT.valuePillars.pillars.length).toBe(3);
+    expect(LANDING_CONTENT.features.items.length).toBe(6);
+    expect(LANDING_CONTENT.workflow.steps.length).toBe(4);
+    expect(LANDING_CONTENT.pricing.tiers.length).toBe(3);
     expect(LANDING_CONTENT.faq.items.length).toBeGreaterThanOrEqual(4);
   });
 
@@ -30,15 +30,17 @@ describe('Landing Page Content and Presentation Decoupling (Issue 287)', () => {
     expect(pageFile).toContain('styles.faqContainer');
   });
 
-  it('provides comprehensive value propositions and compliance commitments', () => {
+  it('provides comprehensive mailbox privacy and Google API Limited Use commitments', () => {
     const content = LANDING_CONTENT;
-    const hasPrivacyCommitment = content.valuePillars.pillars.some((p) =>
-      p.title.toLowerCase().includes('mailbox') || p.title.toLowerCase().includes('isolation')
+    const hasPrivacyCommitment = content.valuePillars.pillars.some(
+      (p) => p.title.toLowerCase().includes('mailbox') || p.title.toLowerCase().includes('isolation')
     );
     expect(hasPrivacyCommitment).toBe(true);
 
-    const hasGoogleLimitedUseFaq = content.faq.items.some((item) =>
-      item.question.toLowerCase().includes('google api') || item.answer.toLowerCase().includes('limited use')
+    const hasGoogleLimitedUseFaq = content.faq.items.some(
+      (item) =>
+        item.question.toLowerCase().includes('google api') ||
+        item.answer.toLowerCase().includes('limited use')
     );
     expect(hasGoogleLimitedUseFaq).toBe(true);
   });
@@ -49,6 +51,18 @@ describe('Landing Page Content and Presentation Decoupling (Issue 287)', () => {
     expect(links).toContain('/privacy');
     expect(links).toContain('/terms');
     expect(links).toContain('/whats-new');
+  });
+
+  it('enforces single "Book a demo" CTA wording and plain sports-organisation copy without public sales jargon', () => {
+    expect(LANDING_CONTENT.navigation.ctaLabel).toBe('Book a demo');
+    expect(LANDING_CONTENT.hero.primaryCta.label).toBe('Book a demo');
+    expect(LANDING_CONTENT.ctaBanner.primaryCta.label).toBe('Book a demo');
+    for (const tier of LANDING_CONTENT.pricing.tiers) {
+      expect(tier.ctaLabel).toBe('Book a demo');
+    }
+
+    const landingSrc = readFileSync(join(root, 'content', 'landing.ts'), 'utf8');
+    expect(landingSrc).not.toMatch(/\b(BANT|MEDDPICC|CPQ)\b/);
   });
 
   it('contains no forbidden AI assistant branding per AGENTS.md Rule 8', () => {

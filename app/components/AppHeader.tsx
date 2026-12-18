@@ -17,6 +17,7 @@ import {
 } from '@tabler/icons-react';
 import { useCommandLauncher } from '@sovereignsquad/gds-core/client';
 import { AppNav } from './AppNav';
+import { BrandLogo } from './BrandLogo';
 import { useAuth } from './AuthProvider';
 import { useNav } from './NavContext';
 import type { Brand } from '@/app/lib/brand';
@@ -51,8 +52,8 @@ export function AppHeader() {
             position: 'sticky',
             top: 0,
             zIndex: 100,
-            background: 'var(--mantine-color-body)',
-            borderBottom: '1px solid var(--mantine-color-gray-3)',
+            background: 'var(--color-surface)',
+            borderBottom: '1px solid var(--color-line)',
             padding: '6px 14px',
             display: 'flex',
             alignItems: 'center',
@@ -62,7 +63,10 @@ export function AppHeader() {
           }}
         >
           <AppNav />
-          <span style={{ fontWeight: 700, fontSize: '15px' }}>Sales Lead Generator</span>
+          <BrandLogo size={26} />
+          <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '16px', color: 'var(--color-navy)' }}>
+            Sales Lead Generator
+          </span>
         </div>
       }
     >
@@ -118,8 +122,8 @@ function AppHeaderInner() {
         position: 'sticky',
         top: 0,
         zIndex: 100,
-        background: 'var(--mantine-color-body)',
-        borderBottom: '1px solid var(--mantine-color-gray-3)',
+        background: 'var(--color-surface)',
+        borderBottom: '1px solid var(--color-line)',
         padding: '6px 14px',
         display: 'flex',
         alignItems: 'center',
@@ -129,10 +133,16 @@ function AppHeaderInner() {
         boxSizing: 'border-box',
       }}
     >
-      {/* Left: AppNav hamburger + title + version badge */}
+      {/* Left: AppNav hamburger + logo + title + version badge */}
       <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
         <AppNav />
-        <Text fw={700} size="sm" visibleFrom="xs">
+        <BrandLogo size={26} />
+        <Text
+          fw={600}
+          size="sm"
+          visibleFrom="xs"
+          style={{ fontFamily: 'var(--font-display)', fontSize: '16px', color: 'var(--color-navy)' }}
+        >
           Sales Lead Generator
         </Text>
         <Tooltip label={`What's New in v${APP_VERSION}`}>
@@ -194,7 +204,7 @@ function AppHeaderInner() {
               size="md"
               aria-label="What's New & Release Notes"
             >
-              <IconSparkles size={16} color={pathname.startsWith('/whats-new') ? 'white' : 'var(--mantine-color-indigo-6)'} />
+              <IconSparkles size={16} color={pathname.startsWith('/whats-new') ? 'var(--color-white)' : 'var(--color-accent)'} />
             </ActionIcon>
           </Indicator>
         </Tooltip>

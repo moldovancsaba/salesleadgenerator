@@ -3,17 +3,35 @@
 import { MantineProvider, createTheme } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { CommandRegistryProvider } from "@sovereignsquad/gds-core/client";
+import { SLG_ACCENT_PALETTE, SLG_NAVY_PALETTE } from "@/lib/theme/slg-design-tokens";
 import { AuthProvider } from "./AuthProvider";
 import { TourProvider } from "./TourProvider";
 import { NavProvider } from "./NavContext";
 
 // createTheme() must run in a Client Component: `Input.vars` below is a
 // function, and functions can't be serialized across the Server -> Client
-// Component boundary when passed as a prop (Next.js App Router would fail
-// the build with "Functions cannot be passed directly to Client
-// Components" if `theme` were built in the Server Component layout.tsx and
-// handed to MantineProvider from there).
+// Component boundary when passed as a prop.
 const theme = createTheme({
+  fontFamily: "var(--font-body)",
+  headings: {
+    fontFamily: "var(--font-display)",
+    fontWeight: "600",
+  },
+  primaryColor: "navy",
+  primaryShade: 6,
+  colors: {
+    navy: SLG_NAVY_PALETTE,
+    accent: SLG_ACCENT_PALETTE,
+    indigo: SLG_NAVY_PALETTE,
+    blue: SLG_NAVY_PALETTE,
+  },
+  radius: {
+    xs: "6px",
+    sm: "6px",
+    md: "10px",
+    lg: "16px",
+    xl: "16px",
+  },
   defaultRadius: "md",
   focusRing: "auto",
   cursorType: "pointer",

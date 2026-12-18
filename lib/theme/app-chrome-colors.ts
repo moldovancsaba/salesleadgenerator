@@ -12,6 +12,6 @@
 // cannot import this module, so tests/lib/app-chrome-colors.test.ts asserts
 // the two stay in sync.
 export const APP_CHROME_COLORS = {
-  themeColor: '#1a1a2e',
-  backgroundColor: '#ffffff',
+  themeColor: '#0F1B2D',
+  backgroundColor: '#EEF0F3',
 } as const;

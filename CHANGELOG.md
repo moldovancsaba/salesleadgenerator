@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.423
+
+### UI & Brand: Sales Lead Generator Design System v1.0 (Issue #383)
+
+- **Added (`docs/DESIGN.md`, `app/fonts/FunnelDisplay.ttf`, `public/waves-page-navy.svg`, `public/waves-white.svg`, `public/logo.svg`, `app/icon.svg`, `scripts/generate-waves.py`, `lib/theme/slg-design-tokens.ts`, `app/components/Heat.tsx`, `app/components/BrandLogo.tsx`):** Installed the Design System v1.0 variable Funnel Display font, Manrope (`latin` + `latin-ext`) body typography, wobbly radar-ring logo mark and favicon, concentric wave background SVGs, and Section 2/6 CSS custom properties and `Heat` (`soft` / `band`) glow recipes.
+- **Restyled (`app/page.tsx`, `app/page.module.css`, `content/landing.ts`, `app/layout.tsx`, `app/components/Providers.tsx`, `app/components/AppHeader.tsx`, `app/components/AppNav.tsx`, `app/globals.css`, `lib/theme/app-chrome-colors.ts`, `public/manifest.json`):** Rebuilt the public landing page (`/`) to the v1.0 sports-sponsorship specification (sticky frosted cloud header with mobile menu drawer, 2-column hero with soft-heat Pipeline preview, 3-column stats band, navy-to-alpenglow step lines, plain deep-pink stroke product cards, "Your inbox stays yours" privacy heat band, 3 pricing cards with placeholders awaiting owner confirmation, accessible `<button aria-expanded>` FAQ accordion, final "Book a demo" heat band, and clean footer) and aligned shared logged-in Mantine/Kanban/header/sidebar tokens to v1.0 navy, cloud, surface, slate, and accent variables without adding waves or glows to data tables or forms.
+- **Tests:** Updated `tests/lib/landing-page.test.ts` and added `tests/lib/design-system-v1.test.ts`.
+
 ## 2.4.422
 
 ### Fix: Kanban Vertical Scrolling On Desktop And Hybrid Touchscreen Laptops (Issue #381)

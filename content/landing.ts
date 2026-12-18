@@ -2,7 +2,6 @@ export interface LandingFeature {
   id: string;
   title: string;
   description: string;
-  badge?: string;
   iconName: string;
 }
 
@@ -10,20 +9,17 @@ export interface LandingValuePillar {
   title: string;
   lead: string;
   body: string;
-  badge: string;
 }
 
 export interface LandingMetric {
   value: string;
   label: string;
-  subtext: string;
 }
 
 export interface LandingWorkflowStep {
   step: string;
   title: string;
   description: string;
-  deliverable: string;
 }
 
 export interface LandingPricingTier {
@@ -43,6 +39,19 @@ export interface LandingFaqItem {
   answer: string;
 }
 
+export interface HeroPreviewDeal {
+  org: string;
+  packageLabel: string;
+  tag: 'New' | 'Hot' | 'Signed';
+  ownerInitials: string;
+}
+
+export interface HeroPreviewColumn {
+  title: string;
+  count: number;
+  deals: HeroPreviewDeal[];
+}
+
 export interface LandingContent {
   meta: {
     title: string;
@@ -53,395 +62,362 @@ export interface LandingContent {
     links: Array<{ label: string; href: string }>;
     signInLabel: string;
     dashboardLabel: string;
-    contactLabel: string;
-    contactHref: string;
+    ctaLabel: string;
+    ctaHref: string;
   };
   hero: {
-    pillBadge: string;
     title: string;
-    titleHighlight: string;
     subtitle: string;
     primaryCta: { label: string; href: string };
     secondaryCta: { label: string; href: string };
     dashboardCta: { label: string; href: string };
-    trustBadges: string[];
+    worksWithNote: string;
+    preview: {
+      boardTitle: string;
+      forecastLabel: string;
+      columns: HeroPreviewColumn[];
+    };
   };
   metrics: LandingMetric[];
-  valuePillars: {
-    sectionBadge: string;
-    sectionTitle: string;
-    sectionSubtitle: string;
-    pillars: LandingValuePillar[];
-  };
-  features: {
-    sectionBadge: string;
-    sectionTitle: string;
-    sectionSubtitle: string;
-    items: LandingFeature[];
-  };
   workflow: {
-    sectionBadge: string;
+    sectionLabel: string;
     sectionTitle: string;
     sectionSubtitle: string;
     steps: LandingWorkflowStep[];
   };
-  pricing: {
-    sectionBadge: string;
+  features: {
+    sectionLabel: string;
     sectionTitle: string;
     sectionSubtitle: string;
+    items: LandingFeature[];
+  };
+  valuePillars: {
+    sectionLabel: string;
+    sectionTitle: string;
+    sectionSubtitle: string;
+    pillars: LandingValuePillar[];
+  };
+  pricing: {
+    sectionLabel: string;
+    sectionTitle: string;
+    sectionSubtitle: string;
+    mostPopularTag: string;
     tiers: LandingPricingTier[];
   };
   faq: {
-    sectionBadge: string;
+    sectionLabel: string;
     sectionTitle: string;
     sectionSubtitle: string;
     items: LandingFaqItem[];
   };
   ctaBanner: {
-    badge: string;
     title: string;
     subtitle: string;
     primaryCta: { label: string; href: string };
-    secondaryCta: { label: string; href: string };
-    contactEmail: string;
+    contactEmailPlaceholder: string;
   };
   footer: {
-    tagline: string;
     copyright: string;
     links: Array<{ label: string; href: string }>;
   };
 }
 
+const DEMO_MAILTO = 'mailto:[YOUR BUSINESS EMAIL]?subject=Book%20a%20demo%20%E2%80%94%20Sales%20Lead%20Generator';
+
 export const LANDING_CONTENT: LandingContent = {
   meta: {
-    title: "Sales Lead Generator — Multi-Tenant Sales Intelligence & CRM",
+    title: 'Sales Lead Generator — Sponsorship & Partner Pipeline for Sports Organisations',
     description:
-      "Enterprise sales intelligence, automated lead discovery, precision enrichment, and sovereign CRM pipeline execution across sports and corporate sponsorship brands.",
+      'One workspace that finds clubs, federations and sponsors, runs your Gmail follow-ups, and turns replies into signed quotes.',
   },
   navigation: {
-    brandName: "Sales Lead Generator",
+    brandName: 'Sales Lead Generator',
     links: [
-      { label: "Platform", href: "#features" },
-      { label: "Workflow", href: "#workflow" },
-      { label: "Pillars", href: "#pillars" },
-      { label: "Pricing", href: "#pricing" },
-      { label: "FAQ", href: "#faq" },
+      { label: 'Product', href: '#product' },
+      { label: 'How it works', href: '#how-it-works' },
+      { label: 'Pricing', href: '#pricing' },
+      { label: 'FAQ', href: '#faq' },
     ],
-    signInLabel: "Login",
-    dashboardLabel: "Go to Dashboard",
-    contactLabel: "Contact for Quote",
-    contactHref: "mailto:salesleadgenerator@haho.ai",
+    signInLabel: 'Login',
+    dashboardLabel: 'Open workspace',
+    ctaLabel: 'Book a demo',
+    ctaHref: DEMO_MAILTO,
   },
   hero: {
-    pillBadge: "Enterprise Sales Intelligence & CRM",
-    title: "Turn raw prospect accounts into closed deals",
-    titleHighlight: "with precision intelligence.",
+    title: 'Find sponsors and partners. Close them faster.',
     subtitle:
-      "Sales Lead Generator is the multi-tenant sales execution engine for sports and commercial sales teams. Unify automated prospect discovery, contact enrichment, interactive CPQ quotes, and fail-closed personal mailbox sync in one sovereign surface.",
+      'One workspace that finds clubs, federations and sponsors, runs your Gmail follow-ups, and turns replies into signed quotes.',
     primaryCta: {
-      label: "Request Platform Quote",
-      href: "mailto:salesleadgenerator@haho.ai?subject=Sales%20Lead%20Generator%20Platform%20Quote%20Request",
+      label: 'Book a demo',
+      href: DEMO_MAILTO,
     },
     secondaryCta: {
-      label: "Explore Features",
-      href: "#features",
+      label: 'See how it works',
+      href: '#how-it-works',
     },
     dashboardCta: {
-      label: "Launch Sales Workspace",
-      href: "/today",
+      label: 'Open workspace',
+      href: '/today',
     },
-    trustBadges: [
-      "Strict Mailbox Privacy Guard",
-      "Google Workspace & Contacts OAuth",
-      "HubSpot & Salesforce 2-Way Sync",
-      "Multi-Brand Tenant Isolation",
-    ],
+    worksWithNote: 'Works with Gmail, HubSpot, Salesforce, Pipedrive and Google Sheets.',
+    preview: {
+      boardTitle: 'Pipeline',
+      forecastLabel: 'Weighted forecast · [VALUE]',
+      columns: [
+        {
+          title: 'Qualified',
+          count: 12,
+          deals: [
+            { org: '[Football club]', packageLabel: 'Kit sponsor', tag: 'New', ownerInitials: 'CS' },
+            { org: '[Tennis federation]', packageLabel: 'Event partner', tag: 'Hot', ownerInitials: 'DB' },
+          ],
+        },
+        {
+          title: 'Proposal',
+          count: 5,
+          deals: [
+            { org: '[Padel chain]', packageLabel: 'Naming rights', tag: 'Hot', ownerInitials: 'CS' },
+            { org: '[Energy brand]', packageLabel: 'Sponsor', tag: 'New', ownerInitials: 'DB' },
+          ],
+        },
+        {
+          title: 'Won',
+          count: 3,
+          deals: [
+            { org: '[Basketball club]', packageLabel: 'Season deal', tag: 'Signed', ownerInitials: 'CS' },
+          ],
+        },
+      ],
+    },
   },
   metrics: [
     {
-      value: "3,000+",
-      label: "Verified Accounts",
-      subtext: "Categorized sports & enterprise prospects with verified decision-makers",
+      value: '3,000+',
+      label: 'verified sports accounts to start from',
     },
     {
-      value: "100%",
-      label: "Fail-Closed Mailbox Shield",
-      subtext: "Personal inboxes isolate internal correspondence from CRM prospects",
+      value: '4',
+      label: 'CRMs kept in two-way sync',
     },
     {
-      value: "4 CRM",
-      label: "Integrations Supported",
-      subtext: "Full import & export for HubSpot, Salesforce, Pipedrive, and Google Sheets",
-    },
-    {
-      value: "< 24h",
-      label: "Quote-to-Sign Cycle",
-      subtext: "Public buyer CPQ proposal portal with legal electronic signatures",
+      value: '< 24 h',
+      label: 'from quote sent to quote signed',
     },
   ],
-  valuePillars: {
-    sectionBadge: "Why Sales Lead Generator",
-    sectionTitle: "Built specifically for modern commercial sales teams",
+  workflow: {
+    sectionLabel: 'HOW IT WORKS',
+    sectionTitle: 'From first research to signed partnership in four clear steps.',
     sectionSubtitle:
-      "Generic CRMs create administrative friction and leak sensitive communications. Sales Lead Generator pairs automated discovery intelligence with strict privacy and decisive execution.",
-    pillars: [
+      'Built for clubs, federations, event organisers and sports agencies that want more conversations and less spreadsheet work.',
+    steps: [
       {
-        badge: "Data Sovereignty & Privacy",
-        title: "Strict Mailbox Isolation by Default",
-        lead: "Colleague messages and personal correspondence never leak into CRM timelines.",
-        body: "Our fail-closed sync architecture ensures reps only see emails where they are direct participants. The built-in Data Minimization Filter suppresses private accounting and HR messages, while RFC 2822 threading chains customer conversations cleanly.",
+        step: '01',
+        title: 'Find the right organisations',
+        description:
+          'Automated discovery continuously surfaces clubs, federations, venues and corporate sponsors with verified websites and decision-maker contacts.',
       },
       {
-        badge: "Commercial Revenue Operations",
-        title: "Deal Sizing Bands & Weighted Forecasting",
-        lead: "Calibrated revenue forecasts based on deal health and category weights.",
-        body: "Move beyond wishful thinking with 5-tier forecast categories (Pipeline, Best Case, Commit, Closed, Omitted), engagement-weighted deal health scoring (0–100), and 6-bucket movement waterfall inspection (New, Advanced, Regressed, Slipped, Won, Lost).",
+        step: '02',
+        title: 'Reach out from your own Gmail',
+        description:
+          'Run personal multi-step email and manual call tasks from your real Google Workspace address. When a prospect replies, follow-ups stop automatically.',
       },
       {
-        badge: "Automated Lead Discovery",
-        title: "Precision Sports & Enterprise Taxonomy",
-        lead: "Continuous background discovery with 90%+ sportCode and buying role accuracy.",
-        body: "Integrates with automated research agents to discover new sports clubs, federations, and corporate sponsors. Leads arrive normalized with verified domains, key decision-maker titles, and executive contact emails.",
+        step: '03',
+        title: 'Keep every deal moving',
+        description:
+          'Move opportunities across your Kanban board, see weighted revenue forecasts in real time, and review meeting notes and next steps in one place.',
+      },
+      {
+        step: '04',
+        title: 'Send a quote and get it signed',
+        description:
+          'Share a clean web link with your sponsorship or commercial package. Partners review line items and sign online without printing or scanning.',
       },
     ],
   },
   features: {
-    sectionBadge: "Full-Stack Capabilities",
-    sectionTitle: "Everything your sales team needs to execute daily",
+    sectionLabel: 'PRODUCT',
+    sectionTitle: 'Everything a commercial sports team uses every day.',
     sectionSubtitle:
-      "A complete sales workbench from prospect research to signed contracts.",
+      'Six focused tools working from the same clean contact and deal record.',
     items: [
       {
-        id: "inbox",
-        title: "Unified 3-Pane Communication Hub",
+        id: 'discovery',
+        title: 'Verified sports & sponsor discovery',
         description:
-          "Manage email threads, log calls, record internal notes, and convert email participants into new leads and deals with 1 click.",
-        badge: "Communication",
-        iconName: "IconMail",
+          'Start with thousands of categorised clubs, federations and brand partners, enriched continuously with verified domains and commercial contacts.',
+        iconName: 'IconCompass',
       },
       {
-        id: "kanban",
-        title: "Modern Kanban & Inline Table Views",
+        id: 'gmail-sequences',
+        title: 'Personal Gmail follow-ups',
         description:
-          "High-affordance cards with primary decision-maker avatars, urgency indicators, stage decision buttons, and instant table cell editing.",
-        badge: "Pipeline",
-        iconName: "IconLayoutKanban",
+          'Schedule automated emails, approval drafts and LinkedIn or phone reminders that send from your own mailbox with your live signature.',
+        iconName: 'IconSend',
       },
       {
-        id: "quotes",
-        title: "CPQ Proposals & Buyer E-Signature",
+        id: 'pipeline',
+        title: 'Calm Kanban & table pipeline',
         description:
-          "Build multi-line itemized commercial proposals with automated pricing, PDF exports, and an unauthenticated public portal with legal e-signatures.",
-        badge: "Closing",
-        iconName: "IconFileCheck",
+          'Track every opportunity from first discovery to signed deal, filter by sport or territory, and see weighted forecast totals at a glance.',
+        iconName: 'IconLayoutKanban',
       },
       {
-        id: "cadences",
-        title: "Outreach Cadences & 50/50 A/B Testing",
+        id: 'quotes',
+        title: 'Online proposals & e-signature',
         description:
-          "Automate multi-touch email and task sequences with stop-on-reply protection, manual step gating, and variant performance lift analytics.",
-        badge: "Outreach",
-        iconName: "IconSend",
+          'Build clear package proposals in minutes, export PDFs, and let partners sign online from any phone or laptop with a full audit trail.',
+        iconName: 'IconFileCheck',
       },
       {
-        id: "playbooks",
-        title: "Sales Path & Discovery Playbooks",
+        id: 'events-booking',
+        title: 'Event lead forms & booking links',
         description:
-          "Interactive stage steppers embedded with BANT, MEDDPICC, and Sports Activation frameworks to guide reps through qualification.",
-        badge: "Enablement",
-        iconName: "IconCompass",
+          'Capture partner enquiries at tournaments and conferences with instant web forms, consent tracking, digital event passes and Google Meet booking.',
+        iconName: 'IconCalendar',
       },
       {
-        id: "transcripts",
-        title: "Call Transcript Intelligence",
+        id: 'crm-sync',
+        title: 'Two-way CRM & spreadsheet sync',
         description:
-          "Automatically analyze meeting notes and call transcripts to extract competitor Battlecard landmines, agreed action items, and buying signals.",
-        badge: "Intelligence",
-        iconName: "IconSparkles",
-      },
-      {
-        id: "scheduler",
-        title: "Google Calendar Booking & Meet Auto-Provisioning",
-        description:
-          "Share personal or brand booking links with real-time slot checking, automatic Google Meet links, and assigned-rep calendar routing.",
-        badge: "Scheduling",
-        iconName: "IconCalendar",
-      },
-      {
-        id: "splits",
-        title: "Multi-Rep Opportunity Splits",
-        description:
-          "Distribute credit across co-owned opportunities with percentage splits that automatically adjust forecast quota attainment.",
-        badge: "RevOps",
-        iconName: "IconUsers",
-      },
-      {
-        id: "crm-exchange",
-        title: "Universal CRM Import & Export",
-        description:
-          "Two-way lead exchange supporting HubSpot, Salesforce, Pipedrive, and Google Sheets with RFC 4180 parsing and UTF-8 BOM encoding.",
-        badge: "Integrations",
-        iconName: "IconArrowsExchange",
+          'Keep Pipedrive, HubSpot, Salesforce and Google Sheets aligned with clean CSV exchange and live activity updates.',
+        iconName: 'IconArrowsExchange',
       },
     ],
   },
-  workflow: {
-    sectionBadge: "How It Works",
-    sectionTitle: "A streamlined pipeline from discovery to cash",
+  valuePillars: {
+    sectionLabel: 'PRIVACY & OWNERSHIP',
+    sectionTitle: 'Your inbox stays yours.',
     sectionSubtitle:
-      "Automated enrichment keeps your data clean while your reps focus on conversations and closing.",
-    steps: [
+      'Connect your Google Workspace mailbox without exposing private colleague, board or personal emails to anyone else on the team.',
+    pillars: [
       {
-        step: "01",
-        title: "Discover & Ingest",
-        description:
-          "Continuous automated research and inbound web forms populate your backlog with verified sports organizations, federations, and enterprise sponsors.",
-        deliverable: "Normalized accounts with verified domains & buying committee contacts",
+        title: 'Strict mailbox isolation',
+        lead: 'Only threads with your CRM contacts are shown.',
+        body: 'Internal colleague threads, HR messages and private correspondence are skipped before storage. Each representative sees only their own connected mailbox.',
       },
       {
-        step: "02",
-        title: "Qualify & Engage",
-        description:
-          "Execute targeted outreach cadences via personal Gmail accounts. Inbound replies thread directly into your CRM inbox with zero manual logging.",
-        deliverable: "Two-way threaded correspondence with stop-on-reply automation",
+        title: 'Encrypted Google OAuth',
+        lead: 'Direct Gmail API sending with AES-256-GCM token protection.',
+        body: 'Emails send straight from your real address with full SPF, DKIM and DMARC alignment, and you can disconnect in one click at any time.',
       },
       {
-        step: "03",
-        title: "Inspect & Guide",
-        description:
-          "Run interactive playbooks (BANT / MEDDPICC), analyze call transcripts for buying signals, and track movement waterfalls across your pipeline.",
-        deliverable: "Engagement-weighted deal health scores and category forecasts",
-      },
-      {
-        step: "04",
-        title: "Quote & Close",
-        description:
-          "Generate itemized PDF proposals and dispatch public e-signature portals. Signed quotes transition opportunities to WON and log audit receipts.",
-        deliverable: "Legally accepted quotes with IP and timestamp attribution",
+        title: 'Workspace-level separation',
+        lead: 'Built for agencies and groups managing multiple rights-holders.',
+        body: 'Each club, federation or event workspace keeps its own contacts, pipeline stages, templates and role permissions strictly separated.',
       },
     ],
   },
   pricing: {
-    sectionBadge: "Commercial Tiers",
-    sectionTitle: "Transparent pricing designed for high-performing teams",
+    sectionLabel: 'PRICING',
+    sectionTitle: 'Simple plans for clubs, federations and agencies.',
     sectionSubtitle:
-      "All plans include multi-brand workspace separation, full CRM integrations, and sovereign data isolation.",
+      'Every plan includes verified lead discovery, personal Gmail sync and multi-CRM import and export.',
+    mostPopularTag: 'Most popular',
     tiers: [
       {
-        id: "starter",
-        name: "Commercial Starter",
-        price: "Contact for Quote",
-        cadence: "per workspace / month",
-        tagline: "Ideal for boutique sports agencies and single-brand sales squads.",
+        id: 'club',
+        name: 'Club & Event',
+        price: '[€ —]',
+        cadence: 'per workspace / month',
+        tagline: 'For a single club, tournament or boutique rights-holder.',
         features: [
-          "1 active brand workspace",
-          "Up to 3 sales rep seats",
-          "Core Kanban & Table pipeline views",
-          "Personal Gmail & Calendar integration",
-          "Universal CRM CSV / TSV import & export",
-          "Standard email outreach templates",
-          "Email support & onboarding guide",
+          '1 workspace with Kanban & Table pipeline',
+          'Up to 3 team seats',
+          'Personal Gmail & Google Calendar connection',
+          'Online proposals with e-signature',
+          'HubSpot, Salesforce, Pipedrive & Sheets CSV sync',
         ],
-        ctaLabel: "Request Starter Quote",
-        ctaHref: "mailto:salesleadgenerator@haho.ai?subject=Starter%20Tier%20Quote%20Request",
+        ctaLabel: 'Book a demo',
+        ctaHref: DEMO_MAILTO,
       },
       {
-        id: "growth",
-        name: "Growth & RevOps",
-        price: "Custom Tailored",
-        cadence: "annual billing",
-        tagline: "For scaling rights-holders, clubs, and multi-rep commercial teams.",
+        id: 'federation',
+        name: 'Federation & Growth',
+        price: '[€ —]',
+        cadence: 'per workspace / month',
+        tagline: 'For commercial teams running active outbound sponsorship campaigns.',
         highlighted: true,
         features: [
-          "Multiple brand & tenant workspaces",
-          "Unlimited sales rep seats & assignable squads",
-          "Unified 3-Pane Communication Center",
-          "Automated outreach cadences & A/B testing",
-          "Interactive CPQ Quote Portal & E-Signature",
-          "Revenue waterfall & deal health scoring",
-          "Transcript intelligence & Discovery Playbooks",
-          "Public Inbound Web Lead Forms & Booking Links",
+          'Continuous background prospect discovery & enrichment',
+          'Unlimited seats & team assignment rules',
+          'Multi-step outreach sequences with approval drafts',
+          'Public inbound lead forms & event QR check-in',
+          'Live Pipedrive activity sync & Asana daily tasks',
+          'Weighted revenue forecast & movement reports',
         ],
-        ctaLabel: "Schedule Platform Demo",
-        ctaHref: "mailto:salesleadgenerator@haho.ai?subject=Growth%20Tier%20Demo%20Request",
+        ctaLabel: 'Book a demo',
+        ctaHref: DEMO_MAILTO,
       },
       {
-        id: "enterprise",
-        name: "Enterprise Sovereignty",
-        price: "Bespoke Enterprise",
-        cadence: "dedicated SLA",
-        tagline: "For major sports federations, media conglomerates, and enterprises.",
+        id: 'agency',
+        name: 'Multi-Property Agency',
+        price: '[€ —]',
+        cadence: 'custom annual agreement',
+        tagline: 'For sports agencies and groups managing several clubs or properties.',
         features: [
-          "Everything in Growth, plus:",
-          "Automated background research agent integration",
-          "Custom sportCode & industry taxonomy models",
-          "Dedicated MongoDB Atlas database cluster",
-          "Role-based SSO access & custom alias routing",
-          "Custom webhook event dispatchers",
-          "Tailored CPQ PDF contract templates",
-          "Dedicated technical account manager & 99.9% SLA",
+          'Multiple isolated client workspaces under one login',
+          'Custom sport, territory & partner research profiles',
+          'Workspace-level admin & duplicate review delegation',
+          'Scoped API keys & webhook integrations',
+          'Dedicated onboarding & priority support',
         ],
-        ctaLabel: "Contact Enterprise Sales",
-        ctaHref: "mailto:salesleadgenerator@haho.ai?subject=Enterprise%20Sovereignty%20Inquiry",
+        ctaLabel: 'Book a demo',
+        ctaHref: DEMO_MAILTO,
       },
     ],
   },
   faq: {
-    sectionBadge: "Got Questions?",
-    sectionTitle: "Frequently Asked Questions",
+    sectionLabel: 'FAQ',
+    sectionTitle: 'Common questions, answered plainly.',
     sectionSubtitle:
-      "Clear, honest answers regarding security, privacy, and how our platform operates.",
+      'Everything you need to know about mailbox privacy, CRM sync and onboarding.',
     items: [
       {
-        question: "How does personal mailbox connection work and is my data secure?",
+        question: 'Can colleagues read my private Gmail messages if I connect my account?',
         answer:
-          "Sales reps connect their Google Workspace accounts via OAuth 2.0 PKCE with explicit scopes (gmail.send, gmail.readonly). All OAuth credentials are encrypted at rest with AES-256-GCM. We enforce strict fail-closed isolation: reps only see email threads where they are direct senders or recipients.",
+          'No. When you connect Gmail via Google OAuth, our sync filter checks whether a message involves a contact in your workspace. Internal staff emails and personal correspondence are skipped immediately and never stored. Even inside your workspace, mailbox views fail closed to your own account.',
       },
       {
-        question: "Does Sales Lead Generator comply with Google API Limited Use requirements?",
+        question: 'Does Sales Lead Generator comply with the Google API Services User Data Policy?',
         answer:
-          "Yes, 100%. Our compliance policy strictly prohibits selling user data, serving advertisements, or training generalized AI/machine learning models on user data. User emails are never read by human beings, and our inbound sync applies a Data Minimization Filter that discards non-CRM emails immediately from memory.",
+          'Yes. Our use and transfer of information received from Google APIs adheres strictly to the Google API Services User Data Policy, including all Limited Use requirements. We never sell user data, never use Gmail data for advertising, and never train generalised AI models on your mailbox.',
       },
       {
-        question: "Can I connect and exchange leads with HubSpot, Salesforce, or Pipedrive?",
+        question: 'We already use Pipedrive, HubSpot or spreadsheets. Do we have to replace them?',
         answer:
-          "Yes. Sales Lead Generator includes native import and export engines supporting HubSpot, Salesforce, Pipedrive, and Google Sheets. You can import contacts via CSV or TSV clipboard copy, and export sanitized leads with full UTF-8 BOM encoding and field mapping.",
+          'No. Many teams keep their existing company CRM for board reporting while reps run daily prospecting, Gmail follow-ups and proposals here. Two-way CSV import/export works out of the box for HubSpot, Salesforce, Pipedrive and Google Sheets, plus live Pipedrive activity sync.',
       },
       {
-        question: "How does the CPQ Public Quote Portal and E-Signature operate?",
+        question: 'How does continuous lead discovery find relevant sponsors and sports organisations?',
         answer:
-          "When a rep generates a commercial quote, a secure public link (/quotes/[quoteId]) is created. Prospective buyers review itemized commercial totals and can sign electronically with their full name, title, and organization. Accepted proposals transition the deal to WON and log immutable cryptographic receipts.",
+          'You set your sport, target territories, partner categories and package tiers in Sales Settings. Background discovery agents search and verify real organisations and decision-maker contacts from official websites so fresh prospects arrive in your Discovered column automatically.',
       },
       {
-        question: "What sports and industries are supported out of the box?",
+        question: 'How quickly can our team start sending outreach and proposals?',
         answer:
-          "Our taxonomy includes comprehensive sports codes (Football, Basketball, Handball, Ice Hockey, Rugby, Esports, etc.) as well as corporate sponsors, venue operators, media agencies, and federations across Europe, North America, and international markets.",
+          'Most clubs and agencies launch on the same day: sign in with SSO, connect your Google Workspace mailbox, import your existing contacts or start from our verified sports directory, and launch your first sequence.',
       },
     ],
   },
   ctaBanner: {
-    badge: "Accelerate Your Pipeline",
-    title: "Ready to scale your commercial sales revenue?",
+    title: 'Ready to fill your sponsorship pipeline?',
     subtitle:
-      "Join premier sports organizations and commercial teams managing their leads, communications, and deals in one unified platform.",
+      'See how your club, federation or agency can find verified partners and close deals from one calm workspace.',
     primaryCta: {
-      label: "Request Platform Access",
-      href: "mailto:salesleadgenerator@haho.ai?subject=Platform%20Access%20Request",
+      label: 'Book a demo',
+      href: DEMO_MAILTO,
     },
-    secondaryCta: {
-      label: "Review Security & Privacy Policy",
-      href: "/privacy",
-    },
-    contactEmail: "salesleadgenerator@haho.ai",
+    contactEmailPlaceholder: '[YOUR BUSINESS EMAIL]',
   },
   footer: {
-    tagline: "Sovereign sales intelligence and pipeline CRM for enterprise sales teams.",
-    copyright: "© Moldován Csaba Kft. All rights reserved.",
+    copyright: '© 2026 Moldován Csaba Kft. · Budapest',
     links: [
-      { label: "Privacy Policy", href: "/privacy" },
-      { label: "Terms of Service", href: "/terms" },
-      { label: "Release Notes", href: "/whats-new" },
-      { label: "Contact", href: "mailto:salesleadgenerator@haho.ai" },
+      { label: 'Privacy', href: '/privacy' },
+      { label: 'Terms', href: '/terms' },
+      { label: "What's new", href: '/whats-new' },
+      { label: 'Contact', href: DEMO_MAILTO },
     ],
   },
 };

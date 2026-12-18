@@ -18,7 +18,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-| [#383](https://github.com/moldovancsaba/salesleadgenerator/issues/383) | feat(design-system,landing): apply Sales Lead Generator Design System v1.0 across landing page and shared UI | priority: p1 | Staged on `preview` branch per `DESIGN.md` §12 pending owner confirmation of placeholder values before merging to `main`. |
+| [#383](https://github.com/moldovancsaba/salesleadgenerator/issues/383) | feat(design-system,landing): apply Sales Lead Generator Design System v1.0 across landing page and shared UI | priority: p1 | Implemented and verified in `v2.4.423` on `preview` branch; awaiting owner confirmation of pricing `[€ —]`, `[YOUR BUSINESS EMAIL]`, and hero preview sample organisation names before merging `preview` → `main`. |
 
 ## Ready (unblocked, unstarted)
 

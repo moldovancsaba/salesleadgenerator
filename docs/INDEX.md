@@ -1,6 +1,6 @@
 # Documentation Index
 
-**Version:** 2.4.422
+**Version:** 2.4.423
 
 ---
 
@@ -12,6 +12,7 @@
 
 ## Detailed Documentation
 
+- `docs/DESIGN.md` — Sales Lead Generator Design System v1.0 specification (typography, colour tokens, background waves, Heat glow recipes, component standards, and accessibility rules)
 - `docs/USER_GUIDE.md` — canonical end-user user guide for sales reps and account executives across all CRM surfaces
 - `docs/LANDING_PAGE_BUILDER_GUIDE.md` — guide for creating modular lead collector landing pages with digital goods (Apple & Google Wallet), event pass details and the per-page check-in scanner
 - `docs/PRIVACY_POLICY.md` — canonical privacy policy with Google API User Data Policy & Limited Use compliance

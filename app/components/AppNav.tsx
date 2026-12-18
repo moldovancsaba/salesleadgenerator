@@ -127,8 +127,8 @@ export function AppNavSidebar() {
       style={{
         width: 250,
         flexShrink: 0,
-        borderRight: '1px solid var(--mantine-color-gray-2)',
-        backgroundColor: 'var(--mantine-color-body)',
+        borderRight: '1px solid var(--color-line)',
+        backgroundColor: 'var(--color-surface)',
         height: 'calc(100dvh - 48px)',
         overflowY: 'auto',
         position: 'sticky',

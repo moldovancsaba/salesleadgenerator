@@ -1,9 +1,66 @@
+:root {
+  /* Sales Lead Generator Design System v1.0 tokens (docs/DESIGN.md §2) */
+  /* Neutrals */
+  --color-navy: #0F1B2D;
+  --color-navy-hover: #1C2B44;
+  --color-slate: #4B5770;
+  --color-muted: #8A94A6;
+  --color-cloud: #EEF0F3;
+  --color-surface: #F6F7F9;
+  --color-white: #FFFFFF;
+  --color-line: #D9DEE5;
+  --color-border: #C3CAD4;
+  --color-tag-grey: #E6E9EE;
+
+  /* Heat (only inside the heat recipe, see docs/DESIGN.md §6) */
+  --color-heat-deep: #1B2A4A;
+  --color-heat-base: #2E4370;
+  --color-alpenglow: #F57E6F;
+  --color-peach: #FFC2B5;
+
+  /* Pink for text, links, labels, icons */
+  --color-accent: #B8394F;
+  --color-accent-hover: #962E41;
+  --color-accent-tint: #FCE6EA;
+
+  /* Fonts (set by next/font in app/layout.tsx) */
+  --font-display: var(--font-funnel), system-ui, sans-serif;
+  --font-body: var(--font-manrope), system-ui, sans-serif;
+
+  /* Shape and layout */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --container: 1200px;
+  --gutter: 24px;
+  --section-gap: 112px;
+
+  /* Bridge tokens for shared GDS and Mantine logged-in surfaces */
+  --gds-bg-app: var(--color-cloud);
+  --gds-bg-card: var(--color-white);
+  --gds-bg-subtle: var(--color-surface);
+  --gds-border-card: var(--color-line);
+  --gds-text-primary: var(--color-navy);
+  --gds-text-secondary: var(--color-slate);
+  --mantine-font-family: var(--font-body);
+  --mantine-font-family-headings: var(--font-display);
+  --mantine-color-body: var(--color-cloud);
+  --mantine-color-text: var(--color-navy);
+  --mantine-color-dimmed: var(--color-slate);
+  --mantine-color-default-border: var(--color-border);
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
 
 body {
   -webkit-text-size-adjust: 100%;
+  background-color: var(--color-cloud);
+  color: var(--color-navy);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   /*
     Horizontal only. `overscroll-behavior: none` (both axes) on html or body stops wheel and trackpad
     scrolling in WebKit (Safari) as soon as any script adds a non-passive `wheel` listener to the document,
@@ -19,6 +76,134 @@ body {
   */
   overflow-x: clip;
   max-width: 100vw;
+}
+
+h1,
+h2,
+h3,
+h4,
+.mantine-Title-root {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+/* Universal accessible focus outline (docs/DESIGN.md §7) */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--color-accent) !important;
+  outline-offset: 3px !important;
+}
+
+/* Design System v1.0 §6.1: Page background waves */
+.page-waves {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: url("/waves-page-navy.svg") top center / 1440px auto no-repeat;
+  mix-blend-mode: multiply;
+  opacity: 0.55;
+}
+
+/* Design System v1.0 §6.2: Heat glow (alpenglow element) */
+.heat {
+  position: relative;
+  isolation: isolate;
+}
+.heat > * {
+  position: relative;
+  z-index: 1;
+}
+.heat > .heat-glow,
+.heat > .heat-shade,
+.heat > .heat-lines {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+}
+.heat > .heat-glow {
+  background:
+    radial-gradient(14% 26% at 50% 40%, rgba(255, 194, 181, 0.7) 0%, rgba(255, 194, 181, 0) 70%),
+    radial-gradient(66% 82% at 30% 55%, var(--color-alpenglow) 0%, rgba(245, 126, 111, 0) 80%),
+    radial-gradient(56% 76% at 74% 42%, var(--color-alpenglow) 0%, rgba(245, 126, 111, 0) 78%),
+    radial-gradient(26% 40% at 96% 92%, var(--color-heat-deep) 0%, rgba(27, 42, 74, 0) 72%),
+    radial-gradient(24% 36% at 2% 6%, var(--color-heat-deep) 0%, rgba(27, 42, 74, 0) 72%),
+    var(--color-heat-base);
+}
+.heat > .heat-shade {
+  background: rgba(15, 27, 45, 0.3);
+}
+.heat > .heat-lines {
+  inset: 0;
+  background: url("/waves-white.svg") center / cover no-repeat;
+}
+
+/* Variant A: soft hero glow */
+.heat--soft {
+  background: transparent;
+  overflow: visible;
+  padding: 20px 4px;
+}
+@media (min-width: 640px) {
+  .heat--soft {
+    padding: 48px 32px;
+  }
+}
+@media (min-width: 960px) {
+  .heat--soft {
+    padding: 72px 52px;
+  }
+}
+.heat--soft > .heat-glow {
+  inset: -2% -4%;
+  filter: blur(56px);
+}
+.heat--soft > .heat-shade {
+  inset: 6% 4%;
+  filter: blur(40px);
+  opacity: 0.15;
+}
+.heat--soft > .heat-lines {
+  -webkit-mask-image: radial-gradient(closest-side, var(--color-navy) 55%, transparent);
+  mask-image: radial-gradient(closest-side, var(--color-navy) 55%, transparent);
+}
+
+/* Variant B: solid full-width band */
+.heat--band {
+  background: var(--color-heat-deep);
+  overflow: hidden;
+  color: var(--color-white);
+}
+.heat--band > .heat-glow {
+  inset: -14% -6%;
+  filter: blur(40px);
+}
+.heat--band > .heat-shade {
+  inset: 0;
+}
+
+/* Design System v1.0 §6.3: Steps top line (navy to pink) */
+.step {
+  border-top: 3px solid var(--color-heat-deep);
+  border-image: linear-gradient(90deg, var(--color-heat-deep), var(--color-alpenglow) 70%, var(--color-peach)) 1;
+  padding-top: 24px;
+}
+
+/* Design System v1.0 §7: Shared logged-in Paper/Card/Input alignment */
+.mantine-Paper-root[data-with-border] {
+  background-color: var(--color-white);
+  border-color: var(--color-line);
+}
+.mantine-Input-input {
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+}
+.mantine-Input-input:focus {
+  border-color: var(--color-navy);
 }
 
 /*
@@ -129,6 +314,18 @@ textarea {
   flex-direction: column !important;
   height: auto !important;
   min-height: calc(100dvh - 260px) !important;
+  background-color: var(--color-surface) !important;
+  border-color: var(--color-line) !important;
+  border-radius: var(--radius-lg) !important;
+}
+
+[data-gds-kanban-column] [data-gds-kanban-column-header] .mantine-Title-root {
+  font-family: var(--font-body) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: var(--color-slate) !important;
 }
 
 [data-gds-kanban-column] > .mantine-Stack-root {
@@ -171,9 +368,9 @@ textarea {
 }
 
 [data-gds-kanban-drop-target="true"] > [data-gds-kanban-column] {
-  outline: 2px solid var(--mantine-color-blue-5) !important;
+  outline: 2px solid var(--color-accent) !important;
   outline-offset: -2px !important;
-  background-color: var(--mantine-color-blue-light) !important;
+  background-color: var(--color-accent-tint) !important;
 }
 
 [data-gds-kanban-column="BACKLOG"] {
@@ -197,65 +394,71 @@ textarea {
   flex: 0 0 auto !important;
 }
 
-/* Kanban Card Interactivity & Elevation */
+/* Kanban Card Interactivity & Elevation (docs/DESIGN.md §7) */
 [data-gds-kanban-card] {
   cursor: pointer;
+  background-color: var(--color-white) !important;
+  border-color: var(--color-line) !important;
+  border-radius: var(--radius-md) !important;
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 [data-gds-kanban-card]:hover {
-  border-color: var(--mantine-color-blue-4) !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  border-color: var(--color-navy) !important;
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.06);
 }
 
 [data-gds-kanban-card]:active {
   transform: translateY(1px);
 }
 
-/* Kanban Card Action Buttons - responsive compact 28px on desktop, 36px on touch */
+/* Kanban Card Action Buttons - aligned to Design System v1.0 navy / surface / accent tokens */
 .card-action-accept {
-  background-color: var(--mantine-color-teal-1, #e6fcf5) !important;
-  border: 1px solid var(--mantine-color-teal-4, #63e6be) !important;
-  color: var(--mantine-color-teal-9, #087f5b) !important;
+  background-color: var(--color-navy) !important;
+  border: 1px solid var(--color-navy) !important;
+  color: var(--color-white) !important;
   font-weight: 600 !important;
   box-shadow: none !important;
   height: 28px !important;
   min-height: 28px !important;
   font-size: 12px !important;
-  border-radius: 6px !important;
+  border-radius: var(--radius-sm) !important;
 }
 .card-action-accept:hover {
-  background-color: var(--mantine-color-teal-2, #c3fae8) !important;
+  background-color: var(--color-navy-hover) !important;
+  border-color: var(--color-navy-hover) !important;
 }
 
 .card-action-decline {
-  background-color: transparent !important;
-  border: 1px solid var(--mantine-color-red-3, #ffa8a8) !important;
-  color: var(--mantine-color-red-7, #e03131) !important;
-  font-weight: 500 !important;
+  background-color: var(--color-white) !important;
+  border: 1px solid var(--color-border) !important;
+  color: var(--color-accent) !important;
+  font-weight: 600 !important;
   box-shadow: none !important;
   height: 28px !important;
   min-height: 28px !important;
   font-size: 12px !important;
-  border-radius: 6px !important;
+  border-radius: var(--radius-sm) !important;
 }
 .card-action-decline:hover {
-  background-color: var(--mantine-color-red-0, #fff5f5) !important;
+  background-color: var(--color-accent-tint) !important;
+  border-color: var(--color-accent) !important;
 }
 
 .card-action-email {
-  background-color: var(--mantine-color-indigo-0, #edf2ff) !important;
-  border: 1px solid var(--mantine-color-indigo-3, #bac8ff) !important;
-  color: var(--mantine-color-indigo-8, #3b5bdb) !important;
-  font-weight: 500 !important;
+  background-color: var(--color-surface) !important;
+  border: 1px solid var(--color-border) !important;
+  color: var(--color-navy) !important;
+  font-weight: 600 !important;
   box-shadow: none !important;
   height: 28px !important;
   min-height: 28px !important;
   font-size: 12px !important;
-  border-radius: 6px !important;
+  border-radius: var(--radius-sm) !important;
 }
 .card-action-email:hover {
-  background-color: var(--mantine-color-indigo-1, #dbe4ff) !important;
+  background-color: var(--color-tag-grey) !important;
+  border-color: var(--color-navy) !important;
 }
 
 @media (max-width: 768px) {
@@ -271,16 +474,16 @@ textarea {
 .card-action-open {
   background: transparent !important;
   border: none !important;
-  color: var(--mantine-color-gray-6, #868e96) !important;
+  color: var(--color-slate) !important;
   box-shadow: none !important;
   font-weight: 500 !important;
   height: 28px !important;
   min-height: 28px !important;
-  border-radius: 4px !important;
+  border-radius: var(--radius-sm) !important;
 }
 .card-action-open:hover {
-  color: var(--mantine-color-dark-4, #25262b) !important;
-  background-color: var(--mantine-color-gray-1, #f1f3f5) !important;
+  color: var(--color-navy) !important;
+  background-color: var(--color-surface) !important;
 }
 
 /* Mobile & Touch Viewport Ergonomics */
@@ -362,6 +565,17 @@ textarea {
   color: #9ca3af !important;
   padding: 12px !important;
   text-align: center !important;
+}
+
+/* Accessibility: respect reduced motion (docs/DESIGN.md §9) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 
