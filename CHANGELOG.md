@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.426
+
+### Fix: Multi-Number Phone Truncation In `normalizePhone` And `bozsik` European Discovery Scoping (Issue #386)
+
+- **Cause:** `normalizePhone()` in `lib/contacts.ts` stripped everything except digits and `+` (`replace(/[^\d+]/g, '')`) without splitting multi-number strings (`Tel / Fax`, `;`, newline, or secondary `+\d` prefixes), fusing pairs of international numbers into un-dialable strings such as `"+4989189171916+4989189171920"` (observed live on `SINN International` in `bozsik`) that broke `tel:` and `wa.me` links. Additionally, `bozsik` (`EPSI` — European Platform for Sport Innovation) had `mainIndustry: "Sports Innovation"` without a European geographic qualifier, allowing non-European (`CN`) search hits, and lacked its initial `/api/health` forecast snapshot.
+- **Fix (`lib/contacts.ts`):** Added `truncateSecondaryPhoneNumbers()` inside `normalizePhone()` to truncate at `\bfax\b`, `[/;|\r\n]`, or a secondary `+\d` prefix once at least 7 dialable digits have been captured (preserving European area-code slash notation such as `+49 89 / 1891719-16` while cleaning both fresh multi-number inputs and already-stored fused strings on every read/write pass), and required at least one digit before returning a `+`-prefixed value.
+- **Tests:** Added multi-number truncation and area-code preservation cases in `tests/lib/contacts.test.ts`.
+
 ## 2.4.425
 
 ### UI & Brand: Sales Lead Generator Design System v1.0 (Issue #383)

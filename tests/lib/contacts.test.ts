@@ -370,6 +370,27 @@ describe('normalizePhone', () => {
       expect(normalizePhone('ext. 5')).toBe('');
     });
   });
+
+  describe('concatenated multi-number truncation (issue 386)', () => {
+    it('truncates already-fused multi-plus international strings to the primary E.164 number', () => {
+      expect(normalizePhone('+4989189171916+4989189171920')).toBe('+4989189171916');
+    });
+
+    it('truncates slash, semicolon, newline, and Fax-delimited secondary phone numbers', () => {
+      expect(normalizePhone('+49 89 1891719-16 / Fax: +49 89 1891719-20')).toBe('+4989189171916');
+      expect(normalizePhone('+36 30 555 0100; +36 1 555 0199')).toBe('+36305550100');
+      expect(normalizePhone('+44 20 7946 0958\n+44 20 7946 0959')).toBe('+442079460958');
+    });
+
+    it('preserves German/European area-code slash notation when fewer than 7 digits precede the slash', () => {
+      expect(normalizePhone('089 / 1891719-16')).toBe('+089189171916');
+      expect(normalizePhone('+49 89 / 1891719-16')).toBe('+4989189171916');
+    });
+
+    it('returns empty string for a bare plus with no digits', () => {
+      expect(normalizePhone('+')).toBe('');
+    });
+  });
 });
 
 describe('normalizeEmail', () => {

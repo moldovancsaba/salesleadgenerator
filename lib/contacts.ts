@@ -135,29 +135,51 @@ export type NormalizeContactOptions = {
 // matches correctly via its preceding digit, while "extra54" does not.
 const EXTENSION_MARKER_RE = /(?<![a-z])(?:ext(?:ension)?\.?|x\.?)\s*\d+|[#,]+\s*\d+/i;
 
+const MULTI_PHONE_BOUNDARY_RE = /\bfax\b|[/;|\r\n]|\+\d/gi;
+
+function truncateSecondaryPhoneNumbers(raw: string): string {
+  MULTI_PHONE_BOUNDARY_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = MULTI_PHONE_BOUNDARY_RE.exec(raw)) !== null) {
+    if (match.index === 0) continue;
+    const leadingDigits = raw.slice(0, match.index).replace(/\D/g, '');
+    // Require at least 7 dialable digits before truncating so area-code slash
+    // notation ("089 / 1891719-16", "+49 (0)89 / 1891719-16") stays intact
+    // while genuine second numbers ("+49 89 1891719-16 / +49 89 1891719-20",
+    // "+4989189171916+4989189171920") truncate cleanly to the primary number
+    // (issue 386).
+    if (leadingDigits.length >= 7) {
+      return raw.slice(0, match.index);
+    }
+  }
+  return raw;
+}
+
 // Previously only POST applied phone/email formatting to contacts[] (a
 // separate step in app/api/leads/route.ts) — PUT and PATCH MODIFY wrote
 // contacts[] verbatim. Moved here so every write path gets the same
 // formatting, closing that inconsistency along with the rest of this module.
 export function normalizePhone(phone: string): string {
   if (!phone) return phone;
+  const primarySegment = truncateSecondaryPhoneNumbers(phone);
   // Truncate at the first recognized extension marker before any
   // digit-stripping — the extension itself is dropped, not preserved.
   // Callers that need to keep it should carry it in a separate field
   // (contacts[].role, notes), per docs/LEAD_ENRICHMENT_GUIDE.md's
   // phone-format guidance.
-  const extMatch = EXTENSION_MARKER_RE.exec(phone);
-  const withoutExtension = extMatch ? phone.slice(0, extMatch.index) : phone;
-  const cleaned = withoutExtension.replace(/[^\d+]/g, '');
-  if (!cleaned) return '';
-  if (cleaned.startsWith('+')) return cleaned;
-  if (cleaned.length === 10 && /^\d{10}$/.test(cleaned)) {
-    return '+1' + cleaned; // Assume US
+  const extMatch = EXTENSION_MARKER_RE.exec(primarySegment);
+  const withoutExtension = extMatch ? primarySegment.slice(0, extMatch.index) : primarySegment;
+  const hasLeadingPlus = withoutExtension.trimStart().startsWith('+');
+  const digits = withoutExtension.replace(/\D/g, '');
+  if (!digits) return '';
+  if (hasLeadingPlus) return '+' + digits;
+  if (digits.length === 10 && /^\d{10}$/.test(digits)) {
+    return '+1' + digits; // Assume US
   }
-  if (cleaned.startsWith('1') && cleaned.length === 11) {
-    return '+' + cleaned;
+  if (digits.startsWith('1') && digits.length === 11) {
+    return '+' + digits;
   }
-  return '+' + cleaned;
+  return '+' + digits;
 }
 
 export function normalizeEmail(email: string): string {
