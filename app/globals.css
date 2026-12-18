@@ -11,6 +11,7 @@
   --color-line: #D9DEE5;
   --color-border: #C3CAD4;
   --color-tag-grey: #E6E9EE;
+  --color-header-frosted: rgba(238, 240, 243, 0.9);
 
   /* Heat (only inside the heat recipe, see docs/DESIGN.md §6) */
   --color-heat-deep: #1B2A4A;
@@ -35,19 +36,92 @@
   --gutter: 24px;
   --section-gap: 112px;
 
-  /* Bridge tokens for shared GDS and Mantine logged-in surfaces */
+  /* Bridge tokens for shared GDS and Mantine logged-in surfaces (issue 387):
+     overrides @sovereignsquad/gds-theme/styles.css's purple/cyan :root defaults
+     so every GDS and Mantine primitive uses Design System v1.0 strictly. */
   --gds-bg-app: var(--color-cloud);
+  --gds-bg-canvas: var(--color-cloud);
+  --gds-bg-page: var(--color-cloud);
+  --gds-bg-surface: var(--color-white);
   --gds-bg-card: var(--color-white);
   --gds-bg-subtle: var(--color-surface);
+  --gds-bg-inverse: var(--color-navy);
+  --gds-bg-info-tag: var(--color-tag-grey);
+  --gds-bg-info-tag-fg: var(--color-slate);
   --gds-border-card: var(--color-line);
+  --gds-listing-featured-border: var(--color-navy);
+  --gds-text-body: var(--color-navy);
   --gds-text-primary: var(--color-navy);
   --gds-text-secondary: var(--color-slate);
+  --gds-text-meta: var(--color-muted);
+  --gds-text-on-inverse: var(--color-white);
+  --gds-text-onInverse: var(--color-white);
+  --gds-text-on-support: var(--color-white);
+  --gds-brand-primary: var(--color-navy);
+  --gds-brand-primary-fg: var(--color-white);
+  --gds-brand-primary-pressed: var(--color-navy-hover);
+  --gds-brand-primaryPressed: var(--color-navy-hover);
+  --gds-brand-accent: var(--color-accent);
+  --gds-brand-accent-fg: var(--color-white);
+  --gds-brand-accent-action: var(--color-accent);
+  --gds-brand-accent-action-fg: var(--color-white);
+  --gds-brand-accent-tint: var(--color-accent-tint);
+  --gds-brand-accent-tint-fg: var(--color-accent);
+  --gds-accent: var(--color-accent);
+  --gds-ai-accent: var(--color-accent);
+  --gds-support: var(--color-navy);
+  --gds-focus-ring: var(--color-accent);
+  --gds-focus-ring-color: var(--color-accent);
+  --gds-vibe-primary: var(--color-navy);
+  --gds-vibe-accent: var(--color-accent);
+  --gds-vibe-glow: transparent;
+  --gds-vibe-atmosphere: 0;
+  --gds-vibe-gradient: none;
+  --gds-vibe-hero: none;
+  --gds-vibe-canvas: var(--color-cloud);
+  --gds-vibe-shell: rgba(238, 240, 243, 0.9);
+  --gds-vibe-surface: var(--color-white);
+  --gds-vibe-border: var(--color-line);
+  --gds-vibe-text: var(--color-navy);
+  --gds-vibe-muted: var(--color-slate);
+  --gds-vibe-focus: var(--color-accent);
+  --gds-vibe-link: var(--color-accent);
+  --gds-vibe-control: var(--color-white);
+  --gds-vibe-control-text: var(--color-navy);
+  --gds-vibe-danger: var(--color-accent);
+  --gds-vibe-warning: var(--color-accent);
+  --gds-vibe-success: var(--color-navy);
+  --gds-badge-soft-info: var(--color-tag-grey);
+  --gds-badge-soft-info-fg: var(--color-slate);
+  --gds-badge-soft-neutral: var(--color-tag-grey);
+  --gds-badge-soft-neutral-fg: var(--color-slate);
+  --gds-badge-soft-success: var(--color-tag-grey);
+  --gds-badge-soft-success-fg: var(--color-navy);
+  --gds-badge-soft-warning: var(--color-accent-tint);
+  --gds-badge-soft-warning-fg: var(--color-accent);
+  --gds-badge-soft-danger: var(--color-accent-tint);
+  --gds-badge-soft-danger-fg: var(--color-accent);
+  --gds-badge-solid-info: var(--color-navy);
+  --gds-badge-solid-info-fg: var(--color-white);
+  --gds-badge-solid-neutral: var(--color-tag-grey);
+  --gds-badge-solid-neutral-fg: var(--color-slate);
+  --gds-badge-solid-success: var(--color-navy);
+  --gds-badge-solid-success-fg: var(--color-white);
+  --gds-badge-solid-warning: var(--color-accent-tint);
+  --gds-badge-solid-warning-fg: var(--color-accent);
+  --gds-badge-solid-danger: var(--color-accent);
+  --gds-badge-solid-danger-fg: var(--color-white);
+  --gds-elevation-1: 0 1px 2px rgba(15, 27, 45, 0.04);
+  --gds-elevation-card: 0 1px 2px rgba(15, 27, 45, 0.04);
+  --gds-elevation-panel: 0 1px 3px rgba(15, 27, 45, 0.06);
+  --gds-elevation-sheet: 0 8px 24px rgba(15, 27, 45, 0.12);
   --mantine-font-family: var(--font-body);
   --mantine-font-family-headings: var(--font-display);
   --mantine-color-body: var(--color-cloud);
   --mantine-color-text: var(--color-navy);
   --mantine-color-dimmed: var(--color-slate);
   --mantine-color-default-border: var(--color-border);
+  --mantine-color-anchor: var(--color-accent);
 }
 
 html {
@@ -193,17 +267,163 @@ textarea:focus-visible,
   padding-top: 24px;
 }
 
-/* Design System v1.0 §7: Shared logged-in Paper/Card/Input alignment */
-.mantine-Paper-root[data-with-border] {
+/* Design System v1.0 §7 & §10: Shared logged-in Mantine & GDS primitive rules */
+body::before,
+body::after {
+  display: none !important;
+  content: none !important;
+}
+
+.mantine-Paper-root[data-with-border],
+.mantine-Card-root[data-with-border] {
   background-color: var(--color-white);
   border-color: var(--color-line);
+  box-shadow: 0 1px 2px rgba(15, 27, 45, 0.04);
 }
-.mantine-Input-input {
+
+.mantine-Modal-content,
+.mantine-Drawer-content {
+  background-color: var(--color-white);
+  color: var(--color-navy);
+}
+
+.mantine-Modal-header,
+.mantine-Drawer-header {
+  background-color: var(--color-white);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.mantine-Modal-title,
+.mantine-Drawer-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: var(--color-navy);
+}
+
+.mantine-Input-input,
+.mantine-Textarea-input,
+.mantine-Select-input,
+.mantine-NumberInput-input,
+.mantine-MultiSelect-input {
+  background-color: var(--color-white);
   border-color: var(--color-border);
   border-radius: var(--radius-md);
+  color: var(--color-navy);
+  font-family: var(--font-body);
 }
-.mantine-Input-input:focus {
+.mantine-Input-input:focus,
+.mantine-Textarea-input:focus,
+.mantine-Select-input:focus,
+.mantine-NumberInput-input:focus,
+.mantine-MultiSelect-input:focus {
   border-color: var(--color-navy);
+}
+
+.mantine-InputWrapper-label {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--color-navy);
+}
+
+/* Buttons (docs/DESIGN.md §7 & §10): flat navy primary, white bordered secondary, no gradients or neon shadows */
+.mantine-Button-root {
+  font-family: var(--font-body);
+  font-weight: 600;
+  box-shadow: none !important;
+  background-image: none !important;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.mantine-Button-root[data-variant="default"],
+.mantine-Button-root[data-variant="outline"] {
+  background-color: var(--color-white);
+  border: 1px solid var(--color-border);
+  color: var(--color-navy);
+}
+.mantine-Button-root[data-variant="default"]:hover:not([data-disabled]),
+.mantine-Button-root[data-variant="outline"]:hover:not([data-disabled]) {
+  background-color: var(--color-surface);
+  border-color: var(--color-navy);
+  color: var(--color-navy);
+}
+
+/* Tags & Badges (docs/DESIGN.md §7 & §10): radius 6px, Manrope 600, readable casing, zero dot badges */
+.mantine-Badge-root {
+  font-family: var(--font-body);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* Icons (docs/DESIGN.md §7 & §10): "No tinted squares or circles behind icons.
+   Use plain stroke icons in deep pink, straight on the card." */
+.mantine-ThemeIcon-root {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--color-accent) !important;
+}
+
+/* Sidebar NavLink, Tabs & SegmentedControl */
+.mantine-NavLink-root {
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-weight: 500;
+  color: var(--color-slate);
+}
+.mantine-NavLink-root:hover {
+  background-color: var(--color-tag-grey);
+  color: var(--color-navy);
+}
+.mantine-NavLink-root[data-active="true"] {
+  background-color: var(--color-tag-grey);
+  color: var(--color-navy);
+  font-weight: 600;
+}
+
+.mantine-SegmentedControl-root {
+  background-color: var(--color-tag-grey);
+  border-radius: var(--radius-md);
+}
+.mantine-SegmentedControl-indicator {
+  background-color: var(--color-white);
+  border: 1px solid var(--color-line);
+  border-radius: calc(var(--radius-md) - 2px);
+  box-shadow: none;
+}
+.mantine-SegmentedControl-label {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--color-slate);
+}
+.mantine-SegmentedControl-label[data-active="true"] {
+  color: var(--color-navy);
+}
+
+.mantine-Tabs-tab {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--color-slate);
+}
+.mantine-Tabs-tab[data-active="true"] {
+  color: var(--color-navy);
+  border-color: var(--color-navy);
+}
+
+/* Data Tables (docs/DESIGN.md §6.1 & §7): clean white surface, uppercase slate headers, no glows or waves */
+.mantine-Table-th {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-slate);
+  border-bottom: 1px solid var(--color-line);
+}
+.mantine-Table-td {
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-navy);
 }
 
 /*
@@ -300,7 +520,10 @@ textarea {
   gap: 12px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding-bottom: 8px;
+  padding: 10px;
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-lg);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -345,7 +568,7 @@ textarea {
   display: flex !important;
   flex-direction: column !important;
   overflow: hidden !important;
-  background-color: var(--color-surface) !important;
+  background-color: var(--color-white) !important;
   border-color: var(--color-line) !important;
   border-radius: var(--radius-lg) !important;
 }
@@ -373,7 +596,7 @@ textarea {
   min-height: auto !important;
   align-items: center !important;
   padding: 12px 14px 10px;
-  border-bottom: 1px solid var(--mantine-color-gray-2, #e9ecef);
+  border-bottom: 1px solid var(--color-line);
   user-select: none;
 }
 
@@ -447,7 +670,9 @@ textarea {
   min-height: 0 !important;
   flex: 1 1 0% !important;
   overflow: hidden !important;
-  background-color: var(--mantine-color-gray-0, #f8f9fa);
+  background-color: var(--color-white) !important;
+  border-color: var(--color-line) !important;
+  border-radius: var(--radius-lg) !important;
 }
 
 .kanban-collapsed-rail {
@@ -465,9 +690,12 @@ textarea {
 .kanban-collapsed-title {
   writing-mode: vertical-rl;
   text-orientation: mixed;
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 700;
-  color: var(--mantine-color-gray-7, #495057);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-slate);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

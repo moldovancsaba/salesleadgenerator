@@ -13,7 +13,7 @@ Sales Lead Generator ("we", "us", "our", or "SLG") is a sales intelligence and c
 
 This Privacy Policy explains how we collect, use, process, disclose, and safeguard your personal information when you use the Sales Lead Generator web application, APIs, and associated services (collectively, the "Service"). It also describes your rights regarding your data and explains how you can manage your privacy preferences.
 
-We take privacy, data protection, and transparency seriously. If you have questions about this policy or our data practices, please contact us at `moldovancsaba@gmail.com`.
+We take privacy, data protection, and transparency seriously. If you have questions about this policy or our data practices, please contact us at `salesleadgenerator@haho.ai`.
 
 ---
 
@@ -142,7 +142,7 @@ Depending on your location, you may have statutory rights regarding your persona
 - **Right to Data Portability**: You may request your data in a structured, commonly used, machine-readable format (e.g., CSV or JSON export).
 - **Non-Discrimination**: We will not discriminate against you for exercising any of your privacy rights.
 
-To exercise any of these rights, please contact our privacy team at `moldovancsaba@gmail.com`. We respond to verified requests within thirty (30) days.
+To exercise any of these rights, please contact our privacy team at `salesleadgenerator@haho.ai`. We respond to verified requests within thirty (30) days.
 
 ---
 
@@ -169,6 +169,6 @@ If you have questions, concerns, or requests regarding this Privacy Policy or ou
 
 **Legal & Compliance Team**  
 Legal entity: Moldován Csaba Kft.  
-Email: `moldovancsaba@gmail.com`  
+Email: `salesleadgenerator@haho.ai`  
 Website: https://sales.haho.ai  
 Address: Budapest, Hungary

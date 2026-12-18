@@ -682,8 +682,8 @@ function ReliableKanbanBoard({
             style={{
               width: 300,
               pointerEvents: 'none',
-              borderColor: 'var(--mantine-color-blue-5)',
-              backgroundColor: 'var(--gds-bg-card)',
+              borderColor: 'var(--color-navy)',
+              backgroundColor: 'var(--color-white)',
             }}
           >
             <Stack gap={2}>

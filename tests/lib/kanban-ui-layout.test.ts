@@ -7,7 +7,7 @@ describe('Kanban UI layout, light color-scheme lock, and EUR forecast currency (
     const layoutSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/layout.tsx'), 'utf8');
     const providersSrc = fs.readFileSync(path.resolve(process.cwd(), 'app/components/Providers.tsx'), 'utf8');
 
-    expect(layoutSrc).toContain('data-gds-theme-preset="default"');
+    expect(layoutSrc).not.toContain('data-gds-theme-preset');
     expect(layoutSrc).toContain('data-mantine-color-scheme="light"');
     expect(providersSrc).toContain('forceColorScheme="light"');
   });

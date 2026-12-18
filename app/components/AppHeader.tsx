@@ -52,7 +52,9 @@ export function AppHeader() {
             position: 'sticky',
             top: 0,
             zIndex: 100,
-            background: 'var(--color-surface)',
+            background: 'var(--color-header-frosted)',
+            backdropFilter: 'blur(8px)',
+            WebkitBackdropFilter: 'blur(8px)',
             borderBottom: '1px solid var(--color-line)',
             padding: '6px 14px',
             display: 'flex',
@@ -63,8 +65,8 @@ export function AppHeader() {
           }}
         >
           <AppNav />
-          <BrandLogo size={26} />
-          <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '16px', color: 'var(--color-navy)' }}>
+          <BrandLogo size={30} />
+          <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: '18px', letterSpacing: '-0.02em', color: 'var(--color-navy)' }}>
             Sales Lead Generator
           </span>
         </div>
@@ -122,7 +124,9 @@ function AppHeaderInner() {
         position: 'sticky',
         top: 0,
         zIndex: 100,
-        background: 'var(--color-surface)',
+        background: 'var(--color-header-frosted)',
+        backdropFilter: 'blur(8px)',
+        WebkitBackdropFilter: 'blur(8px)',
         borderBottom: '1px solid var(--color-line)',
         padding: '6px 14px',
         display: 'flex',
@@ -136,12 +140,12 @@ function AppHeaderInner() {
       {/* Left: AppNav hamburger + logo + title + version badge */}
       <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
         <AppNav />
-        <BrandLogo size={26} />
+        <BrandLogo size={30} />
         <Text
           fw={600}
           size="sm"
           visibleFrom="xs"
-          style={{ fontFamily: 'var(--font-display)', fontSize: '16px', color: 'var(--color-navy)' }}
+          style={{ fontFamily: 'var(--font-display)', fontSize: '18px', letterSpacing: '-0.02em', color: 'var(--color-navy)' }}
         >
           Sales Lead Generator
         </Text>
@@ -150,9 +154,17 @@ function AppHeaderInner() {
             component={Link}
             href="/whats-new"
             variant="light"
-            color="indigo"
+            color="gray"
             size="compact-xs"
-            style={{ fontSize: '11px', fontWeight: 700, padding: '0 6px', height: '20px' }}
+            style={{
+              fontSize: '12px',
+              fontWeight: 600,
+              padding: '0 8px',
+              height: '22px',
+              borderRadius: 'var(--radius-sm)',
+              backgroundColor: 'var(--color-tag-grey)',
+              color: 'var(--color-slate)',
+            }}
           >
             v{APP_VERSION}
           </Button>
@@ -195,12 +207,12 @@ function AppHeaderInner() {
       {/* Right: What's New + Quick Command Search + Organization switcher */}
       <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
         <Tooltip label="What's New & Release Notes">
-          <Indicator disabled={!hasNewRelease} size={8} color="indigo" offset={2}>
+          <Indicator disabled={!hasNewRelease} size={8} color="accent" offset={2}>
             <ActionIcon
               component={Link}
               href="/whats-new"
               variant={pathname.startsWith('/whats-new') ? 'filled' : 'default'}
-              color="indigo"
+              color="navy"
               size="md"
               aria-label="What's New & Release Notes"
             >

@@ -1,24 +1,34 @@
-import { Container, Text, Stack, Title } from '@mantine/core';
+import { Container, Paper, Stack, Text, Title } from '@mantine/core';
+import { BrandLogo } from '@/app/components/BrandLogo';
+import { Heat } from '@/app/components/Heat';
 
 export const metadata = { title: 'Welcome' };
 
-// Issue #103's follow-up: shown for two distinct gates that read the same
-// way to the person hitting them — DoneIsBetter's own app-level
-// permissionStatus === 'pending' (their SSO admin hasn't approved this app
-// for them yet), and this app's own zero-organization-access state (SSO
-// approved, but no one has assigned them to CogMap or Seyu yet). Both mean
-// "you're signed in, nothing to do but wait" from the user's side, so one
-// warm, simple message covers both rather than two pages a first-time user
-// would have no way to tell apart anyway.
 export default function AccessPendingPage() {
   return (
-    <Container size="xs" py="xl">
-      <Stack gap="md" align="center">
-        <Title order={2}>Welcome!</Title>
-        <Text c="dimmed" ta="center">
-          You&apos;re successfully signed in. We&apos;ll be in touch soon once you have access to your organization.
-        </Text>
-      </Stack>
-    </Container>
+    <div style={{ position: 'relative', minHeight: 'calc(100dvh - 48px)', overflow: 'hidden' }}>
+      <div className="page-waves" aria-hidden="true" />
+      <Container size="sm" py={56} style={{ position: 'relative', zIndex: 6 }}>
+        <Heat variant="soft">
+          <Paper p="xl" radius="lg" withBorder>
+            <Stack gap="md" align="center" style={{ textAlign: 'center' }}>
+              <BrandLogo size={40} />
+              <Text
+                size="xs"
+                fw={700}
+                tt="uppercase"
+                style={{ color: 'var(--color-accent)', letterSpacing: '0.1em' }}
+              >
+                Workspace Access
+              </Text>
+              <Title order={2}>Welcome!</Title>
+              <Text c="dimmed" ta="center" maw={420}>
+                You&apos;re successfully signed in. We&apos;ll be in touch soon once you have access to your organization.
+              </Text>
+            </Stack>
+          </Paper>
+        </Heat>
+      </Container>
+    </div>
   );
 }

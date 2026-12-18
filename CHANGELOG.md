@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.427
+
+### UI & Brand: Complete Design System v1.0 Across All Logged-In Surfaces, GDS/Mantine Primitives, Kanban & Legal Pages (Issue #387)
+
+- **Cause:** `app/layout.tsx` still rendered `data-gds-theme-preset="default"` on `<html>`, triggering `@sovereignsquad/gds-theme/styles.css`'s high-specificity `html[data-gds-theme-preset]` rules that painted `body`/`body::before` with a violet (`#7c3aed`) and cyan (`#06b6d4`) radial glow, repainted Mantine `<Button>` elements to electric purple with a neon drop-shadow, tinted `<Badge>` and `<Input>` borders purple, left decorative Mantine `color="violet|cyan|teal|orange|yellow"` props unmapped, and preserved tinted `<ThemeIcon>` boxes.
+- **Completed (`app/layout.tsx`, `app/globals.css`, `lib/theme/slg-design-tokens.ts`, `app/components/Providers.tsx`, `app/components/AppHeader.tsx`, `app/components/AppNav.tsx`, `app/kanban.tsx`, `app/access-pending/page.tsx`, `app/access-denied/page.tsx`, `app/offline/page.tsx`, `app/privacy/page.tsx`, `app/terms/page.tsx`, `app/whats-new/[brand]/whats-new-client.tsx`, `docs/PRIVACY_POLICY.md`, `docs/TERMS_OF_SERVICE.md`):**
+  - Removed `data-gds-theme-preset="default"` from `<html>` and remapped all 65+ `--gds-vibe-*`, `--gds-brand-*`, `--gds-bg-*`, `--gds-border-*`, `--gds-text-*`, `--gds-badge-*`, and `--gds-elevation-*` tokens in `app/globals.css` strictly to Design System v1.0 Cloud, Surface, White, Navy, Slate, and Deep Alpenglow tokens with zero atmospheric radial glow.
+  - Added `SLG_SLATE_PALETTE` and mapped all Mantine palette slots (`navy`, `indigo`, `blue`, `cyan`, `violet`, `teal`, `green`, `lime` -> `SLG_NAVY_PALETTE`; `accent`, `pink`, `grape`, `red`, `orange`, `yellow` -> `SLG_ACCENT_PALETTE`; `gray`, `dark` -> `SLG_SLATE_PALETTE`) and enforced flat buttons, `6px`-radius readable tags, `16px`-radius white cards, and plain deep-pink `<ThemeIcon>` strokes with no tinted boxes (`DESIGN.md` §7 & §10).
+  - Updated `AppHeader` to frosted cloud (`rgba(238, 240, 243, 0.9)`, `backdrop-filter: blur(8px)`) with `30px` radar logo and `18px` Funnel Display 600 wordmark, aligned `AppNav` section labels and active states, and styled Kanban columns as `--color-white` on `--color-surface` with `10px`-radius cards.
+  - Added `.page-waves` background layers to `/access-pending` (with a soft `<Heat variant="soft">` welcome card), `/access-denied`, `/offline`, `/privacy`, `/terms`, and `/whats-new`, and updated legal compliance contact emails to `salesleadgenerator@haho.ai` (`DESIGN.md` §11).
+- **Tests:** Expanded `tests/lib/design-system-v1.test.ts` and updated `tests/lib/legal-compliance.test.ts`.
+
 ## 2.4.426
 
 ### Fix: Multi-Number Phone Truncation In `normalizePhone` And `bozsik` European Discovery Scoping (Issue #386)

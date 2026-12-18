@@ -127,14 +127,14 @@ describe('legal compliance documentation and disclosures (issue 286)', () => {
     const landingContent = readFileSync(join(root, 'content', 'landing.ts'), 'utf8');
 
     expect(privacyContent).toContain('Moldován Csaba Kft.');
-    expect(privacyContent).toContain('moldovancsaba@gmail.com');
+    expect(privacyContent).toContain('salesleadgenerator@haho.ai');
     expect(termsContent).toContain('Moldován Csaba Kft.');
-    expect(termsContent).toContain('moldovancsaba@gmail.com');
+    expect(termsContent).toContain('salesleadgenerator@haho.ai');
 
     expect(privacyPage).toContain('Moldován Csaba Kft.');
-    expect(privacyPage).toContain('moldovancsaba@gmail.com');
+    expect(privacyPage).toContain('salesleadgenerator@haho.ai');
     expect(termsPage).toContain('Moldován Csaba Kft.');
-    expect(termsPage).toContain('moldovancsaba@gmail.com');
+    expect(termsPage).toContain('salesleadgenerator@haho.ai');
 
     expect(landingContent).toContain('Moldován Csaba Kft.');
   });

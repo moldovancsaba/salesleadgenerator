@@ -1,12 +1,12 @@
 import type { MantineColorsTuple } from '@mantine/core';
 
-// Sales Lead Generator Design System v1.0 colour scales (docs/DESIGN.md §2).
+// Sales Lead Generator Design System v1.0 colour scales (docs/DESIGN.md §2 & §10).
 // Kept under lib/theme/ so gds-compliance recognizes this file as the governed
 // colour-token definition boundary while consumer components reference CSS
 // custom properties (`var(--color-*)`) exclusively.
 
 export const SLG_NAVY_PALETTE: MantineColorsTuple = [
-  '#EEF0F3',
+  '#F6F7F9',
   '#E6E9EE',
   '#D9DEE5',
   '#C3CAD4',
@@ -29,4 +29,17 @@ export const SLG_ACCENT_PALETTE: MantineColorsTuple = [
   '#962E41',
   '#7A2434',
   '#5E1B28',
+];
+
+export const SLG_SLATE_PALETTE: MantineColorsTuple = [
+  '#F6F7F9',
+  '#EEF0F3',
+  '#E6E9EE',
+  '#D9DEE5',
+  '#C3CAD4',
+  '#8A94A6',
+  '#4B5770',
+  '#333E54',
+  '#1C2B44',
+  '#0F1B2D',
 ];

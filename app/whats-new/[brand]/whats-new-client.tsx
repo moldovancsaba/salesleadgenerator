@@ -118,16 +118,21 @@ export function WhatsNewClient({ initialNotes, brand, label }: WhatsNewClientPro
   return (
     <Box
       style={{
-        background: 'var(--mantine-color-gray-0)',
+        position: 'relative',
+        background: 'var(--color-cloud)',
         minHeight: 'calc(100vh - 48px)',
         paddingBottom: '60px',
+        overflow: 'hidden',
       }}
     >
+      <div className="page-waves" aria-hidden="true" />
       {/* Hero Header */}
       <Box
         style={{
-          background: 'var(--mantine-color-body)',
-          borderBottom: '1px solid var(--mantine-color-gray-3)',
+          position: 'relative',
+          zIndex: 6,
+          background: 'var(--color-surface)',
+          borderBottom: '1px solid var(--color-line)',
           padding: '24px 16px',
         }}
       >
@@ -161,14 +166,14 @@ export function WhatsNewClient({ initialNotes, brand, label }: WhatsNewClientPro
                 p="xs"
                 radius="md"
                 style={{
-                  background: 'var(--mantine-color-indigo-0)',
-                  borderColor: 'var(--mantine-color-indigo-2)',
+                  background: 'var(--color-white)',
+                  borderColor: 'var(--color-line)',
                 }}
               >
                 <Group gap="xs">
-                  <IconSparkles size={16} color="var(--mantine-color-indigo-7)" />
+                  <IconSparkles size={16} color="var(--color-accent)" />
                   <Stack gap={0}>
-                    <Text size="xs" fw={700} c="indigo.8">
+                    <Text size="xs" fw={700} style={{ color: 'var(--color-navy)' }}>
                       Latest: v{notes[0]?.version || APP_VERSION}
                     </Text>
                     <Text size="xs" c="dimmed">
@@ -227,18 +232,18 @@ export function WhatsNewClient({ initialNotes, brand, label }: WhatsNewClientPro
       </Box>
 
       {/* Main Content Area */}
-      <Container size="lg" mt="lg">
+      <Container size="lg" mt="lg" style={{ position: 'relative', zIndex: 6 }}>
         <Grid gap="xl">
           {/* Main Feed: Blog Cards */}
           <Grid.Col span={{ base: 12, md: 8, lg: 9 }}>
             {loadingFallback ? (
-              <Paper withBorder p="xl" radius="md" style={{ textAlign: 'center', background: 'var(--mantine-color-body)' }}>
-                <Loader size="sm" color="indigo" style={{ margin: '0 auto 12px' }} />
+              <Paper withBorder p="xl" radius="lg" style={{ textAlign: 'center', background: 'var(--color-white)' }}>
+                <Loader size="sm" color="navy" style={{ margin: '0 auto 12px' }} />
                 <Text size="sm" c="dimmed">Loading release notes...</Text>
               </Paper>
             ) : displayedNotes.length === 0 ? (
-              <Paper withBorder p="xl" radius="md" style={{ textAlign: 'center', background: 'var(--mantine-color-body)' }}>
-                <IconSearch size={36} color="var(--mantine-color-gray-5)" style={{ margin: '0 auto 12px' }} />
+              <Paper withBorder p="xl" radius="lg" style={{ textAlign: 'center', background: 'var(--color-white)' }}>
+                <IconSearch size={36} color="var(--color-muted)" style={{ margin: '0 auto 12px' }} />
                 <Title order={4} mb="xs">No releases match your search</Title>
                 <Text size="sm" c="dimmed" mb="md">
                   No release notes found for &quot;{query}&quot; in the &quot;{category}&quot; category.
@@ -266,11 +271,11 @@ export function WhatsNewClient({ initialNotes, brand, label }: WhatsNewClientPro
                       key={note.version}
                       id={slug}
                       withBorder
-                      radius="md"
+                      radius="lg"
                       p="lg"
                       style={{
-                        background: 'var(--mantine-color-body)',
-                        borderColor: isLatest ? 'var(--mantine-color-indigo-4)' : undefined,
+                        background: 'var(--color-white)',
+                        borderColor: isLatest ? 'var(--color-navy)' : 'var(--color-line)',
                         borderWidth: isLatest ? '2px' : '1px',
                         transition: 'box-shadow 0.2s ease',
                       }}
@@ -491,7 +496,7 @@ export function WhatsNewClient({ initialNotes, brand, label }: WhatsNewClientPro
                 overflowY: 'auto',
               }}
             >
-              <Paper withBorder p="md" radius="md" style={{ background: 'var(--mantine-color-body)' }}>
+              <Paper withBorder p="md" radius="lg" style={{ background: 'var(--color-white)' }}>
                 <Group justify="space-between" mb="xs">
                   <Text size="xs" fw={700} tt="uppercase" c="dimmed">
                     Recent Releases

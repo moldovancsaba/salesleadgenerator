@@ -8,8 +8,10 @@ import { APP_VERSION } from '@/lib/release-notes-dates';
 
 export default function TermsOfServicePage() {
   return (
-    <Container size="md" py={40}>
-      <Paper p={{ base: 'md', sm: 'xl' }} radius="md" withBorder shadow="sm">
+    <div style={{ position: 'relative', minHeight: 'calc(100dvh - 48px)', overflow: 'hidden' }}>
+      <div className="page-waves" aria-hidden="true" />
+      <Container size="md" py={40} style={{ position: 'relative', zIndex: 6 }}>
+      <Paper p={{ base: 'md', sm: 'xl' }} radius="lg" withBorder>
         <Stack gap="lg">
           {/* Header */}
           <Group justify="space-between" align="center" wrap="wrap">
@@ -56,7 +58,7 @@ export default function TermsOfServicePage() {
             <Text size="sm" c="dimmed" lh={1.6}>
               These Terms of Service (&quot;Terms&quot;) govern access to and use of Sales Lead Generator, including its software, APIs, and associated web interfaces (the &quot;Service&quot;), operated by Moldován Csaba Kft. (&quot;we&quot;, &quot;us&quot;, or &quot;our&quot;).
               By creating an account, accessing the application, or connecting an external account (including Google / Gmail), you agree to be bound by these Terms and our{' '}
-              <Link href="/privacy" style={{ color: 'var(--mantine-color-indigo-6)', fontWeight: 500 }}>Privacy Policy</Link>.
+              <Link href="/privacy" style={{ color: 'var(--color-accent)', fontWeight: 600 }}>Privacy Policy</Link>.
             </Text>
           </Box>
 
@@ -161,10 +163,10 @@ export default function TermsOfServicePage() {
           {/* Section 9: Contact */}
           <Box>
             <Title order={3} size="h4" mb="xs">9. Contact Information</Title>
-            <Paper p="sm" withBorder radius="sm">
+            <Paper p="sm" withBorder radius="md" style={{ backgroundColor: 'var(--color-surface)' }}>
               <Text size="sm" fw={600}>Legal &amp; Compliance Team</Text>
               <Text size="xs" c="dimmed">Moldován Csaba Kft.</Text>
-              <Text size="xs" c="dimmed">Email: moldovancsaba@gmail.com</Text>
+              <Text size="xs" c="dimmed">Email: salesleadgenerator@haho.ai</Text>
               <Text size="xs" c="dimmed">Website: https://sales.haho.ai</Text>
               <Text size="xs" c="dimmed">Location: Budapest, Hungary</Text>
             </Paper>
@@ -175,7 +177,7 @@ export default function TermsOfServicePage() {
           {/* Footer Navigation */}
           <Group justify="space-between" align="center" wrap="wrap">
             <Text size="xs" c="dimmed">
-              Read our <Link href="/privacy" style={{ color: 'var(--mantine-color-indigo-6)' }}>Privacy Policy</Link>
+              Read our <Link href="/privacy" style={{ color: 'var(--color-accent)', fontWeight: 600 }}>Privacy Policy</Link>
             </Text>
             <Text size="xs" c="dimmed">
               Sales Lead Generator • v{APP_VERSION}
@@ -183,6 +185,7 @@ export default function TermsOfServicePage() {
           </Group>
         </Stack>
       </Paper>
-    </Container>
+      </Container>
+    </div>
   );
 }

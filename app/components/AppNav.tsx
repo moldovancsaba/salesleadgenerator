@@ -16,6 +16,7 @@ import { useAuth } from './AuthProvider';
 import { useTour } from './TourProvider';
 import { useNav } from './NavContext';
 import { TOUR_SELECTOR } from '../lib/tour/selectors';
+import { BrandLogo } from './BrandLogo';
 import { UserSettingsModal } from './UserSettingsModal';
 import { APP_VERSION } from '@/lib/release-notes-dates';
 
@@ -72,7 +73,7 @@ function currentBrandFromPath(pathname: string, knownBrands: string[]): Brand | 
 // mirrors the trigger button so there's no visible flash while it resolves.
 export function AppNav() {
   return (
-    <Suspense fallback={<ActionIcon variant="filled" color="indigo" size={40} radius="md" aria-label="Toggle navigation menu"><IconMenu2 size={24} /></ActionIcon>}>
+    <Suspense fallback={<ActionIcon variant="default" size={34} radius="md" aria-label="Toggle navigation menu"><IconMenu2 size={20} /></ActionIcon>}>
       <AppNavInner />
     </Suspense>
   );
@@ -86,20 +87,27 @@ function AppNavInner() {
       <Tooltip label={sidebarOpen ? 'Collapse navigation sidebar' : 'Expand navigation sidebar'}>
         <ActionIcon
           variant={sidebarOpen ? 'light' : 'filled'}
-          color="indigo"
-          size={32}
+          color="navy"
+          size={34}
           radius="md"
           aria-label={sidebarOpen ? 'Collapse navigation sidebar' : 'Expand navigation sidebar'}
           onClick={toggleNav}
           data-tour={TOUR_SELECTOR.navHamburger}
         >
-          <IconMenu2 size={20} />
+          <IconMenu2 size={18} />
         </ActionIcon>
       </Tooltip>
       <Drawer
         opened={drawerOpen}
         onClose={closeDrawer}
-        title={<Text fw={700} size="lg">Sales Lead Generator</Text>}
+        title={
+          <Group gap={8} wrap="nowrap">
+            <BrandLogo size={26} />
+            <Text fw={600} size="md" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-navy)' }}>
+              Sales Lead Generator
+            </Text>
+          </Group>
+        }
         padding="md"
         size="xs"
       >
@@ -140,7 +148,12 @@ export function AppNavSidebar() {
     >
       <Box p="sm">
         <Group justify="space-between" align="center" mb="xs" wrap="nowrap">
-          <Text size="xs" fw={700} c="dimmed" tt="uppercase">
+          <Text
+            size="xs"
+            fw={700}
+            tt="uppercase"
+            style={{ color: 'var(--color-accent)', letterSpacing: '0.1em', fontSize: '11px' }}
+          >
             Navigation
           </Text>
           <Tooltip label="Hide navigation bar">

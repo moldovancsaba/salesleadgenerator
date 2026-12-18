@@ -49,7 +49,6 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${manrope.variable} ${funnel.variable}`}
-      data-gds-theme-preset="default"
       data-mantine-color-scheme="light"
     >
       <head>

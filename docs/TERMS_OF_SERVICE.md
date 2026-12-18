@@ -123,6 +123,6 @@ If you have questions regarding these Terms of Service, please contact:
 
 **Legal & Compliance Team**  
 Legal entity: Moldován Csaba Kft.  
-Email: `moldovancsaba@gmail.com`  
+Email: `salesleadgenerator@haho.ai`  
 Website: https://sales.haho.ai  
 Location: Budapest, Hungary

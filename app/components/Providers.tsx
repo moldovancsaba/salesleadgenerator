@@ -3,7 +3,7 @@
 import { MantineProvider, createTheme } from "@mantine/core";
 import { Notifications } from "@mantine/notifications";
 import { CommandRegistryProvider } from "@sovereignsquad/gds-core/client";
-import { SLG_ACCENT_PALETTE, SLG_NAVY_PALETTE } from "@/lib/theme/slg-design-tokens";
+import { SLG_ACCENT_PALETTE, SLG_NAVY_PALETTE, SLG_SLATE_PALETTE } from "@/lib/theme/slg-design-tokens";
 import { AuthProvider } from "./AuthProvider";
 import { TourProvider } from "./TourProvider";
 import { NavProvider } from "./NavContext";
@@ -22,8 +22,23 @@ const theme = createTheme({
   colors: {
     navy: SLG_NAVY_PALETTE,
     accent: SLG_ACCENT_PALETTE,
+    // Design System v1.0 §10: "Keep it simple: cloud grey, navy, one pink accent.
+    // Don't: No blue, violet, green or yellow accents. No ember or brick red."
+    // Remap all decorative Mantine color slots to the strict 3-family system.
     indigo: SLG_NAVY_PALETTE,
     blue: SLG_NAVY_PALETTE,
+    cyan: SLG_NAVY_PALETTE,
+    violet: SLG_NAVY_PALETTE,
+    teal: SLG_NAVY_PALETTE,
+    green: SLG_NAVY_PALETTE,
+    lime: SLG_NAVY_PALETTE,
+    pink: SLG_ACCENT_PALETTE,
+    grape: SLG_ACCENT_PALETTE,
+    red: SLG_ACCENT_PALETTE,
+    orange: SLG_ACCENT_PALETTE,
+    yellow: SLG_ACCENT_PALETTE,
+    gray: SLG_SLATE_PALETTE,
+    dark: SLG_SLATE_PALETTE,
   },
   radius: {
     xs: "6px",
@@ -36,6 +51,31 @@ const theme = createTheme({
   focusRing: "auto",
   cursorType: "pointer",
   components: {
+    Button: {
+      defaultProps: {
+        radius: "md",
+      },
+    },
+    Badge: {
+      defaultProps: {
+        radius: "sm",
+      },
+    },
+    Paper: {
+      defaultProps: {
+        radius: "lg",
+      },
+    },
+    Card: {
+      defaultProps: {
+        radius: "lg",
+      },
+    },
+    Modal: {
+      defaultProps: {
+        radius: "lg",
+      },
+    },
     // Mobile input-focus auto-zoom guard, adopted from GDS 3.11.0
     // (packages/gds-theme/src/theme.ts): iOS Safari/Chrome force-zoom the
     // whole page when a focused input's computed font-size is under 16px.

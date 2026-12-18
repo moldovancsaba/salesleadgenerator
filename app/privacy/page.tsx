@@ -8,8 +8,10 @@ import { APP_VERSION } from '@/lib/release-notes-dates';
 
 export default function PrivacyPolicyPage() {
   return (
-    <Container size="md" py={40}>
-      <Paper p={{ base: 'md', sm: 'xl' }} radius="md" withBorder shadow="sm">
+    <div style={{ position: 'relative', minHeight: 'calc(100dvh - 48px)', overflow: 'hidden' }}>
+      <div className="page-waves" aria-hidden="true" />
+      <Container size="md" py={40} style={{ position: 'relative', zIndex: 6 }}>
+      <Paper p={{ base: 'md', sm: 'xl' }} radius="lg" withBorder>
         <Stack gap="lg">
           {/* Header */}
           <Group justify="space-between" align="center" wrap="wrap">
@@ -65,18 +67,18 @@ export default function PrivacyPolicyPage() {
               Sales Lead Generator integrates with Google APIs (including the Gmail API, Google Calendar API, and Google Contacts API) to empower commercial sales representatives to send outreach emails directly from their own mailbox, schedule meetings with automated Google Meet links, and synchronize prospect replies into the CRM timeline.
             </Text>
 
-            <Paper p="md" withBorder radius="sm" bg="var(--mantine-color-indigo-0)" style={{ borderColor: 'var(--mantine-color-indigo-2)' }}>
+            <Paper p="md" withBorder radius="md" style={{ backgroundColor: 'var(--color-surface)', borderColor: 'var(--color-line)' }}>
               <Group gap="xs" mb="xs">
-                <IconLock size={18} color="var(--mantine-color-indigo-7)" />
-                <Text fw={700} size="sm" c="indigo">Google Limited Use Compliance Statement</Text>
+                <IconLock size={18} color="var(--color-accent)" />
+                <Text fw={700} size="sm" style={{ color: 'var(--color-navy)' }}>Google Limited Use Compliance Statement</Text>
               </Group>
-              <Text size="xs" fw={500} c="dark" lh={1.5}>
+              <Text size="xs" fw={500} lh={1.5} style={{ color: 'var(--color-slate)' }}>
                 Sales Lead Generator&apos;s use and transfer to any other app of information received from Google APIs adheres to the{' '}
                 <a
                   href="https://developers.google.com/terms/api-services-user-data-policy"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: 'var(--mantine-color-indigo-7)', fontWeight: 600 }}
+                  style={{ color: 'var(--color-accent)', fontWeight: 600 }}
                 >
                   Google API Services User Data Policy
                 </a>
@@ -220,10 +222,10 @@ export default function PrivacyPolicyPage() {
             <Text size="sm" c="dimmed" lh={1.6} mb="xs">
               • <strong>1-Click Disconnect:</strong> In the app, open <strong>Email &amp; Integrations</strong> and click <strong>Disconnect</strong> next to any connected Google account. The server immediately revokes the OAuth token with Google and deletes all encrypted credentials from active storage.<br />
               • <strong>Revoke via Google:</strong> You can also revoke access anytime at{' '}
-              <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--mantine-color-indigo-7)' }}>
+              <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)', fontWeight: 600 }}>
                 myaccount.google.com/permissions
               </a>.<br />
-              • <strong>Data Erasure Requests:</strong> To request deletion of all associated personal and activity data, email <code>moldovancsaba@gmail.com</code>.
+              • <strong>Data Erasure Requests:</strong> To request deletion of all associated personal and activity data, email <code>salesleadgenerator@haho.ai</code>.
             </Text>
           </Box>
 
@@ -233,10 +235,10 @@ export default function PrivacyPolicyPage() {
             <Text size="sm" c="dimmed" lh={1.6} mb="sm">
               Under GDPR, CCPA/CPRA, and relevant privacy laws, you have the right to access, rectify, port, or request erasure of your personal information.
             </Text>
-            <Paper p="sm" withBorder radius="sm">
+            <Paper p="sm" withBorder radius="md" style={{ backgroundColor: 'var(--color-surface)' }}>
               <Text size="sm" fw={600}>Legal &amp; Compliance Team</Text>
               <Text size="xs" c="dimmed">Moldován Csaba Kft.</Text>
-              <Text size="xs" c="dimmed">Email: moldovancsaba@gmail.com</Text>
+              <Text size="xs" c="dimmed">Email: salesleadgenerator@haho.ai</Text>
               <Text size="xs" c="dimmed">Website: https://sales.haho.ai</Text>
               <Text size="xs" c="dimmed">Location: Budapest, Hungary</Text>
             </Paper>
@@ -247,7 +249,7 @@ export default function PrivacyPolicyPage() {
           {/* Footer Navigation */}
           <Group justify="space-between" align="center" wrap="wrap">
             <Text size="xs" c="dimmed">
-              Read our <Link href="/terms" style={{ color: 'var(--mantine-color-indigo-6)' }}>Terms of Service</Link>
+              Read our <Link href="/terms" style={{ color: 'var(--color-accent)', fontWeight: 600 }}>Terms of Service</Link>
             </Text>
             <Text size="xs" c="dimmed">
               Sales Lead Generator • v{APP_VERSION}
@@ -255,6 +257,7 @@ export default function PrivacyPolicyPage() {
           </Group>
         </Stack>
       </Paper>
-    </Container>
+      </Container>
+    </div>
   );
 }
