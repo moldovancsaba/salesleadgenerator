@@ -135,17 +135,20 @@ export async function POST(
         }
       }
     } else {
-      // Look up default deal owner from sales settings if configured
+      // Look up default deal owner from sales settings if configured (collection is sso_user_access, issue 389)
       let assignedTo: string | undefined;
+      let assignedToEmail: string | undefined;
       try {
         const settingsDoc = await db.collection('company_settings').findOne({ brand, tenantId });
         const defaultOwnerEmail = settingsDoc?.defaultDealOwnerEmail;
         if (defaultOwnerEmail && typeof defaultOwnerEmail === 'string') {
-          const ownerUser = await db.collection('user_access').findOne({
-            email: { $regex: `^${defaultOwnerEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
+          const cleanOwnerEmail = defaultOwnerEmail.trim().toLowerCase();
+          const ownerUser = await db.collection('sso_user_access').findOne({
+            email: { $regex: `^${cleanOwnerEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' },
           });
           if (ownerUser?.ssoUserId) {
             assignedTo = ownerUser.ssoUserId;
+            assignedToEmail = typeof ownerUser.email === 'string' ? ownerUser.email.trim().toLowerCase() : cleanOwnerEmail;
           }
         }
       } catch {
@@ -169,7 +172,10 @@ export async function POST(
         now,
       });
 
-      const insertResult = await collection.insertOne(newLead);
+      const insertResult = await collection.insertOne({
+        ...newLead,
+        ...(assignedToEmail ? { assignedToEmail } : {}),
+      });
       leadId = insertResult.insertedId.toString();
 
       try {

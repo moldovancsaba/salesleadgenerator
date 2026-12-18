@@ -52,6 +52,7 @@ export async function POST(
 
     const body = await request.json().catch(() => ({}));
     const note = typeof body.note === 'string' && body.note ? body.note : undefined;
+    const markInboundReviewed = body.markInboundReviewed === true;
 
     const config = (await getBrandConfig(brand))!;
     const tenantId = getTenantId(request);
@@ -68,12 +69,20 @@ export async function POST(
     }
 
     const now = new Date();
+    const isInboundCapture =
+      markInboundReviewed ||
+      lead.source === 'inbound' ||
+      lead.source === 'LINKEDIN_EXTENSION' ||
+      (typeof lead.source === 'string' && lead.source.toLowerCase().startsWith('landing_')) ||
+      (Array.isArray(lead.submissionHistory) && lead.submissionHistory.length > 0);
+
     await db.collection(config.dbCollection).updateOne(
       { _id: leadObjectId },
       {
         $set: {
           nextActionDueAt: null,
           nextActionNote: null,
+          ...(isInboundCapture ? { inboundReviewedAt: now.toISOString() } : {}),
           updatedAt: now,
         },
       }

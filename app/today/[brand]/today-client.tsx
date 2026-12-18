@@ -167,13 +167,18 @@ export function TodayClient({ brand, label }: Props) {
     }
   };
 
-  const handleMarkActionDone = async (leadId: string) => {
+  const handleMarkActionDone = async (leadId: string, markInboundReviewed = false) => {
     try {
       setActionInProgress(leadId);
       const res = await fetch(`/api/leads/${leadId}/action-done?brand=${brand}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ note: 'Marked done via Today execution queue' }),
+        body: JSON.stringify({
+          note: markInboundReviewed
+            ? 'Inbound capture reviewed via Today execution queue'
+            : 'Marked done via Today execution queue',
+          ...(markInboundReviewed ? { markInboundReviewed: true } : {}),
+        }),
       });
       if (!res.ok) throw new Error('Failed to mark follow-up completed');
       await fetchTodayData();
@@ -353,6 +358,32 @@ export function TodayClient({ brand, label }: Props) {
     asanaTasks: 0,
   };
 
+  const summaryTileStyle = (targetTab: string) => ({
+    cursor: 'pointer',
+    borderColor: tab === targetTab ? 'var(--color-navy)' : undefined,
+    boxShadow: tab === targetTab ? '0 0 0 1px var(--color-navy)' : undefined,
+  });
+
+  const handleTileKeyDown = (targetTab: string) => (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      setTab(targetTab);
+    }
+  };
+
+  const formatDealAmount = (value: number, currency?: string) => {
+    const code = (currency || 'EUR').toUpperCase();
+    try {
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: code,
+        maximumFractionDigits: 0,
+      }).format(value);
+    } catch {
+      return `${code} ${value.toLocaleString()}`;
+    }
+  };
+
   return (
     <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" style={{ flex: 1, minWidth: 0 }}>
       <Stack gap="lg">
@@ -399,9 +430,19 @@ export function TodayClient({ brand, label }: Props) {
           </Group>
         </Group>
 
-        {/* Metric summary strip */}
+        {/* Metric summary strip — every card interactively filters its queue or drills into Inbox */}
         <SimpleGrid cols={{ base: 2, sm: 3, md: 6 }} spacing="md">
-          <Card withBorder padding="sm" radius="md">
+          <Card
+            withBorder
+            padding="sm"
+            radius="md"
+            role="button"
+            tabIndex={0}
+            aria-pressed={tab === 'all'}
+            onClick={() => setTab('all')}
+            onKeyDown={handleTileKeyDown('all')}
+            style={summaryTileStyle('all')}
+          >
             <Text size="xs" c="dimmed" fw={600} tt="uppercase">
               Total Queue
             </Text>
@@ -446,11 +487,11 @@ export function TodayClient({ brand, label }: Props) {
               {data?.inboxSummary?.unreadConversations ?? 0}
             </Title>
             <Text size="xs" c="dimmed">
-              unread conversations · Gmail Inbox
+              unread conversations · {data?.inboxSummary?.providerLabel || 'Gmail Inbox'}
             </Text>
             {data?.inboxSummary?.syncState === 'disconnected' ? (
               <Text size="10px" c="dimmed" mt={2}>
-                Connect Gmail to sync mail
+                Connect Gmail or Outlook to sync mail
               </Text>
             ) : data?.inboxSummary?.lastSuccessAt ? (
               <Text size="10px" c={data.inboxSummary.isStale ? 'orange' : 'dimmed'} mt={2}>
@@ -464,7 +505,17 @@ export function TodayClient({ brand, label }: Props) {
               </Text>
             ) : null}
           </Card>
-          <Card withBorder padding="sm" radius="md">
+          <Card
+            withBorder
+            padding="sm"
+            radius="md"
+            role="button"
+            tabIndex={0}
+            aria-pressed={tab === 'overdue'}
+            onClick={() => setTab('overdue')}
+            onKeyDown={handleTileKeyDown('overdue')}
+            style={summaryTileStyle('overdue')}
+          >
             <Group justify="space-between" align="center">
               <Text size="xs" c={counts.overdueFollowUps > 0 ? 'red' : 'dimmed'} fw={600} tt="uppercase">
                 Overdue
@@ -482,7 +533,17 @@ export function TodayClient({ brand, label }: Props) {
               past due date
             </Text>
           </Card>
-          <Card withBorder padding="sm" radius="md">
+          <Card
+            withBorder
+            padding="sm"
+            radius="md"
+            role="button"
+            tabIndex={0}
+            aria-pressed={tab === 'due_today'}
+            onClick={() => setTab('due_today')}
+            onKeyDown={handleTileKeyDown('due_today')}
+            style={summaryTileStyle('due_today')}
+          >
             <Group justify="space-between" align="center">
               <Text size="xs" c="dimmed" fw={600} tt="uppercase">
                 Due Today
@@ -500,7 +561,17 @@ export function TodayClient({ brand, label }: Props) {
               scheduled touches
             </Text>
           </Card>
-          <Card withBorder padding="sm" radius="md">
+          <Card
+            withBorder
+            padding="sm"
+            radius="md"
+            role="button"
+            tabIndex={0}
+            aria-pressed={tab === 'cadence'}
+            onClick={() => setTab('cadence')}
+            onKeyDown={handleTileKeyDown('cadence')}
+            style={summaryTileStyle('cadence')}
+          >
             <Group justify="space-between" align="center">
               <Text size="xs" c="dimmed" fw={600} tt="uppercase">
                 Cadence Steps
@@ -518,7 +589,17 @@ export function TodayClient({ brand, label }: Props) {
               manual tasks
             </Text>
           </Card>
-          <Card withBorder padding="sm" radius="md">
+          <Card
+            withBorder
+            padding="sm"
+            radius="md"
+            role="button"
+            tabIndex={0}
+            aria-pressed={tab === 'deals'}
+            onClick={() => setTab('deals')}
+            onKeyDown={handleTileKeyDown('deals')}
+            style={summaryTileStyle('deals')}
+          >
             <Group justify="space-between" align="center">
               <Text size="xs" c="dimmed" fw={600} tt="uppercase">
                 Stale Deals
@@ -536,7 +617,17 @@ export function TodayClient({ brand, label }: Props) {
               past close / inactive
             </Text>
           </Card>
-          <Card withBorder padding="sm" radius="md">
+          <Card
+            withBorder
+            padding="sm"
+            radius="md"
+            role="button"
+            tabIndex={0}
+            aria-pressed={tab === 'inbound'}
+            onClick={() => setTab('inbound')}
+            onKeyDown={handleTileKeyDown('inbound')}
+            style={summaryTileStyle('inbound')}
+          >
             <Group justify="space-between" align="center">
               <Text size="xs" c="dimmed" fw={600} tt="uppercase">
                 Inbound Queue
@@ -753,8 +844,15 @@ export function TodayClient({ brand, label }: Props) {
                               </Text>
                             </Link>
                             <StatusBadge status="info" size="xs">
-                              {item.source === 'LINKEDIN_EXTENSION' ? 'LinkedIn Capture' : 'Inbound Form'}
+                              {item.source === 'LINKEDIN_EXTENSION'
+                                ? 'LinkedIn Capture'
+                                : item.campaign || String(item.source || '').toLowerCase().startsWith('landing_')
+                                ? `Landing Page${item.campaign ? `: ${item.campaign}` : ''}`
+                                : 'Inbound Form'}
                             </StatusBadge>
+                            {item.kanbanColumn && item.kanbanColumn !== 'DISCOVERED' && (
+                              <LabelTag size="xs" tone="info" label={item.kanbanColumn} />
+                            )}
                             {item.buyingRole && (
                               <LabelTag size="xs" tone="neutral" label={item.buyingRole} />
                             )}
@@ -794,6 +892,15 @@ export function TodayClient({ brand, label }: Props) {
                         </div>
                       </Group>
                       <Group gap="xs">
+                        <Button
+                          size="xs"
+                          variant="default"
+                          leftSection={<IconCheck size={14} />}
+                          loading={actionInProgress === item.leadId}
+                          onClick={() => handleMarkActionDone(item.leadId, true)}
+                        >
+                          Mark Reviewed
+                        </Button>
                         <Button
                           component={Link}
                           href={`/sales/${brand}?leadId=${encodeURIComponent(item.leadId)}`}
@@ -1422,7 +1529,7 @@ export function TodayClient({ brand, label }: Props) {
                             )}
                             {deal.dealValue !== undefined && (
                               <Text size="xs" fw={600} c="indigo">
-                                · ${deal.dealValue.toLocaleString()}
+                                · {formatDealAmount(deal.dealValue, deal.dealCurrency)}
                               </Text>
                             )}
                             {deal.expectedCloseDate && (
@@ -1533,7 +1640,7 @@ export function TodayClient({ brand, label }: Props) {
             Connect your Asana account to display your open assigned tasks, due dates, and Asana links on your Today dashboard (read-only).
           </Text>
 
-          {data?.asanaSummary?.oauthConfigured && (
+          {data?.asanaSummary?.oauthConfigured ? (
             <Button
               component="a"
               href={`/api/user/integrations/asana/oauth/connect?returnUrl=${encodeURIComponent(`/today/${brand}`)}`}
@@ -1543,15 +1650,38 @@ export function TodayClient({ brand, label }: Props) {
             >
               Authorize with Asana OAuth
             </Button>
+          ) : (
+            <InlineAlert
+              severity="info"
+              title="Instant Personal Access Token Connection"
+              message="Asana OAuth app credentials are not configured on this server, so connect directly with a Personal Access Token from Asana Developer Console below."
+            />
           )}
 
+          <Group justify="space-between" align="center">
+            <Text size="xs" fw={600}>
+              Asana Personal Access Token
+            </Text>
+            <Button
+              component="a"
+              href="https://app.asana.com/0/my-apps"
+              target="_blank"
+              rel="noopener noreferrer"
+              size="compact-xs"
+              variant="subtle"
+              rightSection={<IconExternalLink size={12} />}
+            >
+              Open Asana Developer Console
+            </Button>
+          </Group>
+
           <TextInput
-            label="Asana Personal Access Token"
+            aria-label="Asana Personal Access Token"
             placeholder="Paste token from app.asana.com/0/my-apps…"
             type="password"
             value={asanaToken}
             onChange={(e) => setAsanaToken(e?.target?.value ?? e?.currentTarget?.value ?? '')}
-            description="Create a Personal Access Token in Asana Developer Console (app.asana.com/0/my-apps). Verified immediately and stored encrypted."
+            description="Create a Personal Access Token in Asana Developer Console (app.asana.com/0/my-apps). Verified immediately against Asana and stored encrypted."
           />
 
           {asanaConnectError && (

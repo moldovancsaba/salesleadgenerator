@@ -1,5 +1,23 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.429
+
+### Fix: Connect Today Dashboard Queues To Active Pipeline Opportunities, Landing Page Captures, Linked Rep Identities, Due Sequence Steps & Interactive Summary Tiles (Issue #389)
+
+- **Cause:** `/today/[brand]` (`Today's Work`) exhibited 6 data and UI wiring disconnects:
+  1. `lib/today-query.ts` spread `tenantFilter('default')` and overwrote its top-level `$or` with a single-ID `assignedTo` check, dropping multi-identity linked SSO aliases (`resolveLinkedUserIdentities`) and `assignedToEmail` matches in `My queue`.
+  2. `Stale Deals` (`dealsNeedingAttention`) queried only `deals: { $exists: true, $not: { $size: 0 } }`, completely ignoring active Kanban pipeline opportunities in `QUALIFIED`, `ENGAGED`, `PROPOSAL`, or custom active stages without a manual `deals[]` sub-array, failed to clear stale `deals[]` rows after clicking **Schedule Tomorrow**, and hardcoded `$` instead of the deal/workspace currency.
+  3. `Inbound Queue` queried only `{ kanbanColumn: 'DISCOVERED', source: { $in: ['inbound', 'LINKEDIN_EXTENSION'] } }`, excluding campaign Landing Page leads (`source: 'landing_<campaign>'`) and consent-promoted `ENGAGED` form captures, while `POST /api/forms/[brand]/submit` looked up `defaultDealOwnerEmail` in a non-existent `user_access` collection instead of `sso_user_access`.
+  4. `Cadence Steps` delayed freshly enrolled 0-day manual steps up to 60 minutes until the hourly cron flipped `waitingForTask` and did not hydrate `cadenceName` or `totalSteps` from `cadences`.
+  5. Six of the seven top metric tiles on `/today/[brand]` were non-interactive static cards, and `Unread Inbox` hardcoded `"Gmail Inbox"` even for Microsoft Outlook mailboxes.
+  6. `lib/asana-tasks.ts` queried `user_asana_connections` by a single `ssoUserId` rather than across linked SSO identities.
+- **Fix (`lib/today.ts`, `lib/today-query.ts`, `lib/cadences.ts`, `app/api/leads/[id]/cadence/complete-step/route.ts`, `app/api/forms/[brand]/submit/route.ts`, `app/api/leads/[id]/action-done/route.ts`, `lib/asana-tasks.ts`, `app/today/[brand]/today-client.tsx`):**
+  - Composed tenant and linked-identity rep filters via `$and` + `resolveLinkedUserIdentities` (`assignedTo` + `assignedToEmail`).
+  - Connected `Stale Deals` to both `deals[]` sub-items (respecting scheduled future `nextActionDueAt` snoozes) and active Kanban pipeline opportunities (`QUALIFIED`, `ENGAGED`, `PROPOSAL`, or custom active stages) inactive `>= 7` days, formatted in their real currency (`EUR`, `USD`, `GBP`, `HUF`).
+  - Connected `Inbound Queue` to `inbound`, `LINKEDIN_EXTENSION`, and `landing_*` / `submissionHistory` captures across `DISCOVERED`/`QUALIFIED`/`ENGAGED` with a 1-click **Mark Reviewed** button (`inboundReviewedAt`) and fixed `sso_user_access` default owner lookup in `POST /api/forms/[brand]/submit`.
+  - Materialized 0-day manual Step-1 sequence tasks immediately on enrollment, hydrated `cadenceName`/`totalSteps` from `cadences` in `getTodayViewData`, resolved Asana connections across linked SSO identities, and made all 6 queue summary cards interactive tab filters with dynamic Gmail/Outlook labels.
+- **Tests:** Added end-to-end Today queue wiring coverage in `tests/integration/today.integration.test.ts`.
+
 ## 2.4.428
 
 ### Feature: Native Microsoft 365 / Outlook OAuth 2.0 Mailbox Integration, Graph MIME Send, 2-Way Sync, And Drafts Parity (Issue #388)

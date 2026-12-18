@@ -48,6 +48,7 @@ export type TodayDealAttention = {
   entityName: string;
   dealTitle?: string;
   dealValue?: number;
+  dealCurrency?: string;
   pipelineStage?: string;
   expectedCloseDate?: string;
   daysOverdueOrInactive: number;
@@ -58,6 +59,8 @@ export type TodayInboundItem = {
   leadId: string;
   entityName: string;
   source: 'inbound' | 'LINKEDIN_EXTENSION' | string;
+  campaign?: string;
+  kanbanColumn?: string;
   contactName?: string;
   contactTitle?: string;
   contactEmail?: string;
@@ -73,6 +76,7 @@ export type TodayInboxSummary = {
   totalInboxConversations: number;
   unit: 'conversations';
   scopeLabel: 'connected_gmail_inbox';
+  providerLabel?: string;
   syncState: 'up_to_date' | 'stale' | 'failed' | 'disconnected';
   connectedEmail?: string;
   lastSuccessAt?: string | null;

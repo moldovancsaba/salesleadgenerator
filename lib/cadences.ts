@@ -348,11 +348,27 @@ export function buildInitialActiveCadence(cadence: Pick<Cadence, 'id' | 'steps'>
   const nowDate = now ?? new Date();
   const firstStep = cadence.steps[0];
   if (!firstStep) return null;
+  const stepDueAt = computeStepDueAt(firstStep.waitDaysAfterPrevious, nowDate);
+  const isImmediateManualStep =
+    firstStep.waitDaysAfterPrevious <= 0 &&
+    (firstStep.channel === 'call' ||
+      firstStep.channel === 'linkedin' ||
+      firstStep.channel === 'general' ||
+      (firstStep.channel === 'whatsapp' && firstStep.deliveryMode !== 'auto_send'));
+
   return {
     cadenceId: cadence.id,
     currentStepIndex: 0,
-    stepDueAt: computeStepDueAt(firstStep.waitDaysAfterPrevious, nowDate),
+    stepDueAt,
     enrolledAt: nowDate.toISOString(),
+    ...(isImmediateManualStep
+      ? {
+          waitingForTask: true,
+          stepChannel: firstStep.channel as ActiveCadence['stepChannel'],
+          taskDueAt: stepDueAt,
+          ...(firstStep.reminderNote ? { reminderNote: firstStep.reminderNote } : {}),
+        }
+      : {}),
   };
 }
 

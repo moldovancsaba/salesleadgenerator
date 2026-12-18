@@ -1,6 +1,7 @@
 import type { Db } from 'mongodb';
 import { encryptCredentials, decryptCredentials, type EncryptedBlob } from './integration-crypto';
 import { fetchWithRetry } from './integration-http';
+import { resolveLinkedUserIdentities } from './sso-access';
 import type { TodayAsanaSummary, TodayAsanaTask } from './today';
 
 export type AsanaFetchFn = (url: string, init?: RequestInit) => Promise<Response>;
@@ -74,21 +75,49 @@ function toSafeAsanaConnection(doc: Record<string, any>): SafeUserAsanaConnectio
   return rest as SafeUserAsanaConnection;
 }
 
+async function findLinkedAsanaConnectionDoc(
+  db: Db,
+  ssoUserId: string,
+  includeRevoked = false
+): Promise<Record<string, any> | null> {
+  const direct = await db
+    .collection(USER_ASANA_CONNECTIONS_COLLECTION)
+    .findOne({ ssoUserId, ...(includeRevoked ? {} : { status: { $ne: 'revoked' } }) });
+  if (direct) return direct as Record<string, any>;
+
+  const linked = await resolveLinkedUserIdentities(db, ssoUserId).catch(() => ({
+    userIds: [ssoUserId],
+    emails: [] as string[],
+  }));
+  if (linked.userIds.length <= 1 && linked.emails.length === 0) return null;
+
+  const fallback = await db
+    .collection(USER_ASANA_CONNECTIONS_COLLECTION)
+    .findOne({
+      ...(includeRevoked ? {} : { status: { $ne: 'revoked' } }),
+      $or: [
+        { ssoUserId: { $in: linked.userIds } },
+        ...(linked.emails.length > 0 ? [{ asanaUserEmail: { $in: linked.emails } }] : []),
+      ],
+    });
+  return (fallback as Record<string, any> | null) ?? null;
+}
+
 export async function getSafeUserAsanaConnection(
   db: Db,
   ssoUserId: string
 ): Promise<SafeUserAsanaConnection | null> {
-  const doc = await db
-    .collection(USER_ASANA_CONNECTIONS_COLLECTION)
-    .findOne({ ssoUserId, status: { $ne: 'revoked' } });
+  const doc = await findLinkedAsanaConnectionDoc(db, ssoUserId, false);
   if (!doc) return null;
-  return toSafeAsanaConnection(doc as Record<string, any>);
+  return toSafeAsanaConnection(doc);
 }
 
 export async function disconnectUserAsana(db: Db, ssoUserId: string): Promise<boolean> {
   const nowIso = new Date().toISOString();
+  const doc = await findLinkedAsanaConnectionDoc(db, ssoUserId, false);
+  const targetUserId = typeof doc?.ssoUserId === 'string' ? doc.ssoUserId : ssoUserId;
   const res = await db.collection(USER_ASANA_CONNECTIONS_COLLECTION).updateOne(
-    { ssoUserId },
+    { ssoUserId: targetUserId },
     {
       $set: {
         status: 'revoked',
@@ -385,9 +414,7 @@ export async function fetchUserAssignedAsanaTasks(
     };
   }
 
-  const rawConn = await db
-    .collection(USER_ASANA_CONNECTIONS_COLLECTION)
-    .findOne({ ssoUserId });
+  const rawConn = await findLinkedAsanaConnectionDoc(db, ssoUserId, false);
 
   if (!rawConn || rawConn.status === 'revoked') {
     return {

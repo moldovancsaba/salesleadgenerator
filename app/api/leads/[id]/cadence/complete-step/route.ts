@@ -63,14 +63,14 @@ export async function POST(
       return NextResponse.json({ error: 'Lead does not have an active cadence enrollment' }, { status: 400 })
     }
 
-    if (!active.waitingForTask) {
-      return NextResponse.json({ error: 'Cadence is not waiting for task completion' }, { status: 400 })
-    }
-
     const cadenceObjectId = parseObjectId(active.cadenceId)
     const cadenceDoc = cadenceObjectId
       ? await db.collection('cadences').findOne({ _id: cadenceObjectId, brand, ...tenantFilter(tenantId) })
       : null
+
+    if (!cadenceDoc && !active.waitingForTask) {
+      return NextResponse.json({ error: 'Cadence is not waiting for task completion' }, { status: 400 })
+    }
 
     if (!cadenceDoc) {
       // Cadence template missing — clear enrollment
@@ -83,6 +83,20 @@ export async function POST(
 
     const steps = cadenceDoc.steps || []
     const now = new Date()
+    const currentStepForCheck = steps[active.currentStepIndex]
+    const isDueManualStep =
+      Boolean(currentStepForCheck) &&
+      (currentStepForCheck.channel === 'call' ||
+        currentStepForCheck.channel === 'linkedin' ||
+        currentStepForCheck.channel === 'general' ||
+        (currentStepForCheck.channel === 'whatsapp' && currentStepForCheck.deliveryMode !== 'auto_send') ||
+        currentStepForCheck.deliveryMode === 'approval_draft') &&
+      (!active.stepDueAt || new Date(active.stepDueAt).getTime() <= now.getTime())
+
+    if (!active.waitingForTask && !isDueManualStep) {
+      return NextResponse.json({ error: 'Cadence is not waiting for task completion' }, { status: 400 })
+    }
+
     const nextActive = completeTaskStep({ id: cadenceDoc._id.toString(), steps }, active, now)
 
     // Optional note from request body

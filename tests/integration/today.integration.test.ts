@@ -312,4 +312,176 @@ describe('CRM Today Execution Queue Integration Tests', () => {
     expect(body).toHaveProperty('dueTodayFollowUps');
     expect(body).toHaveProperty('dealsNeedingAttention');
   });
+
+  it('connects Kanban pipeline stale opportunities, landing page captures, due manual cadences, and linked rep identities (issue 389)', async () => {
+    const fixedNow = new Date('2026-12-18T12:00:00.000Z');
+    const cadenceId = new ObjectId();
+
+    await database.collection('cadences').deleteMany({});
+    await database.collection('cadences').insertOne({
+      _id: cadenceId,
+      tenantId,
+      brand,
+      name: 'Sport Sponsorship Intro',
+      steps: [
+        { id: 'step_call_1', channel: 'call', waitDaysAfterPrevious: 0, reminderNote: 'Call Commercial Director' },
+        { id: 'step_email_2', channel: 'email', waitDaysAfterPrevious: 3 },
+      ],
+    });
+
+    await database.collection('sso_user_access').deleteMany({});
+    await database.collection('sso_user_access').insertMany([
+      {
+        ssoUserId: 'user_primary',
+        email: 'primary@agency.com',
+        aliases: ['alias@agency.com'],
+        orgAccess: { cogmap: 'admin' },
+      },
+      {
+        ssoUserId: 'user_alias',
+        email: 'alias@agency.com',
+        orgAccess: { cogmap: 'admin' },
+      },
+    ]);
+
+    // 1. Active Kanban QUALIFIED opportunity without deals[] sub-array, untouched for 10 days
+    const stalePipelineCard = {
+      _id: new ObjectId(),
+      tenantId,
+      entity_name: 'Untouched Qualified Club',
+      kanbanColumn: 'QUALIFIED',
+      assignedTo: 'user_alias',
+      ticketSizeEstimate: { method: 'tier_band', expected: 18500, currency: 'EUR', computedAt: '2026-12-01T00:00:00Z' },
+      updatedAt: new Date('2026-12-05T10:00:00.000Z'),
+    };
+
+    // 2. Landing page capture promoted to ENGAGED via marketing opt-in
+    const landingCaptureId = new ObjectId();
+    const landingCapture = {
+      _id: landingCaptureId,
+      tenantId,
+      entity_name: 'Arena Promo Submission',
+      kanbanColumn: 'ENGAGED',
+      source: 'landing_winter_cup',
+      campaign: 'winter_cup',
+      contacts: [{ name: 'Peter Fan', email: 'peter@arena.org' }],
+      submissionHistory: [{ submittedAt: '2026-12-18T09:00:00.000Z', contactName: 'Peter Fan', contactEmail: 'peter@arena.org' }],
+      nextActionDueAt: '2026-12-18T09:00:00.000Z',
+      nextActionNote: 'Respond to lead inquiry from Peter Fan',
+      createdAt: new Date('2026-12-18T09:00:00.000Z'),
+      updatedAt: new Date('2026-12-18T09:00:00.000Z'),
+    };
+
+    // 3. Freshly enrolled lead on due manual Step 1 BEFORE cron has flipped waitingForTask
+    const freshCadenceLead = {
+      _id: new ObjectId(),
+      tenantId,
+      entity_name: 'Freshly Enrolled Federation',
+      kanbanColumn: 'QUALIFIED',
+      assignedToEmail: 'alias@agency.com',
+      contacts: [{ name: 'Sara Exec', email: 'sara@fed.org' }],
+      activeCadence: {
+        cadenceId: cadenceId.toString(),
+        currentStepIndex: 0,
+        stepDueAt: '2026-12-18T11:00:00.000Z',
+        enrolledAt: '2026-12-18T11:00:00.000Z',
+      },
+      updatedAt: fixedNow,
+    };
+
+    // 4. Foreign tenant lead — must NOT leak across $and tenantFilter + ownership $or
+    const foreignTenantLead = {
+      _id: new ObjectId(),
+      tenantId: 'other_tenant',
+      entity_name: 'Foreign Tenant Lead',
+      kanbanColumn: 'PROPOSAL',
+      updatedAt: new Date('2026-11-01T00:00:00.000Z'),
+    };
+
+    await database.collection(collectionName).deleteMany({});
+    await database.collection(collectionName).insertMany([
+      stalePipelineCard,
+      landingCapture,
+      freshCadenceLead,
+      foreignTenantLead,
+    ]);
+
+    const view = await getTodayViewData(database, brand, {
+      now: fixedNow,
+      timezone: 'UTC',
+      tenantId,
+      scope: 'mine',
+      userId: 'user_primary',
+      userEmail: 'primary@agency.com',
+    });
+
+    // Foreign tenant strictly excluded
+    const allEntityNames = [
+      ...view.cadenceTasks.map((t) => t.entityName),
+      ...view.dealsNeedingAttention.map((d) => d.entityName),
+      ...view.inboundQueue.map((i) => i.entityName),
+    ];
+    expect(allEntityNames).not.toContain('Foreign Tenant Lead');
+
+    // 1. Stale Kanban QUALIFIED card (assigned to linked alias user_alias) surfaces with EUR estimate
+    expect(view.counts.dealsNeedingAttention).toBe(1);
+    expect(view.dealsNeedingAttention[0]).toMatchObject({
+      entityName: 'Untouched Qualified Club',
+      dealValue: 18500,
+      dealCurrency: 'EUR',
+      pipelineStage: 'QUALIFIED',
+      reason: 'stale_stage',
+    });
+
+    // 2. Landing page ENGAGED capture surfaces in Inbound Queue without double-counting in Due Today
+    expect(view.counts.inboundQueue).toBe(1);
+    expect(view.inboundQueue[0]).toMatchObject({
+      entityName: 'Arena Promo Submission',
+      campaign: 'winter_cup',
+      kanbanColumn: 'ENGAGED',
+    });
+    expect(view.counts.dueTodayFollowUps).toBe(0);
+
+    // 3. Freshly enrolled manual Step 1 surfaces immediately with hydrated cadenceName & totalSteps
+    expect(view.counts.cadenceTasks).toBe(1);
+    expect(view.cadenceTasks[0]).toMatchObject({
+      entityName: 'Freshly Enrolled Federation',
+      channel: 'call',
+      cadenceName: 'Sport Sponsorship Intro',
+      stepIndex: 1,
+      totalSteps: 2,
+      reminderNote: 'Call Commercial Director',
+    });
+
+    // Marking the Landing Page capture reviewed clears it from Inbound Queue
+    const reviewReq = buildApiRequest(
+      `http://localhost/api/leads/${landingCaptureId.toString()}/action-done?brand=${brand}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ note: 'Inbound capture reviewed', markInboundReviewed: true }),
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
+    const reviewRes = await actionDonePOST(reviewReq as any, {
+      params: Promise.resolve({ id: landingCaptureId.toString() }),
+    });
+    expect(reviewRes.status).toBe(200);
+
+    // Snoozing ("Schedule Tomorrow") the stale pipeline card clears it from Stale Deals
+    await database.collection(collectionName).updateOne(
+      { _id: stalePipelineCard._id },
+      { $set: { nextActionDueAt: '2026-12-19T10:00:00.000Z' } }
+    );
+
+    const afterActions = await getTodayViewData(database, brand, {
+      now: fixedNow,
+      timezone: 'UTC',
+      tenantId,
+      scope: 'mine',
+      userId: 'user_primary',
+      userEmail: 'primary@agency.com',
+    });
+    expect(afterActions.counts.inboundQueue).toBe(0);
+    expect(afterActions.counts.dealsNeedingAttention).toBe(0);
+  });
 });
