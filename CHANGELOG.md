@@ -1,12 +1,35 @@
 # Changelog — Sales Lead Generator
 
-## 2.4.423
+## 2.4.425
 
 ### UI & Brand: Sales Lead Generator Design System v1.0 (Issue #383)
 
 - **Added (`docs/DESIGN.md`, `app/fonts/FunnelDisplay.ttf`, `public/waves-page-navy.svg`, `public/waves-white.svg`, `public/logo.svg`, `app/icon.svg`, `scripts/generate-waves.py`, `lib/theme/slg-design-tokens.ts`, `app/components/Heat.tsx`, `app/components/BrandLogo.tsx`):** Installed the Design System v1.0 variable Funnel Display font, Manrope (`latin` + `latin-ext`) body typography, wobbly radar-ring logo mark and favicon, concentric wave background SVGs, and Section 2/6 CSS custom properties and `Heat` (`soft` / `band`) glow recipes.
 - **Restyled (`app/page.tsx`, `app/page.module.css`, `content/landing.ts`, `app/layout.tsx`, `app/components/Providers.tsx`, `app/components/AppHeader.tsx`, `app/components/AppNav.tsx`, `app/globals.css`, `lib/theme/app-chrome-colors.ts`, `public/manifest.json`):** Rebuilt the public landing page (`/`) to the v1.0 sports-sponsorship specification (sticky frosted cloud header with mobile menu drawer, 2-column hero with soft-heat Pipeline preview, 3-column stats band, navy-to-alpenglow step lines, plain deep-pink stroke product cards, "Your inbox stays yours" privacy heat band, 3 pricing cards with placeholders awaiting owner confirmation, accessible `<button aria-expanded>` FAQ accordion, final "Book a demo" heat band, and clean footer) and aligned shared logged-in Mantine/Kanban/header/sidebar tokens to v1.0 navy, cloud, surface, slate, and accent variables without adding waves or glows to data tables or forms.
 - **Tests:** Updated `tests/lib/landing-page.test.ts` and added `tests/lib/design-system-v1.test.ts`.
+
+## 2.4.424
+
+### Fix: Lead Intake Self-Domain, Encyclopedia, And Duplicate-Host Guards Plus `bozsik` Sport Vocabulary (Issue #385)
+
+- **Cause:** `validateLeadPayload` accepted encyclopedia and generic social platform URLs (e.g. `en.wikipedia.org/wiki/...`) on lead creation, `POST /api/leads` had no server-side check against the workspace's own `company_settings.website` registrable domain (allowing `epsi.eu` and `old.epsi.eu` self-leads inside the `bozsik`/EPSI workspace) or duplicate normalized hosts across subpages (`/about` vs `/contact`), and `bozsik`'s dynamically created `brands` record lacked a sport `salesVocabulary` extension (restricting `/salessettings/bozsik` to `brands`, `sponsors`, and `government`).
+- **Fix (`lib/lead-domain-guard.ts`, `lib/validate-lead.ts`, `app/api/leads/route.ts`, `lib/openclaw-align.ts`):**
+  - Added `extractRegistrableDomain`, `normalizeLeadHost`, `isDisallowedLeadOrganizationUrl`, and `detectWorkspaceSelfLead` in `lib/lead-domain-guard.ts`.
+  - Updated `validateLeadPayload` (`!partial`) to reject encyclopedia, wiki, and generic social platform URLs (`400`) as primary organization websites.
+  - Updated `POST /api/leads` to reject workspace self-referential leads matching `company_settings.website`'s registrable domain (including subdomains such as `old.epsi.eu`) or `companyName` (`422`), and to reject top-level leads duplicating an existing lead's normalized host within the workspace (`409`, while preserving distinct subdomains and explicit `parentOrgId`/`businessUnitCode` hierarchies).
+  - Extended `DEFAULT_OPENCLAW_BRAND_POLICIES.bozsik` in `lib/openclaw-align.ts` to seed sport-innovation customer types (`sports_clubs`, `federations`, `schools`, `academies`, `event_organisers`) and buyer roles (`federation`, `club`).
+- **Tests:** Added `tests/lib/lead-domain-guard.test.ts` and expanded `tests/integration/leads.integration.test.ts` and `tests/integration/openclaw-align.integration.test.ts`.
+
+## 2.4.423
+
+### Pipeline: Industry-Standard Fixed-Viewport Kanban Board With Per-Column Scroll & Whole-Card Drag (Issue #384)
+
+- **Cause of column card overflow:** Wrapping `[data-gds-kanban-column]` inside `DroppableColumnShell` (`flex-direction: column`) while `[data-gds-kanban-column]:not(...)` carried `flex: 0 0 320px !important` (specificity `0,3,0` outranking `0,2,0`) set the column Paper's **vertical** flex basis to `320px` (floored only by `min-height: calc(100dvh - 260px)`), freezing the rounded white column frame after ~1.5 cards while cards 2..17 overflowed out the bottom of the column box.
+- **Rebuilt (`app/kanban.tsx`, `app/globals.css`, `app/sales/[brand]/sales-page-client.tsx`):** Replaced `GdsKanbanColumn` + `DroppableColumnShell` + `!important` CSS hacks + custom `window.scrollBy` wheel interception with the standard CRM Kanban board architecture (Pipedrive / Linear / Trello / Jira + `@dnd-kit/sortable`):
+  - Viewport-bounded board on `/sales/[brand]` (`view === 'kanban'`, `height: calc(100dvh - 48px)`), keeping the page header, Search/Filter toolbar, every column header, and the bottom horizontal scrollbar permanently visible (`Table`, `Backlog`, `Metrics`, and `Search Learning` retain normal full-page scrolling).
+  - Self-contained `StandardKanbanColumn` (`height: 100%; max-height: 100%; min-height: 0; overflow: hidden`) with a pinned column header, a compact `52px` vertical collapsed rail when collapsed, and an independent per-column vertical scroll container (`flex: 1 1 0%; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain`) with thin visible scrollbars and column-rooted `IntersectionObserver` pagination so cards never spill outside a column box.
+  - Self-owned `StandardKanbanCard` with `SmartMouseSensor` (`distance: 6`) and `SmartTouchSensor` (`delay: 200, tolerance: 8`) supporting whole-card drag (automatically ignoring buttons, links, inputs, checkboxes, and `⋮ Move to...` menus), instant grip-handle drag, keyboard sorting, and `<DndContext autoScroll>`.
+- **Tests:** Updated `tests/lib/kanban-ui-layout.test.ts` and verified live rendered column/card geometry and scrolling in headless Chromium across desktop, iPad, and mobile viewports.
 
 ## 2.4.422
 

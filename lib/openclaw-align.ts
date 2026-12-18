@@ -1,5 +1,6 @@
 import type { Db } from 'mongodb';
 import { resolveBrand } from '@/app/lib/brand';
+import type { BrandSalesVocabulary } from '@/app/lib/brand-constants';
 import { createApiKey, listApiKeys, revokeApiKey } from '@/app/lib/api-key-store';
 
 // Aligns live client BrandRecord OpenClaw flags with the owner's explicit
@@ -13,13 +14,27 @@ export interface OpenClawBrandPolicy {
   needsLeadGeneration: boolean;
   needsEnrichment: boolean;
   connectedManagementService?: string;
+  salesVocabulary?: BrandSalesVocabulary;
 }
 
 export const DEFAULT_OPENCLAW_BRAND_POLICIES: Record<string, OpenClawBrandPolicy> = {
   'sport-listing': { needsLeadGeneration: true, needsEnrichment: true },
   seyu: { needsLeadGeneration: true, needsEnrichment: true },
   dvsc: { needsLeadGeneration: true, needsEnrichment: true },
-  bozsik: { needsLeadGeneration: true, needsEnrichment: true },
+  bozsik: {
+    needsLeadGeneration: true,
+    needsEnrichment: true,
+    salesVocabulary: {
+      customerTypes: [
+        'sports_clubs',
+        'federations',
+        'schools',
+        'academies',
+        'event_organisers',
+      ],
+      buyerRoles: ['federation', 'club'],
+    },
+  },
   'racket-land': {
     needsLeadGeneration: false,
     needsEnrichment: true,
@@ -76,6 +91,9 @@ export async function alignOpenClawWorkspaces(
       needsEnrichment: policy.needsEnrichment,
       updatedAt: nowIso,
     };
+    if (policy.salesVocabulary) {
+      setFields.salesVocabulary = policy.salesVocabulary;
+    }
     const updateDoc: Record<string, unknown> = { $set: setFields };
     if (policy.connectedManagementService) {
       setFields.connectedManagementService = policy.connectedManagementService;
