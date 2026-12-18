@@ -9,6 +9,7 @@ import {
   type TodayFollowUp,
   type TodayDealAttention,
   type TodayInboxSummary,
+  type TodayUnreadThread,
   type TodayAsanaSummary,
   type TodayViewData,
 } from './today';
@@ -322,11 +323,80 @@ export async function getTodayViewData(
   const dealLeadDocs = await col
     .find(dealsFilter)
     .sort({ updatedAt: 1 })
-    .limit(limit * 3)
+    .limit(limit * 4)
     .toArray();
+
+  // Check recent 7-day sales activity (outreach_logs + activityLog) so background research-agent
+  // PUT /api/leads/[id] writes (which stamp updatedAt alongside lastResearchedAt) never mask a
+  // deal that has had zero human sales touches in 7+ days (issue 390).
+  const candidateLeadIds = dealLeadDocs.map((d) => d._id.toString());
+  const recentTouchedLeadIds = new Set<string>();
+  if (candidateLeadIds.length > 0) {
+    const [recentOutreach, recentActivity] = await Promise.all([
+      typeof db.collection('outreach_logs')?.find === 'function'
+        ? db
+            .collection('outreach_logs')
+            .find(
+              {
+                brand,
+                leadId: { $in: candidateLeadIds },
+                createdAt: { $gte: sevenDaysAgo },
+              },
+              { projection: { leadId: 1 } }
+            )
+            .toArray()
+            .catch(() => [])
+        : Promise.resolve([]),
+      typeof db.collection('activityLog')?.find === 'function'
+        ? db
+            .collection('activityLog')
+            .find(
+              {
+                brand,
+                leadId: { $in: candidateLeadIds },
+                createdAt: { $gte: sevenDaysAgo },
+              },
+              { projection: { leadId: 1 } }
+            )
+            .toArray()
+            .catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    for (const row of [...recentOutreach, ...recentActivity]) {
+      if (row?.leadId) recentTouchedLeadIds.add(String(row.leadId));
+    }
+  }
+
+  const resolveEffectiveSalesTouch = (doc: Record<string, any>): Date | null => {
+    const updatedAtMs = doc.updatedAt ? new Date(doc.updatedAt).getTime() : Number.NaN;
+    const researchedAtMs = doc.lastResearchedAt ? new Date(doc.lastResearchedAt).getTime() : Number.NaN;
+    const updatedWasAutomatedEnrichment =
+      !Number.isNaN(updatedAtMs) &&
+      !Number.isNaN(researchedAtMs) &&
+      Math.abs(updatedAtMs - researchedAtMs) <= 120_000;
+
+    const candidates = [
+      doc.lastSalesTouchAt,
+      doc.manualLaneOverrideAt,
+      doc.assignedAt,
+      doc.lastReplyAt,
+      ...(!updatedWasAutomatedEnrichment ? [doc.updatedAt] : []),
+      doc.createdAt,
+    ];
+    let latestMs = Number.NaN;
+    for (const raw of candidates) {
+      if (!raw) continue;
+      const ms = new Date(raw).getTime();
+      if (!Number.isNaN(ms) && (Number.isNaN(latestMs) || ms > latestMs)) {
+        latestMs = ms;
+      }
+    }
+    return Number.isNaN(latestMs) ? null : new Date(latestMs);
+  };
 
   const dealsNeedingAttention: TodayDealAttention[] = [];
   for (const doc of dealLeadDocs) {
+    const docIdStr = doc._id.toString();
     const hasFutureScheduledAction =
       typeof doc.nextActionDueAt === 'string' &&
       !Number.isNaN(new Date(doc.nextActionDueAt).getTime()) &&
@@ -353,8 +423,8 @@ export async function getTodayViewData(
           }
         }
 
-        if (!reason && !hasFutureScheduledAction) {
-          const lastUpdatedStr = deal.updatedAt || doc.updatedAt;
+        if (!reason && !hasFutureScheduledAction && !recentTouchedLeadIds.has(docIdStr)) {
+          const lastUpdatedStr = deal.updatedAt || resolveEffectiveSalesTouch(doc)?.toISOString();
           if (lastUpdatedStr) {
             const lastUpdated = new Date(lastUpdatedStr);
             if (!Number.isNaN(lastUpdated.getTime()) && lastUpdated < sevenDaysAgo) {
@@ -369,7 +439,7 @@ export async function getTodayViewData(
 
         if (reason) {
           dealsNeedingAttention.push({
-            leadId: doc._id.toString(),
+            leadId: docIdStr,
             dealId: deal.id,
             entityName: doc.entity_name || 'Unnamed Lead',
             dealTitle: deal.label || `Deal ${String(deal.id).slice(0, 8)}`,
@@ -386,20 +456,18 @@ export async function getTodayViewData(
     }
 
     // Active Kanban pipeline stage opportunity (QUALIFIED, ENGAGED, PROPOSAL, or custom active stage)
-    // without an active sequence or scheduled follow-up that has been untouched for 7+ days
-    if (doc.activeCadence || doc.nextActionDueAt) continue;
+    // without an active sequence, scheduled follow-up, or recent 7-day sales touch
+    if (doc.activeCadence || doc.nextActionDueAt || recentTouchedLeadIds.has(docIdStr)) continue;
 
-    const rawLastTouch = doc.updatedAt || doc.manualLaneOverrideAt || doc.createdAt;
+    const effectiveLastTouch = resolveEffectiveSalesTouch(doc);
     let isStale = false;
     let inactiveDays = 7;
-    if (rawLastTouch) {
-      const lastTouch = new Date(rawLastTouch);
-      if (!Number.isNaN(lastTouch.getTime()) && lastTouch < sevenDaysAgo) {
+    if (effectiveLastTouch) {
+      if (effectiveLastTouch < sevenDaysAgo) {
         isStale = true;
-        inactiveDays = computeOverdueDays(lastTouch.toISOString(), now);
+        inactiveDays = computeOverdueDays(effectiveLastTouch.toISOString(), now);
       }
     } else {
-      // Legacy active pipeline card with no timestamp on record
       isStale = true;
       inactiveDays = 14;
     }
@@ -414,7 +482,7 @@ export async function getTodayViewData(
       const estCurrency = doc.ticketSizeEstimate?.currency || config.currency;
 
       dealsNeedingAttention.push({
-        leadId: doc._id.toString(),
+        leadId: docIdStr,
         entityName: doc.entity_name || 'Unnamed Lead',
         dealTitle: doc.entity_name || 'Pipeline Opportunity',
         ...(estValue !== undefined ? { dealValue: estValue } : {}),
@@ -447,7 +515,7 @@ export async function getTodayViewData(
           unreadOnly: true,
           userId: options.userId,
           userEmail: options.userEmail,
-          limit: 1,
+          limit: 25,
         }),
         getGmailSyncHealth(db, brand, tenant, {
           userId: options.userId,
@@ -466,8 +534,36 @@ export async function getTodayViewData(
           ? 'Outlook Inbox'
           : 'Gmail Inbox';
 
+      const rawUnreadThreads = Array.isArray(inboxList.threads) ? inboxList.threads : [];
+      const sortedUnreadThreads = [...rawUnreadThreads].sort((a, b) => {
+        const aCrm = Boolean(a.isCrmLead || a.hasLead || a.leadId) ? 1 : 0;
+        const bCrm = Boolean(b.isCrmLead || b.hasLead || b.leadId) ? 1 : 0;
+        if (aCrm !== bCrm) return bCrm - aCrm;
+        return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
+      });
+
+      const unreadThreads: TodayUnreadThread[] = sortedUnreadThreads.slice(0, 12).map((t) => {
+        const isCrmLead = Boolean(t.isCrmLead || t.hasLead || t.leadId);
+        return {
+          threadId: t.id,
+          ...(t.leadId ? { leadId: t.leadId } : {}),
+          ...(t.leadName ? { leadName: t.leadName } : {}),
+          ...(t.leadStage ? { leadStage: t.leadStage } : {}),
+          senderName: t.contactName || t.senderDisplayName || t.contactEmail || t.senderEmail || 'Sender',
+          ...(t.contactEmail || t.senderEmail ? { senderEmail: t.contactEmail || t.senderEmail } : {}),
+          subject: t.subject || '(No subject)',
+          snippet: t.snippet || '',
+          lastMessageAt: t.lastMessageAt,
+          isCrmLead,
+        };
+      });
+      const unreadCrmConversations = rawUnreadThreads.filter((t) =>
+        Boolean(t.isCrmLead || t.hasLead || t.leadId)
+      ).length;
+
       inboxSummary = {
         unreadConversations: inboxList.unreadInboxCount ?? inboxList.total,
+        unreadCrmConversations,
         totalInboxConversations: inboxList.counts.inbox,
         unit: 'conversations',
         scopeLabel: 'connected_gmail_inbox',
@@ -478,6 +574,7 @@ export async function getTodayViewData(
         lastPolledAt: syncHealth.lastPolledAt,
         lastError: syncHealth.lastError,
         isStale: syncHealth.isStale,
+        unreadThreads,
       };
     } catch {
       // Non-fatal: Today queue still renders if inbox summary lookup fails

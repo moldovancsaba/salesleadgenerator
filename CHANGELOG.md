@@ -1,5 +1,19 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.430
+
+### Fix: Surface Unread Inbox Threads In Today Stream, Ignore Bot Enrichment Timestamps In Stale Deals & Add Connected Per-Tab Empty States (Issue #390)
+
+- **Cause:**
+  1. Unattended enrichment (`PUT /api/leads/[id]`) refreshes `updatedAt` alongside `lastResearchedAt` on every background pass, masking active pipeline opportunities (`QUALIFIED`, `ENGAGED`, `PROPOSAL`) on research-enabled workspaces (`sport-listing`, `seyu`, `dvsc`) that had zero human sales touches in 7+ days.
+  2. `/today/[brand]` displayed the `Unread Inbox` conversation count in the top summary card while rendering *"You're all caught up for today!"* below with zero unread CRM replies or unread conversations in the Today stream.
+  3. Selecting a `0`-count tab when `counts.total > 0` rendered a blank empty container, and selecting `Asana (0)` when `counts.total === 0` rendered a duplicate empty banner beneath the Asana card.
+- **Fix (`lib/today.ts`, `lib/today-query.ts`, `app/today/[brand]/today-client.tsx`):**
+  - Updated `Stale Deals` staleness detection to ignore `updatedAt` values written simultaneously with automated `lastResearchedAt` enrichment while cross-checking real 7-day sales touches in `outreach_logs` and `activityLog`.
+  - Returned top unread inbox threads (sorting CRM-matched lead replies first with `unreadCrmConversations`) from `getTodayViewData()` and rendered an actionable **Unread Inbox Conversations** stream + **Unread Mail** tab on `/today/[brand]` with 1-click **Reply in Inbox** and **Open Lead** actions.
+  - Added dedicated per-tab empty states with direct navigation CTAs (`Open Inbox`, `Manage Landing Pages & Forms`, `Open Pipeline`, `Manage Sequences`) across all Today filter tabs.
+- **Tests:** Added integration coverage in `tests/integration/today.integration.test.ts`.
+
 ## 2.4.429
 
 ### Fix: Connect Today Dashboard Queues To Active Pipeline Opportunities, Landing Page Captures, Linked Rep Identities, Due Sequence Steps & Interactive Summary Tiles (Issue #389)

@@ -58,6 +58,7 @@ import type {
   TodayFollowUp,
   TodayDealAttention,
   TodayInboundItem,
+  TodayUnreadThread,
   TodayAsanaTask,
   TodayViewData,
 } from '@/lib/today';
@@ -653,6 +654,7 @@ export function TodayClient({ brand, label }: Props) {
           onChange={setTab}
           data={[
             { label: `All (${counts.total})`, value: 'all' },
+            { label: `Unread Mail (${data?.inboxSummary?.unreadConversations ?? 0})`, value: 'unread_mail' },
             { label: `Inbound (${counts.inboundQueue || 0})`, value: 'inbound' },
             { label: `Overdue (${counts.overdueFollowUps})`, value: 'overdue' },
             { label: `Due Today (${counts.dueTodayFollowUps})`, value: 'due_today' },
@@ -806,7 +808,9 @@ export function TodayClient({ brand, label }: Props) {
           </Group>
         ) : error ? (
           <InlineAlert severity="error" title="Queue Error" message={error} />
-        ) : counts.total === 0 ? (
+        ) : tab === 'asana' ? null : tab === 'all' &&
+          counts.total === 0 &&
+          (data?.inboxSummary?.unreadThreads?.length ?? 0) === 0 ? (
           <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
             <ActionIcon color="green" variant="light" size={48} radius="xl" style={{ margin: '0 auto 12px' }}>
               <IconCheck size={28} />
@@ -815,11 +819,171 @@ export function TodayClient({ brand, label }: Props) {
               You&apos;re all caught up for today!
             </Title>
             <Text size="sm" c="dimmed" mt={4} maw={420} mx="auto">
-              No overdue follow-ups, pending cadence tasks, or stale deals requiring immediate attention.
+              No unread inbox replies, overdue follow-ups, pending cadence tasks, or stale deals requiring immediate attention.
             </Text>
           </Paper>
         ) : (
           <Stack gap="md">
+            {/* Per-tab connected empty states so selecting any 0-count tab never renders a blank void */}
+            {tab === 'unread_mail' && (data?.inboxSummary?.unreadThreads?.length ?? 0) === 0 && (
+              <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
+                <Title order={4} fw={600}>No unread inbox conversations</Title>
+                <Text size="sm" c="dimmed" mt={4} mb="md" maw={420} mx="auto">
+                  {data?.inboxSummary?.syncState === 'disconnected'
+                    ? 'Connect your Google or Microsoft Outlook mailbox in My Account & Integrations to sync incoming correspondence.'
+                    : 'Every synced conversation in your connected mailbox has been read.'}
+                </Text>
+                <Button component={Link} href={`/inbox/${brand}`} size="xs" variant="default" rightSection={<IconArrowRight size={14} />}>
+                  Open Inbox
+                </Button>
+              </Paper>
+            )}
+            {tab === 'inbound' && (data?.inboundQueue?.length ?? 0) === 0 && (
+              <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
+                <Title order={4} fw={600}>No unreviewed inbound captures</Title>
+                <Text size="sm" c="dimmed" mt={4} mb="md" maw={420} mx="auto">
+                  New submissions from public web forms, campaign landing pages, and the LinkedIn capture extension appear here for triage.
+                </Text>
+                <Button component={Link} href={`/outreach/landing-pages/${brand}`} size="xs" variant="default" rightSection={<IconArrowRight size={14} />}>
+                  Manage Landing Pages &amp; Forms
+                </Button>
+              </Paper>
+            )}
+            {tab === 'overdue' && (data?.overdueFollowUps?.length ?? 0) === 0 && (
+              <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
+                <Title order={4} fw={600}>No overdue follow-ups</Title>
+                <Text size="sm" c="dimmed" mt={4} mb="md" maw={420} mx="auto">
+                  You have zero past-due follow-up commitments. Schedule follow-up dates on any lead card in Pipeline.
+                </Text>
+                <Button component={Link} href={`/sales/${brand}`} size="xs" variant="default" rightSection={<IconArrowRight size={14} />}>
+                  Open Pipeline
+                </Button>
+              </Paper>
+            )}
+            {tab === 'due_today' && (data?.dueTodayFollowUps?.length ?? 0) === 0 && (
+              <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
+                <Title order={4} fw={600}>No follow-ups scheduled for today</Title>
+                <Text size="sm" c="dimmed" mt={4} mb="md" maw={420} mx="auto">
+                  Schedule a follow-up reminder on any lead in Pipeline to track daily touches here.
+                </Text>
+                <Button component={Link} href={`/sales/${brand}`} size="xs" variant="default" rightSection={<IconArrowRight size={14} />}>
+                  Open Pipeline
+                </Button>
+              </Paper>
+            )}
+            {tab === 'cadence' && (data?.cadenceTasks?.length ?? 0) === 0 && (
+              <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
+                <Title order={4} fw={600}>No due sequence tasks</Title>
+                <Text size="sm" c="dimmed" mt={4} mb="md" maw={420} mx="auto">
+                  Manual call, LinkedIn, WhatsApp, and approval-draft steps appear here when enrolled leads reach a due step.
+                </Text>
+                <Button component={Link} href={`/outreach/cadences/${brand}`} size="xs" variant="default" rightSection={<IconArrowRight size={14} />}>
+                  Manage Sequences
+                </Button>
+              </Paper>
+            )}
+            {tab === 'deals' && (data?.dealsNeedingAttention?.length ?? 0) === 0 && (
+              <Paper p="xl" withBorder style={{ textAlign: 'center' }}>
+                <Title order={4} fw={600}>All active pipeline deals are up to date</Title>
+                <Text size="sm" c="dimmed" mt={4} mb="md" maw={420} mx="auto">
+                  Active opportunities in Qualified, Engaged, or Proposal appear here when past close date or untouched for 7+ days.
+                </Text>
+                <Button component={Link} href={`/sales/${brand}`} size="xs" variant="default" rightSection={<IconArrowRight size={14} />}>
+                  Open Pipeline
+                </Button>
+              </Paper>
+            )}
+
+            {/* Unread Inbox Stream — connects the Unread Inbox tile directly into Today's Work */}
+            {(tab === 'all' || tab === 'unread_mail') &&
+              data?.inboxSummary?.unreadThreads &&
+              data.inboxSummary.unreadThreads.length > 0 && (
+                <Stack gap="xs">
+                  <Group justify="space-between" align="center" wrap="wrap">
+                    <Group gap="xs" align="center">
+                      <Text size="sm" fw={700} c="dimmed" tt="uppercase">
+                        Unread Inbox Conversations ({data.inboxSummary.unreadConversations})
+                      </Text>
+                      {(data.inboxSummary.unreadCrmConversations ?? 0) > 0 && (
+                        <StatusBadge status="info" size="xs">
+                          {data.inboxSummary.unreadCrmConversations} CRM Lead{data.inboxSummary.unreadCrmConversations === 1 ? '' : 's'}
+                        </StatusBadge>
+                      )}
+                    </Group>
+                    <Button
+                      component={Link}
+                      href={`/inbox/${brand}?stream=inbox&unread=true`}
+                      size="compact-xs"
+                      variant="subtle"
+                      rightSection={<IconArrowRight size={12} />}
+                    >
+                      Open all {data.inboxSummary.unreadConversations} unread in Inbox
+                    </Button>
+                  </Group>
+                  {(tab === 'all'
+                    ? data.inboxSummary.unreadThreads.slice(0, 5)
+                    : data.inboxSummary.unreadThreads
+                  ).map((thread: TodayUnreadThread) => (
+                    <Paper key={thread.threadId} withBorder p="md" radius="md">
+                      <Group justify="space-between" align="center" wrap="wrap" gap="sm">
+                        <Group gap="sm" align="flex-start" style={{ flex: 1, minWidth: 220 }}>
+                          <ActionIcon variant="light" size="lg" radius="md">
+                            <IconMail size={18} />
+                          </ActionIcon>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <Group gap="xs" wrap="wrap" align="center">
+                              <Text fw={700} size="sm">
+                                {thread.senderName}
+                              </Text>
+                              {thread.isCrmLead && (
+                                <StatusBadge status="success" size="xs">
+                                  CRM Lead{thread.leadName ? `: ${thread.leadName}` : ''}
+                                </StatusBadge>
+                              )}
+                              {thread.leadStage && (
+                                <LabelTag size="xs" tone="neutral" label={thread.leadStage} />
+                              )}
+                              <Text size="xs" c="dimmed">
+                                · {formatSafeDateTime(thread.lastMessageAt, '—')}
+                              </Text>
+                            </Group>
+                            <Text size="xs" fw={600} mt={2} truncate>
+                              {thread.subject}
+                            </Text>
+                            {thread.snippet && (
+                              <Text size="xs" c="dimmed" mt={2} lineClamp={1}>
+                                {thread.snippet}
+                              </Text>
+                            )}
+                          </div>
+                        </Group>
+                        <Group gap="xs">
+                          {thread.leadId && (
+                            <Button
+                              component={Link}
+                              href={`/sales/${brand}?leadId=${encodeURIComponent(thread.leadId)}`}
+                              size="xs"
+                              variant="default"
+                            >
+                              Open Lead
+                            </Button>
+                          )}
+                          <Button
+                            component={Link}
+                            href={`/inbox/${brand}?thread=${encodeURIComponent(thread.threadId)}`}
+                            size="xs"
+                            variant="light"
+                            rightSection={<IconArrowNarrowRight size={14} />}
+                          >
+                            Reply in Inbox
+                          </Button>
+                        </Group>
+                      </Group>
+                    </Paper>
+                  ))}
+                </Stack>
+              )}
+
             {/* 0. Inbound Queue */}
             {(tab === 'all' || tab === 'inbound') && data && data.inboundQueue && data.inboundQueue.length > 0 && (
               <Stack gap="xs">

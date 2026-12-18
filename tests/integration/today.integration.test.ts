@@ -484,4 +484,108 @@ describe('CRM Today Execution Queue Integration Tests', () => {
     expect(afterActions.counts.inboundQueue).toBe(0);
     expect(afterActions.counts.dealsNeedingAttention).toBe(0);
   });
+
+  it('ignores background research-bot updatedAt timestamps on Stale Deals while respecting real outreach touches and surfacing CRM unread inbox threads (issue 390)', async () => {
+    const fixedNow = new Date('2026-12-18T12:00:00.000Z');
+
+    const botTouchedOnlyId = new ObjectId();
+    const salesTouchedId = new ObjectId();
+
+    await database.collection(collectionName).deleteMany({});
+    await database.collection(collectionName).insertMany([
+      {
+        _id: botTouchedOnlyId,
+        tenantId,
+        entity_name: 'Bot Enriched But Sales Untouched FC',
+        kanbanColumn: 'ENGAGED',
+        contacts: [{ name: 'Karl Director', email: 'karl@untouchedfc.org' }],
+        contactEmails: ['karl@untouchedfc.org'],
+        createdAt: new Date('2026-11-28T10:00:00.000Z'),
+        // Automated PUT /api/leads/[id] refreshed updatedAt and lastResearchedAt together 10 minutes ago
+        updatedAt: new Date('2026-12-18T11:50:00.000Z'),
+        lastResearchedAt: '2026-12-18T11:50:01.000Z',
+      },
+      {
+        _id: salesTouchedId,
+        tenantId,
+        entity_name: 'Recently Emailed Academy',
+        kanbanColumn: 'PROPOSAL',
+        createdAt: new Date('2026-11-20T10:00:00.000Z'),
+        updatedAt: new Date('2026-12-18T11:50:00.000Z'),
+        lastResearchedAt: '2026-12-18T11:50:00.000Z',
+      },
+    ]);
+
+    await database.collection('outreach_logs').deleteMany({});
+    await database.collection('outreach_logs').insertOne({
+      tenantId,
+      brand,
+      leadId: salesTouchedId.toString(),
+      to: 'academy@example.org',
+      subject: 'Proposal follow-up',
+      createdAt: new Date('2026-12-16T14:00:00.000Z'),
+    });
+
+    await database.collection(ACTIVITY_LOG_COLLECTION).deleteMany({});
+    await database.collection(ACTIVITY_LOG_COLLECTION).insertMany([
+      {
+        tenantId,
+        brand,
+        leadId: null,
+        threadId: 'thread_noncrm_1',
+        type: 'email-inbound',
+        direction: 'inbound',
+        fromAddress: 'newsletter@digest.io',
+        toAddresses: ['rep@agency.com'],
+        subject: 'Weekly sports digest',
+        bodyExcerpt: 'Top news this week',
+        gmailUnread: true,
+        userId: 'rep_inbox_1',
+        userEmail: 'rep@agency.com',
+        createdAt: new Date('2026-12-18T11:30:00.000Z'),
+      },
+      {
+        tenantId,
+        brand,
+        leadId: botTouchedOnlyId.toString(),
+        threadId: 'thread_crm_1',
+        type: 'email-inbound',
+        direction: 'inbound',
+        fromAddress: 'karl@untouchedfc.org',
+        toAddresses: ['rep@agency.com'],
+        subject: 'Re: Stadium Fan Activation',
+        bodyExcerpt: 'Can you send the pricing tiers?',
+        gmailUnread: true,
+        isCrmMatched: true,
+        userId: 'rep_inbox_1',
+        userEmail: 'rep@agency.com',
+        createdAt: new Date('2026-12-01T09:00:00.000Z'),
+      },
+    ]);
+
+    const view = await getTodayViewData(database, brand, {
+      now: fixedNow,
+      timezone: 'UTC',
+      tenantId,
+      scope: 'all',
+      userId: 'rep_inbox_1',
+      userEmail: 'rep@agency.com',
+    });
+
+    // Bot-only enrichment timestamp does NOT hide the 20-day-stale ENGAGED opportunity,
+    // while the PROPOSAL opportunity with a real 2-day-old outreach_log IS excluded
+    expect(view.counts.dealsNeedingAttention).toBe(1);
+    expect(view.dealsNeedingAttention[0].entityName).toBe('Bot Enriched But Sales Untouched FC');
+    expect(view.dealsNeedingAttention[0].daysOverdueOrInactive).toBe(20);
+
+    // Unread inbox threads are populated and CRM-matched lead replies sort ahead of generic unread mail
+    expect(view.inboxSummary?.unreadConversations).toBe(2);
+    expect(view.inboxSummary?.unreadCrmConversations).toBe(1);
+    expect(view.inboxSummary?.unreadThreads?.[0]).toMatchObject({
+      threadId: 'thread_crm_1',
+      isCrmLead: true,
+      leadName: 'Bot Enriched But Sales Untouched FC',
+      subject: 'Re: Stadium Fan Activation',
+    });
+  });
 });

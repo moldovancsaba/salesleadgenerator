@@ -71,8 +71,22 @@ export type TodayInboundItem = {
   notes?: string;
 };
 
+export type TodayUnreadThread = {
+  threadId: string;
+  leadId?: string;
+  leadName?: string;
+  leadStage?: string;
+  senderName: string;
+  senderEmail?: string;
+  subject: string;
+  snippet: string;
+  lastMessageAt: string;
+  isCrmLead: boolean;
+};
+
 export type TodayInboxSummary = {
   unreadConversations: number;
+  unreadCrmConversations?: number;
   totalInboxConversations: number;
   unit: 'conversations';
   scopeLabel: 'connected_gmail_inbox';
@@ -83,6 +97,7 @@ export type TodayInboxSummary = {
   lastPolledAt?: string | null;
   lastError?: string | null;
   isStale: boolean;
+  unreadThreads?: TodayUnreadThread[];
 };
 
 export type TodayAsanaTask = {
