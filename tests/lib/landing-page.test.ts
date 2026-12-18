@@ -63,6 +63,11 @@ describe('Landing Page Content and Design System v1.0 Presentation (Issue 287 / 
 
     const landingSrc = readFileSync(join(root, 'content', 'landing.ts'), 'utf8');
     expect(landingSrc).not.toMatch(/\b(BANT|MEDDPICC|CPQ)\b/);
+    expect(JSON.stringify(LANDING_CONTENT)).not.toMatch(/"[^"]*\[[^"\]]+\][^"]*"/);
+    expect(LANDING_CONTENT.navigation.ctaHref).toContain('mailto:salesleadgenerator@haho.ai');
+    for (const tier of LANDING_CONTENT.pricing.tiers) {
+      expect(tier.price).toBe('Contact for quote');
+    }
   });
 
   it('contains no forbidden AI assistant branding per AGENTS.md Rule 8', () => {

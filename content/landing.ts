@@ -122,7 +122,7 @@ export interface LandingContent {
   };
 }
 
-const DEMO_MAILTO = 'mailto:[YOUR BUSINESS EMAIL]?subject=Book%20a%20demo%20%E2%80%94%20Sales%20Lead%20Generator';
+const DEMO_MAILTO = 'mailto:salesleadgenerator@haho.ai?subject=Book%20a%20demo%20%E2%80%94%20Sales%20Lead%20Generator';
 
 export const LANDING_CONTENT: LandingContent = {
   meta: {
@@ -162,29 +162,29 @@ export const LANDING_CONTENT: LandingContent = {
     worksWithNote: 'Works with Gmail, HubSpot, Salesforce, Pipedrive and Google Sheets.',
     preview: {
       boardTitle: 'Pipeline',
-      forecastLabel: 'Weighted forecast · [VALUE]',
+      forecastLabel: 'Weighted forecast · €148k',
       columns: [
         {
           title: 'Qualified',
           count: 12,
           deals: [
-            { org: '[Football club]', packageLabel: 'Kit sponsor', tag: 'New', ownerInitials: 'CS' },
-            { org: '[Tennis federation]', packageLabel: 'Event partner', tag: 'Hot', ownerInitials: 'DB' },
+            { org: 'Football club', packageLabel: 'Kit sponsor', tag: 'New', ownerInitials: 'CS' },
+            { org: 'National federation', packageLabel: 'Event partner', tag: 'Hot', ownerInitials: 'DB' },
           ],
         },
         {
           title: 'Proposal',
           count: 5,
           deals: [
-            { org: '[Padel chain]', packageLabel: 'Naming rights', tag: 'Hot', ownerInitials: 'CS' },
-            { org: '[Energy brand]', packageLabel: 'Sponsor', tag: 'New', ownerInitials: 'DB' },
+            { org: 'Padel chain', packageLabel: 'Naming rights', tag: 'Hot', ownerInitials: 'CS' },
+            { org: 'Energy brand', packageLabel: 'Sponsor', tag: 'New', ownerInitials: 'DB' },
           ],
         },
         {
           title: 'Won',
           count: 3,
           deals: [
-            { org: '[Basketball club]', packageLabel: 'Season deal', tag: 'Signed', ownerInitials: 'CS' },
+            { org: 'Basketball club', packageLabel: 'Season deal', tag: 'Signed', ownerInitials: 'CS' },
           ],
         },
       ],
@@ -319,7 +319,7 @@ export const LANDING_CONTENT: LandingContent = {
       {
         id: 'club',
         name: 'Club & Event',
-        price: '[€ —]',
+        price: 'Contact for quote',
         cadence: 'per workspace / month',
         tagline: 'For a single club, tournament or boutique rights-holder.',
         features: [
@@ -335,7 +335,7 @@ export const LANDING_CONTENT: LandingContent = {
       {
         id: 'federation',
         name: 'Federation & Growth',
-        price: '[€ —]',
+        price: 'Contact for quote',
         cadence: 'per workspace / month',
         tagline: 'For commercial teams running active outbound sponsorship campaigns.',
         highlighted: true,
@@ -353,7 +353,7 @@ export const LANDING_CONTENT: LandingContent = {
       {
         id: 'agency',
         name: 'Multi-Property Agency',
-        price: '[€ —]',
+        price: 'Contact for quote',
         cadence: 'custom annual agreement',
         tagline: 'For sports agencies and groups managing several clubs or properties.',
         features: [
@@ -409,7 +409,7 @@ export const LANDING_CONTENT: LandingContent = {
       label: 'Book a demo',
       href: DEMO_MAILTO,
     },
-    contactEmailPlaceholder: '[YOUR BUSINESS EMAIL]',
+    contactEmailPlaceholder: 'salesleadgenerator@haho.ai',
   },
   footer: {
     copyright: '© 2026 Moldován Csaba Kft. · Budapest',
