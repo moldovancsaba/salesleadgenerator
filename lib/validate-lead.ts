@@ -64,6 +64,18 @@ function contactConfidence(contact: any): number {
   return Math.min(10, score);
 }
 
+// A lead is accepted at creation when it carries at least one way to reach the organisation:
+// a contact with a name, an email or a phone, or a general contact (issue #391).
+function filled(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+export function hasContactDetail(body: any): boolean {
+  const contacts: any[] = Array.isArray(body?.contacts) ? body.contacts : [];
+  return filled(body?.general_contact)
+    || contacts.some((c: any) => !!c && (filled(c.name) || filled(c.email) || filled(c.phone)));
+}
+
 export function bestContactConfidence(contacts: any[]): number {
   if (!Array.isArray(contacts) || contacts.length === 0) return 0;
   return Math.max(...contacts.map(contactConfidence));

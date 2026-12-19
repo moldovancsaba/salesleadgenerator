@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.431
+
+### Fix: Accept A Lead With At Least One Contact Detail At Creation (Issue #391)
+
+- **Cause:** `POST /api/leads` refused every lead whose contacts named no person (`ease < 3` without a contact of confidence ≥ 5), even when the organisation's own website printed a general email or phone. Organisations that could be reached were refused; on the research agent's side, 85 of one tenant's 116 qualified leads in four days.
+- **Fix (`app/api/leads/route.ts`, `lib/validate-lead.ts`):** the creation-time gate refuses a lead only when it carries no contact detail at all: no contact with a name, an email or a phone, and no `general_contact` (`hasContactDetail()`). `contacts[]` still holds people only (`dedupeContacts()` drops an entry with no name), so an organisation's own email or phone is sent as `general_contact`. Ease scoring is unchanged: a lead with only a general contact scores ease 2 and stays low in the pipeline.
+- **Tests:** `tests/lib/validate-lead.test.ts` (`hasContactDetail`), `tests/integration/leads.integration.test.ts` (general email, general phone, named person only, unnamed contact, no detail).
+
 ## 2.4.430
 
 ### Fix: Surface Unread Inbox Threads In Today Stream, Ignore Bot Enrichment Timestamps In Stale Deals & Add Connected Per-Tab Empty States (Issue #390)

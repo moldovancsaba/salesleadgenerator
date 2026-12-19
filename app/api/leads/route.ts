@@ -9,7 +9,7 @@ import { getTenantId, tenantFilter } from '../../../lib/tenant'
 import { resolveAssignedToFilter, combineFilterWithAssignedTo, type AssignedToFilterClause } from '../../../lib/lead-assignment'
 import { getUserAccess } from '../../../lib/sso-access'
 import { listTeamsForBrand, getTeamVisibilityFilter } from '../../../lib/teams'
-import { validateLeadPayload, validatePatchPayload, bestContactConfidence } from '../../../lib/validate-lead'
+import { validateLeadPayload, validatePatchPayload, hasContactDetail } from '../../../lib/validate-lead'
 import { generateRequestId } from '../../lib/request-id'
 import { executeLeadAction } from '../../lib/lead-actions'
 import { deriveKanbanColumn } from '../../../lib/kanban-column'
@@ -409,18 +409,15 @@ export async function POST(request: NextRequest) {
     const iceScore = computeIceScore(impact, confidence, ease)
     const scoreProfile = buildScoreProfile(impact, confidence, ease)
 
-    const contactQuality = bestContactConfidence(normalizedBody.contacts || [])
-    const hasVerifiedDecisionMaker = contactQuality >= 5
-
-    if ((confidence < 6 || ease < 4) && !hasVerifiedDecisionMaker && ease < 3) {
+    // Issue #391: a lead needs at least one way to reach the organisation, not a named person.
+    // contacts[] holds people only (dedupeContacts drops an entry with no name), so an
+    // organisation's own email or phone arrives as general_contact.
+    if (!hasContactDetail(normalizedBody)) {
       return NextResponse.json(
         {
-          error: 'Quality gate: very low ease or confidence requires a verified decision-maker contact',
+          error: 'Quality gate: a lead needs at least one contact detail',
           details: {
-            confidence,
-            ease,
-            contactQuality,
-            requirement: 'At least 1 contact with email/phone/Linkedin confidence >= 5 when ease < 3 or confidence < 5',
+            requirement: 'At least one contact with a name, an email or a phone, or a general contact',
           },
         },
         { status: 422 }

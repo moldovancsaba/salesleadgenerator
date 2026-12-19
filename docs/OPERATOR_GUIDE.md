@@ -232,7 +232,7 @@ Reps can exchange leads between Sales Lead Generator and major CRM platforms (Hu
 
 Tap the **+** button in the Pipeline toolbar to manually add a lead the research agent hasn't found yet (a referral, a lead you sourced yourself, etc.). The form captures the same fields the research agent would (entity, URL, country/region, size, industry, contacts, value proposition, tags) up front, rather than creating a bare stub you fill in later. You don't set ICE scores directly — a manually-added lead always starts in DISCOVERED with a neutral default score, exactly like a fresh research-agent lead below the QUALIFIED threshold. Duplicate detection (same URL + entity + region) applies the same as any other lead creation path.
 
-Creation can also be blocked by a quality gate: a lead with very low confidence/ease and no verified decision-maker contact is rejected with "Quality gate: very low ease or confidence requires a verified decision-maker contact" — add a contact (with an email, phone, or LinkedIn) before retrying.
+Creation can also be blocked by a quality gate: a lead with no contact detail at all — no contact with a name, an email or a phone, and no general contact — is rejected with "Quality gate: a lead needs at least one contact detail" — add a contact or the organisation's general email or phone before retrying (2.4.431, issue #391).
 
 ### Required fields to move into ENGAGED or PROPOSAL
 

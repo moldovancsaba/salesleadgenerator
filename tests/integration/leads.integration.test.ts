@@ -219,6 +219,60 @@ describe('POST /api/leads', () => {
   });
 });
 
+// Issue #391 — the creation-time gate accepts a lead with at least one contact detail
+// (a named contact, an email or phone on any contact, or a general contact) and refuses one with none.
+describe('POST /api/leads — creation gate needs one contact detail (issue 391)', () => {
+  function gatePayload(entityName: string, extra: Record<string, unknown>) {
+    const slug = entityName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    return {
+      entity_name: entityName,
+      url: `https://${slug}.example.com`,
+      country: 'US',
+      kanbanColumn: 'DISCOVERED',
+      ice: { impact: 5, confidence: 5, ease: 5 },
+      ...extra,
+    };
+  }
+
+  async function post(payload: unknown) {
+    return POST(req('/api/leads?brand=cogmap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }));
+  }
+
+  it('creates a lead whose only contact detail is a general email', async () => {
+    const res = await post(gatePayload('General Email FC', { contacts: [], general_contact: 'info@general-email-fc.example.com' }));
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.lead.ice.ease).toBe(2);
+    expect(body.lead.general_contact).toBe('info@general-email-fc.example.com');
+  });
+
+  it('creates a lead whose only contact detail is a general phone', async () => {
+    const res = await post(gatePayload('General Phone FC', { contacts: [], general_contact: '+1 555 0102' }));
+    expect(res.status).toBe(201);
+  });
+
+  it('creates a lead whose only contact is a named person without email or phone', async () => {
+    const res = await post(gatePayload('Named Only FC', { contacts: [{ name: 'Jordan Smith', title: 'President' }] }));
+    expect(res.status).toBe(201);
+  });
+
+  it('refuses a lead whose only contact has no name (contacts[] holds people; send general_contact)', async () => {
+    const res = await post(gatePayload('Unnamed Contact FC', { contacts: [{ email: 'info@unnamed-contact-fc.example.com' }] }));
+    expect(res.status).toBe(422);
+  });
+
+  it('refuses a lead with no contact detail', async () => {
+    const res = await post(gatePayload('No Contact FC', { contacts: [{ name: '', email: '', phone: '' }] }));
+    expect(res.status).toBe(422);
+    const body = await res.json();
+    expect(body.error).toBe('Quality gate: a lead needs at least one contact detail');
+  });
+});
+
 // Issue #127 — app/components/AddLeadModal.tsx is the first real UI caller
 // of this route (previously only the research agent posted here). It always
 // sends a full contact plus lib/create-lead-defaults.ts's

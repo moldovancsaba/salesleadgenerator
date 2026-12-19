@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateLeadPayload, validatePatchPayload } from '../../lib/validate-lead';
+import { validateLeadPayload, validatePatchPayload, hasContactDetail } from '../../lib/validate-lead';
 
 const basePayload = {
   entity_name: 'ACME FC',
@@ -208,5 +208,30 @@ describe('validatePatchPayload MODIFY (partial-update regression)', () => {
     const result = validatePatchPayload({ action: 'MODIFY', url: 'not-a-url' }, 'cogmap', []);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes('url must be a valid HTTP(S) URL'))).toBe(true);
+  });
+});
+
+// Issue #391 — the creation-time gate accepts a lead with at least one contact detail.
+describe('hasContactDetail', () => {
+  it('is true for a named contact without email or phone', () => {
+    expect(hasContactDetail({ contacts: [{ name: 'Jordan Smith' }] })).toBe(true);
+  });
+  it('is true for an unnamed contact with an email', () => {
+    expect(hasContactDetail({ contacts: [{ name: '', email: 'info@example.com' }] })).toBe(true);
+  });
+  it('is true for an unnamed contact with a phone', () => {
+    expect(hasContactDetail({ contacts: [{ phone: '+36 1 234 5678' }] })).toBe(true);
+  });
+  it('is true for a general contact alone', () => {
+    expect(hasContactDetail({ contacts: [], general_contact: 'office@example.com' })).toBe(true);
+  });
+  it('is false with no contact and no general contact', () => {
+    expect(hasContactDetail({ contacts: [] })).toBe(false);
+    expect(hasContactDetail({})).toBe(false);
+    expect(hasContactDetail(null)).toBe(false);
+  });
+  it('does not count whitespace-only or non-string values', () => {
+    expect(hasContactDetail({ contacts: [{ name: '  ', email: ' ', phone: '' }], general_contact: '   ' })).toBe(false);
+    expect(hasContactDetail({ contacts: [{ name: 5, email: null }, null] })).toBe(false);
   });
 });
