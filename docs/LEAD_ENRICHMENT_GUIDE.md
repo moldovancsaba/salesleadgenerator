@@ -187,6 +187,8 @@ Entries that could never be stored (unknown method, unparseable `verifiedAt`, em
 
 **`verifiedBy` must never name a product, model, provider, or version** — see the repo's operating rules on assistant branding. `"agent"` for `ai_generated` and `"enrichment"` for sourced values are the conventional values.
 
+**Where it is shown (2.4.432, issue #392).** The lead page's Contacts tab lists, under each contact, one line per source: the method's plain label (`VERIFICATION_METHOD_LABELS`, `lib/field-verifications.ts`) linked to `sourceUrl` when there is one, the fields that source vouches for, and the newest `verifiedAt` of that source. A contact sent without `fieldVerifications` shows no source line, so send them with every contact.
+
 **Do not write provenance into a field that means something else.** In particular `source` is the acquisition **channel** (`manual`, `research_agent`, `referral`, `outbound_list`, `event`, `inbound`) — not an evidence URL. Evidence URLs belong in `sourceUrl` on a `fieldVerifications` entry.
 
 Example `PUT` fragment:

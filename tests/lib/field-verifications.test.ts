@@ -4,7 +4,10 @@ import {
   validateFieldVerifications,
   isContactFieldPath,
   MAX_FIELD_VERIFICATIONS,
+  contactSources,
+  VERIFICATION_METHOD_LABELS,
 } from '../../lib/field-verifications';
+import { VERIFICATION_METHODS } from '../../lib/lead-taxonomy';
 import { validateLeadPayload } from '../../lib/validate-lead';
 import { dedupeContacts, normalizeContact } from '../../lib/contacts';
 
@@ -220,5 +223,75 @@ describe('validateLeadPayload wiring', () => {
 
   it('still accepts a lead with no provenance at all', () => {
     expect(validateLeadPayload(base, 'cogmap', []).valid).toBe(true);
+  });
+});
+
+
+describe('contactSources (issue #392)', () => {
+  const REGISTER = 'https://register.example/units/910000004';
+  const SITE = 'https://club.example/contact';
+  const v = (field: string, method: string, verifiedAt: string, sourceUrl?: string) => ({
+    field, method, verifiedAt, ...(sourceUrl ? { sourceUrl } : {}),
+  });
+
+  it('groups a contact\'s entries by method and page, fields in a fixed order', () => {
+    const sources = contactSources([
+      v('title', 'registration_system', '2026-12-19T21:00:00Z', REGISTER),
+      v('name', 'registration_system', '2026-12-19T21:00:00Z', REGISTER),
+    ]);
+    expect(sources).toEqual([{
+      method: 'registration_system', label: 'Official register', sourceUrl: REGISTER,
+      fields: ['name', 'title'], verifiedAt: '2026-12-19T21:00:00Z',
+    }]);
+  });
+
+  it('lists separate sources newest first, each with its newest time', () => {
+    const sources = contactSources([
+      v('name', 'registration_system', '2026-12-18T10:00:00Z', REGISTER),
+      v('email', 'official', '2026-12-19T09:00:00Z', SITE),
+      v('phone', 'official', '2026-12-19T11:00:00Z', SITE),
+    ]);
+    expect(sources.map((s) => [s.label, s.fields, s.verifiedAt])).toEqual([
+      ["Organisation's website", ['email', 'phone'], '2026-12-19T11:00:00Z'],
+      ['Official register', ['name'], '2026-12-18T10:00:00Z'],
+    ]);
+  });
+
+  it('orders fields name, role, email, phone, whatever order they arrive in', () => {
+    const at = '2026-12-19T09:00:00Z';
+    const sources = contactSources([v('phone', 'official', at, SITE), v('email', 'official', at, SITE),
+      v('title', 'official', at, SITE), v('name', 'official', at, SITE), v('address', 'official', at, SITE)]);
+    expect(sources[0].fields).toEqual(['name', 'title', 'email', 'phone', 'address']);
+  });
+
+  it('keeps the same method from two pages apart', () => {
+    const sources = contactSources([
+      v('name', 'public', '2026-12-19T09:00:00Z', 'https://a.example/'),
+      v('title', 'public', '2026-12-19T09:00:00Z', 'https://b.example/'),
+    ]);
+    expect(sources.map((s) => s.sourceUrl).sort()).toEqual(['https://a.example/', 'https://b.example/']);
+  });
+
+  it('carries no link for a method without a page, and never a malformed one', () => {
+    const sources = contactSources([
+      v('phone', 'phone', '2026-12-19T09:00:00Z'),
+      v('email', 'public', '2026-12-19T08:00:00Z', 'javascript:alert(1)'),
+    ]);
+    expect(sources).toEqual([
+      { method: 'phone', label: 'Phone call', fields: ['phone'], verifiedAt: '2026-12-19T09:00:00Z' },
+      { method: 'public', label: 'Public page', fields: ['email'], verifiedAt: '2026-12-19T08:00:00Z' },
+    ]);
+  });
+
+  it('shows nothing for no, empty or invalid provenance', () => {
+    expect(contactSources(undefined)).toEqual([]);
+    expect(contactSources([])).toEqual([]);
+    expect(contactSources([{ field: 'name', method: 'guess', verifiedAt: '2026-12-19T09:00:00Z' }])).toEqual([]);
+    expect(contactSources([{ field: 'name', method: 'official', verifiedAt: '2026-12-19' }])).toEqual([]);
+  });
+
+  it('labels every method, and a composed value as not sourced', () => {
+    for (const method of VERIFICATION_METHODS) expect(VERIFICATION_METHOD_LABELS[method]).toBeTruthy();
+    expect(contactSources([v('title', 'ai_generated', '2026-12-19T09:00:00Z')])[0].label).toBe('Composed, not sourced');
   });
 });

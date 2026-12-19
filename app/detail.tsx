@@ -20,6 +20,7 @@ import { sumDeals } from '@/lib/deals';
 import type { Deal } from '@/lib/deals';
 import { ContactsEditor, type ContactRow } from './components/ContactsEditor';
 import { GoogleContactsImport } from './components/GoogleContactsImport';
+import { ContactSources } from './components/ContactSources';
 import { PhoneActions } from './components/PhoneActions';
 import { ActivityPanel } from './components/ActivityPanel';
 import { CadencePanel } from './components/CadencePanel';
@@ -2223,6 +2224,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
                 )}
                 {contact.linkedin && <Text size="sm" c="blue">{contact.linkedin}</Text>}
                 <ConsentAnswers consents={resolveContactConsents(contact, consentLedger)} />
+                <ContactSources verifications={contact.fieldVerifications} />
               </Box>
             ))}
           </>

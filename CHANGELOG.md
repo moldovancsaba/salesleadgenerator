@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.432
+
+### Feature: Show Each Contact's Source On The Lead Page (Issue #392)
+
+- **Why:** contacts carry per-field provenance (`contacts[].fieldVerifications`, issue #188), and the research agent now sends it with every contact it delivers, including people from official registers and other public pages. No screen showed it, so a rep could not tell a person where their details were found.
+- **Change (`lib/field-verifications.ts`, `app/components/ContactSources.tsx`, `app/detail.tsx`):** under each contact on the lead page's Contacts tab, one line per source: "Source: <method label> · <fields> · <date>", the label linked to the evidence URL when there is one (new tab, `noopener noreferrer`). `contactSources()` groups entries by method and URL, newest first; `VERIFICATION_METHOD_LABELS` gives a plain label per method, and `ai_generated` reads "Composed, not sourced". A contact without provenance looks as before. Display only: no data or API change.
+- **Tests:** `tests/lib/field-verifications.test.ts` (`contactSources`: grouping, field order, newest first, separate pages, no URL, invalid entries, labels).
+
 ## 2.4.431
 
 ### Fix: Accept A Lead With At Least One Contact Detail At Creation (Issue #391)

@@ -169,3 +169,58 @@ export function normalizeFieldVerifications(value: unknown): FieldVerification[]
     ? sorted.slice(sorted.length - MAX_FIELD_VERIFICATIONS)
     : sorted;
 }
+
+// Plain labels for the lead page (issue #392). `ai_generated` says what it is, so a composed
+// value is never shown as if it had a source.
+export const VERIFICATION_METHOD_LABELS: Record<VerificationMethod, string> = {
+  official: "Organisation's website",
+  official_social: "Organisation's social account",
+  public: 'Public page',
+  registration_system: 'Official register',
+  phone: 'Phone call',
+  email: 'Email exchange',
+  admin: 'Set by an admin',
+  user: 'Set by a user',
+  ai_generated: 'Composed, not sourced',
+};
+
+const CONTACT_FIELD_ORDER = ['name', 'title', 'email', 'phone', 'linkedin'];
+
+export type ContactSource = {
+  method: VerificationMethod;
+  label: string;
+  sourceUrl?: string;
+  fields: string[];
+  verifiedAt: string;
+};
+
+/**
+ * Where a contact's details came from, one entry per method and evidence URL, newest first.
+ * `fields` lists the contact fields that source vouches for; `verifiedAt` is its newest entry.
+ */
+export function contactSources(value: unknown): ContactSource[] {
+  const groups = new Map<string, ContactSource>();
+  for (const entry of normalizeFieldVerifications(value)) {
+    const key = `${entry.method}|${entry.sourceUrl ?? ''}`;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, {
+        method: entry.method,
+        label: VERIFICATION_METHOD_LABELS[entry.method],
+        ...(entry.sourceUrl ? { sourceUrl: entry.sourceUrl } : {}),
+        fields: [entry.field],
+        verifiedAt: entry.verifiedAt,
+      });
+      continue;
+    }
+    if (!group.fields.includes(entry.field)) group.fields.push(entry.field);
+    if (Date.parse(entry.verifiedAt) > Date.parse(group.verifiedAt)) group.verifiedAt = entry.verifiedAt;
+  }
+  const rank = (field: string) => {
+    const at = CONTACT_FIELD_ORDER.indexOf(field);
+    return at === -1 ? CONTACT_FIELD_ORDER.length : at;
+  };
+  return Array.from(groups.values())
+    .map((group) => ({ ...group, fields: [...group.fields].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)) }))
+    .sort((a, b) => Date.parse(b.verifiedAt) - Date.parse(a.verifiedAt) || a.label.localeCompare(b.label));
+}
