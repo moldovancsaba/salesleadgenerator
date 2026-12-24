@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.433
+
+### Fix: Access Denied Page Returned HTTP 500
+
+- **Cause:** `app/access-denied/page.tsx` is a server component and passed the `next/link` function to Mantine's `Button` (`component={Link}`), which React cannot send to a client component. The route renders per request, so `next build` passed.
+- **Fix:** the button renders a plain anchor (`component="a"`).
+- **Tests:** `tests/lib/server-client-props.test.ts` fails when a server module under `app/` passes a function-valued prop to a client component.
+
 ## 2.4.432
 
 ### Feature: Show Each Contact's Source On The Lead Page (Issue #392)

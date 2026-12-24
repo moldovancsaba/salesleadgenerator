@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { Button, Container, Paper, Stack, Text, Title } from '@mantine/core';
 import { BrandLogo } from '@/app/components/BrandLogo';
 
@@ -38,7 +37,7 @@ export default async function AccessDeniedPage({
             <Text c="dimmed" ta="center">
               {message}
             </Text>
-            <Button component={Link} href="/" variant="default" mt="xs">
+            <Button component="a" href="/" variant="default" mt="xs">
               Back to Sales Lead Generator
             </Button>
           </Stack>
