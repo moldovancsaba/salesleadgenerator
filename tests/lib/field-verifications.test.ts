@@ -227,7 +227,7 @@ describe('validateLeadPayload wiring', () => {
 });
 
 
-describe('contactSources (issue #392)', () => {
+describe('contactSources (issue 392)', () => {
   const REGISTER = 'https://register.example/units/910000004';
   const SITE = 'https://club.example/contact';
   const v = (field: string, method: string, verifiedAt: string, sourceUrl?: string) => ({
