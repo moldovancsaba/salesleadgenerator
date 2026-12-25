@@ -309,6 +309,61 @@ describe('Gmail Sync Store (Issue 216 & 249)', () => {
     }
   });
 
+  it('with the lead-mail filter, stores only mail tied to a registered lead or partner (issue 394)', async () => {
+    const originalFetch = global.fetch;
+    const meta = (id: string, from: string, subject: string) => ({
+      id,
+      threadId: `th-${id}`,
+      labelIds: ['INBOX'],
+      payload: {
+        headers: [
+          { name: 'From', value: from },
+          { name: 'To', value: 'rep.jane@example.com' },
+          { name: 'Subject', value: subject },
+          { name: 'Date', value: '2026-11-20T09:05:00Z' },
+          { name: 'Message-ID', value: `<${id}@x.test>` },
+        ],
+      },
+    });
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/settings/sendAs')) return new Response(JSON.stringify({ sendAs: [] }), { status: 200 });
+      if (url.includes('/messages?')) {
+        return new Response(JSON.stringify({ messages: [{ id: 'm-lead' }, { id: 'm-domain' }, { id: 'm-news' }] }), { status: 200 });
+      }
+      if (url.includes('/messages/m-lead?format=metadata')) return new Response(JSON.stringify(meta('m-lead', 'maria@prospect.com', 'Hello')), { status: 200 });
+      if (url.includes('/messages/m-domain?format=metadata')) return new Response(JSON.stringify(meta('m-domain', 'ceo@prospect.com', 'Same company')), { status: 200 });
+      if (url.includes('/messages/m-news?format=metadata')) return new Response(JSON.stringify(meta('m-news', 'news@vendor.com', 'Weekly digest')), { status: 200 });
+      if (url.includes('format=full')) {
+        return new Response(JSON.stringify({ payload: { mimeType: 'text/plain', body: { data: Buffer.from('body').toString('base64') } } }), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    try {
+      const knownEmails = new Set(['maria@prospect.com']);
+      const result = await pollSingleGmailConnection(
+        mockDb,
+        sampleConnection,
+        'cogmap' as any,
+        'default',
+        sampleBrandConfig as any,
+        knownEmails,
+        {
+          leadMailFilter: {
+            knownEmails,
+            leadDomains: new Set(['prospect.com']),
+            sentThreadIds: new Set(),
+          },
+        }
+      );
+      expect(result.ingested).toBe(2);
+      expect(result.skipped).toBe(1);
+      expect(activityLogs.map((a) => a.fromAddress).sort()).toEqual(['ceo@prospect.com', 'maria@prospect.com']);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   it('stops active cadence sequence when an inbound prospect reply is received', async () => {
     const { ObjectId } = await import('mongodb');
     const leadId = new ObjectId();

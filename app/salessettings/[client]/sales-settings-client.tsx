@@ -1190,6 +1190,31 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                       aria-label="Toggle include CC threads in inbox"
                     />
                   </Group>
+                  <Divider />
+                  <Group justify="space-between" align="center">
+                    <Box style={{ flex: 1 }}>
+                      <Text size="sm" fw={500}>Only Keep Mail From Registered Leads &amp; Partners</Text>
+                      <Text size="xs" c="dimmed">
+                        {settings.inboxSettings?.onlyLeadCorrespondence !== false
+                          ? 'Active (Recommended): Synced Gmail / Outlook mail is stored only when an external participant is a registered lead or partner (exact contact address, an address on a registered lead\'s own website domain, or a reply in a thread SLG sent). Everything else stays in the mailbox and never enters SLG.'
+                          : 'Off: the full connected mailbox, including mail unrelated to any lead, is synced into SLG.'}
+                      </Text>
+                    </Box>
+                    <Switch
+                      checked={settings.inboxSettings?.onlyLeadCorrespondence !== false}
+                      onChange={(e) => {
+                        const checked = e.currentTarget.checked;
+                        setSettings((s) => ({
+                          ...s,
+                          inboxSettings: {
+                            ...s.inboxSettings,
+                            onlyLeadCorrespondence: checked,
+                          },
+                        }));
+                      }}
+                      aria-label="Toggle only keep mail from registered leads and partners"
+                    />
+                  </Group>
                 </Stack>
               </Paper>
             </Stack>

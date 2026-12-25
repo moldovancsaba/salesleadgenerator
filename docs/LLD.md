@@ -220,6 +220,7 @@ Every route imports `NextResponse`/`NextRequest` from `next/server`. The **Auth*
 | `app/api/integrations/oauth/callback/route.ts` | GET | `requireBrandAccessSession` + single-use server-side state record (`integration_oauth_states`) + cookie `state` match (since 2.4.228, issue #228; was the cookie check only) | Exchanges the OAuth code, `upsertOAuthConnection`, redirects back to the integrations settings page |
 | `app/api/integrations/connections/[id]/disconnect/route.ts` | POST | `requireBrandAccessSession` (against the connection's own stored brand) | Revokes/clears a connection's `encryptedCredentials` |
 | `app/api/integrations/connections/[id]/test/route.ts` | POST | `requireBrandAccessSession` | Live credential-validity check (`app/lib/integration-store.ts`'s `testConnection`) |
+| `app/api/admin/inbox-cleanup/route.ts` | POST | `requireBrandAdminSession` | Removes synced Gmail/Outlook rows tied to no registered lead or partner; `dryRun` defaults to true (issue #394) |
 | `app/api/integrations/gmail/sync/route.ts` | GET, POST | `requireCronOrApiKey` / `requireApiKey` | Hourly cron: polls Gmail for known-contact correspondence (`app/lib/gmail-sync-store.ts`'s `pollGmailForBrand`), ingests into `activityLog` |
 | `app/api/integrations/google-contacts/search/route.ts` | GET | `requireBrandAccessApi` | Search-as-you-type against Google Contacts (`app/lib/google-contacts-store.ts`) |
 | `app/api/leads/[id]/contacts/import-google/route.ts` | POST | `requireBrandAccessApi` | Rep-initiated "Import from Google Contacts" onto one lead |

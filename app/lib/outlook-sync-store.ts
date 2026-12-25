@@ -34,6 +34,8 @@ import {
 } from '../../lib/email-contact-extractor';
 import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
+import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
+import { buildLeadMailFilter, isLeadMailFilterEnabled } from './lead-mail-filter-store';
 import {
   GMAIL_SYNC_CURSORS_COLLECTION,
   ensureGmailSyncCursorIndexes,
@@ -168,7 +170,8 @@ export async function pollSingleOutlookConnection(
   brand: Brand,
   tenantId: string,
   brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
-  knownEmails: Set<string>
+  knownEmails: Set<string>,
+  options: { leadMailFilter?: LeadMailFilter } = {}
 ): Promise<GmailPollResult> {
   await ensureGmailSyncCursorIndexes(db);
   await ensureActivityLogIndexes(db);
@@ -306,6 +309,19 @@ export async function pollSingleOutlookConnection(
     const matchesKnown = participantsIntersectKnownEmails(participantEmails, knownEmails);
 
     if (!isPersonalUserConnection && !matchesKnown && !isOutboundFromUser) {
+      skipped++;
+      continue;
+    }
+
+    // Issue #394: keep only mail tied to a registered lead or partner.
+    if (
+      options.leadMailFilter &&
+      !isLeadRelatedMessage(
+        options.leadMailFilter,
+        { participants: participantEmails, threadId: msg.conversationId },
+        { brand, ownMailboxes: [mailboxAddress, connection.userEmail || ''] }
+      )
+    ) {
       skipped++;
       continue;
     }
@@ -658,6 +674,9 @@ export async function pollOutlookForBrand(
   if (connections.length === 0) return { ingested: 0, skipped: 0 };
 
   const knownEmails = await collectKnownBrandEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
+  const leadMailFilter = (await isLeadMailFilterEnabled(db, canonicalBrand, tenantId))
+    ? await buildLeadMailFilter(db, canonicalBrand, tenantId, brandConfig.dbCollection, knownEmails)
+    : undefined;
 
   let totalIngested = 0;
   let totalSkipped = 0;
@@ -671,7 +690,8 @@ export async function pollOutlookForBrand(
         canonicalBrand,
         tenantId,
         brandConfig,
-        knownEmails
+        knownEmails,
+        { leadMailFilter }
       );
       totalIngested += res.ingested;
       totalSkipped += res.skipped;
@@ -727,6 +747,9 @@ export async function pollUserOutlook(
 
       const tenantId = connection.tenantId || 'default';
       const knownEmails = await collectKnownBrandEmails(db, b as Brand, tenantId, brandConfig.dbCollection);
+      const leadMailFilter = (await isLeadMailFilterEnabled(db, b, tenantId))
+        ? await buildLeadMailFilter(db, b, tenantId, brandConfig.dbCollection, knownEmails)
+        : undefined;
 
       try {
         const res = await pollSingleOutlookConnection(
@@ -735,7 +758,8 @@ export async function pollUserOutlook(
           b as Brand,
           tenantId,
           brandConfig,
-          knownEmails
+          knownEmails,
+          { leadMailFilter }
         );
         totalIngested += res.ingested;
         totalSkipped += res.skipped;

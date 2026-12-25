@@ -41,6 +41,7 @@ export async function GET(request: NextRequest) {
     tenantId,
     includeAssignedLeadThreads,
     includeCcThreads,
+    onlyLeadCorrespondence: (doc as any)?.inboxSettings?.onlyLeadCorrespondence !== false,
   });
 }
 
@@ -73,6 +74,9 @@ export async function PUT(request: NextRequest) {
   if (body.includeCcThreads !== undefined) {
     setFields['inboxSettings.includeCcThreads'] = Boolean(body.includeCcThreads);
   }
+  if (body.onlyLeadCorrespondence !== undefined) {
+    setFields['inboxSettings.onlyLeadCorrespondence'] = Boolean(body.onlyLeadCorrespondence);
+  }
 
   await db.collection('company_settings').updateOne(
     { brand, ...(tenantId ? { tenantId } : {}) },
@@ -90,5 +94,6 @@ export async function PUT(request: NextRequest) {
     tenantId,
     includeAssignedLeadThreads: Boolean((updatedDoc as any)?.inboxSettings?.includeAssignedLeadThreads),
     includeCcThreads: Boolean((updatedDoc as any)?.inboxSettings?.includeCcThreads),
+    onlyLeadCorrespondence: (updatedDoc as any)?.inboxSettings?.onlyLeadCorrespondence !== false,
   });
 }

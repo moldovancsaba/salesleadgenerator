@@ -28,6 +28,8 @@ import {
 import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { syncGmailConnectionSignatures } from '../../lib/gmail-signature';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
+import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
+import { buildLeadMailFilter, isLeadMailFilterEnabled } from './lead-mail-filter-store';
 
 export const GMAIL_SYNC_CURSORS_COLLECTION = 'gmailSyncCursors';
 
@@ -249,7 +251,7 @@ export async function pollSingleGmailConnection(
   tenantId: string,
   brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
   knownEmails: Set<string>,
-  options: { forceSignatureSync?: boolean } = {}
+  options: { forceSignatureSync?: boolean; leadMailFilter?: LeadMailFilter } = {}
 ): Promise<GmailPollResult> {
   await ensureGmailSyncCursorIndexes(db);
   await ensureActivityLogIndexes(db);
@@ -416,6 +418,19 @@ export async function pollSingleGmailConnection(
     // Shared brand-level connections remain gated to known CRM contacts; personal user Gmail connections
     // sync the full connected Inbox/Sent stream so reps have a complete mailbox with CRM Lead badges.
     if (!isPersonalUserConnection && !matchesKnown && !isOutboundFromUser) {
+      skipped++;
+      continue;
+    }
+
+    // Issue #394: keep only mail tied to a registered lead or partner.
+    if (
+      options.leadMailFilter &&
+      !isLeadRelatedMessage(
+        options.leadMailFilter,
+        { participants: participantEmails, threadId: meta.threadId },
+        { brand, ownMailboxes: [gmailAddress, connection.userEmail || ''] }
+      )
+    ) {
       skipped++;
       continue;
     }
@@ -826,6 +841,9 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
   if (connections.length === 0) return { ingested: 0, skipped: 0 };
 
   const knownEmails = await collectKnownBrandEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
+  const leadMailFilter = (await isLeadMailFilterEnabled(db, canonicalBrand, tenantId))
+    ? await buildLeadMailFilter(db, canonicalBrand, tenantId, brandConfig.dbCollection, knownEmails)
+    : undefined;
 
   let totalIngested = 0;
   let totalSkipped = 0;
@@ -833,7 +851,7 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
 
   for (const connection of connections) {
     try {
-      const res = await pollSingleGmailConnection(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails);
+      const res = await pollSingleGmailConnection(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, { leadMailFilter });
       totalIngested += res.ingested;
       totalSkipped += res.skipped;
       if (res.failure) failureReasons.push(res.failure);
@@ -889,10 +907,14 @@ export async function pollUserGmail(
 
       const tenantId = connection.tenantId || 'default';
       const knownEmails = await collectKnownBrandEmails(db, b as Brand, tenantId, brandConfig.dbCollection);
+      const leadMailFilter = (await isLeadMailFilterEnabled(db, b, tenantId))
+        ? await buildLeadMailFilter(db, b, tenantId, brandConfig.dbCollection, knownEmails)
+        : undefined;
 
       try {
         const res = await pollSingleGmailConnection(db, connection, b as Brand, tenantId, brandConfig, knownEmails, {
           forceSignatureSync: !syncedSigOnce,
+          leadMailFilter,
         });
         syncedSigOnce = true;
         totalIngested += res.ingested;

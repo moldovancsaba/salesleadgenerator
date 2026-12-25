@@ -178,6 +178,8 @@ export interface SalesSettings {
   inboxSettings?: {
     includeAssignedLeadThreads?: boolean;
     includeCcThreads?: boolean;
+    // Issue 394: keep only mail tied to a registered lead or partner (default true)
+    onlyLeadCorrespondence?: boolean;
   };
   updatedAt?: string;
 }
@@ -318,7 +320,7 @@ export function emptySalesSettings(brand: string, tenantId = 'default', currency
     notes: '',
     revenueTarget: { currency: defaultRevenueTargetCurrency(currency), period: 'annual' },
     inboundFormSlug: '',
-    inboxSettings: { includeAssignedLeadThreads: false, includeCcThreads: false },
+    inboxSettings: { includeAssignedLeadThreads: false, includeCcThreads: false, onlyLeadCorrespondence: true },
   };
 }
 
@@ -574,6 +576,7 @@ export function sanitizeSalesSettings(
     inboxSettings: {
       includeAssignedLeadThreads: Boolean((raw.inboxSettings as any)?.includeAssignedLeadThreads),
       includeCcThreads: Boolean((raw.inboxSettings as any)?.includeCcThreads),
+      onlyLeadCorrespondence: (raw.inboxSettings as any)?.onlyLeadCorrespondence !== false,
     },
   };
 }

@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.435
+
+### Feature: Keep Only Mail Tied To Registered Leads And Partners (Issue #394)
+
+- **Cause:** personal Gmail/Outlook connections synced the whole mailbox (the known-contact gate applied to brand-level connections only), so mail unrelated to any lead filled Inbox and Today (383 unread on `sport-listing`).
+- **Change (`lib/lead-mail-filter.ts`, `app/lib/lead-mail-filter-store.ts`, `app/lib/gmail-sync-store.ts`, `app/lib/outlook-sync-store.ts`):** a message is stored only when an external participant is a registered lead or partner: an exact contact address, an address on a registered lead's own website or contact domain (public providers such as gmail.com never count), or a participant of a thread SLG itself sent into. The check runs on headers, before any body is fetched. The rep's own mailbox and internal addresses never count as a match.
+- **Setting:** `company_settings.inboxSettings.onlyLeadCorrespondence`, default ON (only an explicit `false` disables it), switch in Sales Settings -> Communication Center and in `/api/admin/inbox-settings`.
+- **Cleanup (`POST /api/admin/inbox-cleanup`, workspace admin):** removes already-synced `gmail-sync`/`outlook-sync` rows that have no lead link and no lead participant. `dryRun` defaults to true. Cadence, manual, webhook and WhatsApp rows are never touched.
+- **Tests:** `tests/lib/lead-mail-filter.test.ts`, `tests/lib/gmail-sync-store.test.ts`, `tests/integration/inbox-cleanup.integration.test.ts`.
+- **Rollback:** switch the setting off or revert the commit. Mail deleted by the cleanup stays in the provider mailbox; it re-enters SLG only after the connection's sync cursor is reset.
+
 ## 2.4.434
 
 ### Feature: Encrypted In-App Microsoft 365 / Outlook OAuth Configuration, Single-Tenant Authority Support & Diagnostics (Issue #393)

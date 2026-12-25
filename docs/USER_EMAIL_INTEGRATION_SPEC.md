@@ -228,3 +228,9 @@ Sales Lead Generator supports native **Microsoft 365 / Exchange Online / Outlook
    - Polls `GET https://graph.microsoft.com/v1.0/me/messages` (`$filter=receivedDateTime ge ...`, `$orderby=receivedDateTime asc`) on demand (`POST /api/user/integrations/outlook/sync`) and in the hourly `5 * * * *` cron (`app/api/integrations/gmail/sync/route.ts`), enforcing `INTERNAL_COMPANY_DOMAINS` shielding, strict per-user mailbox isolation in `/inbox/[brand]`, CRM `matchReplyToLeads`, and automatic cadence stop-on-reply (`applyInboundReplyToLeadSequence`).
    - Loads, matches, edits, and sends **Outlook Drafts** (`GET /v1.0/me/mailFolders/drafts/messages`, MIME `sendMail` + `DELETE /v1.0/me/messages/{id}`) inside `/inbox/[brand]`.
 
+
+---
+
+## 8. Lead-Only Mail Filter (Issue #394)
+
+Personal Gmail and Outlook connections no longer store the whole mailbox. With `company_settings.inboxSettings.onlyLeadCorrespondence` (default on), a message is stored only if an external participant is a registered lead or partner: an exact contact address (`contacts[].email`, `contactEmails`, `general_contact`, `decision_maker_contact`, addresses SLG has written to), an address on a registered lead's own website or contact-email domain (public providers such as gmail.com are never a lead domain), or a participant of a thread SLG sent into (`outreach_logs.gmailThreadId`/`threadId`). The decision uses headers only, before any body is fetched; the rep's own mailbox and internal addresses never count. Turn it off per workspace in Sales Settings -> Communication Center. `POST /api/admin/inbox-cleanup` (`{brand, dryRun}`, workspace admin, dry-run by default) deletes already-synced `gmail-sync`/`outlook-sync` rows that fail the same test and have no lead link.
