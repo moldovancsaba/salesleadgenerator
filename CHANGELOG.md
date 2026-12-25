@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.434
+
+### Feature: Encrypted In-App Microsoft 365 / Outlook OAuth Configuration, Single-Tenant Authority Support & Diagnostics (Issue #393)
+
+- **Cause:** Connecting Microsoft 365 / Outlook mailboxes displayed *"Microsoft OAuth Setup Required"* when `MICROSOFT_OAUTH_CLIENT_ID` and `MICROSOFT_OAUTH_CLIENT_SECRET` were not set in Vercel environment variables, providing no in-app setup path for mobile-only super-admins or workspace admins whose corporate Microsoft 365 IT departments register single-tenant Entra apps. In addition, `/common/` was hardcoded (failing with `AADSTS50194` on single-tenant Entra apps), `resolveMicrosoftRedirectUri()` could return empty during background cron refreshes when `APP_URL` and `fallbackOrigin` were omitted, and `UserSettingsModal` showed Google-specific copy on Microsoft callback errors.
+- **Change (`app/lib/microsoft-oauth-config.ts`, `app/api/integrations/outlook/oauth-config/route.ts`, `app/components/MicrosoftOAuthConfigModal.tsx`, `lib/integration-connections.ts`, `app/lib/integration-store.ts`, `app/components/UserSettingsModal.tsx`, `app/salessettings/[client]/integrations/integrations-client.tsx`, `app/admin/operations/admin-operations-client.tsx`):**
+  - Added AES-256-GCM encrypted Microsoft Entra OAuth App configuration (`integration_oauth_apps`) supporting both a **Platform Default** (`scope: 'platform'`, Super Admin) and **Per-Workspace Override** (`scope: 'brand'`, Workspace Admin or Super Admin), with automatic fallback to `MICROSOFT_OAUTH_CLIENT_ID` / `MICROSOFT_OAUTH_CLIENT_SECRET` / `MICROSOFT_OAUTH_TENANT_ID` environment variables.
+  - Added full `MICROSOFT_OAUTH_TENANT_ID` and stored `authorityTenant` (`common`, `organizations`, `consumers`, or single-tenant Entra UUID/domain) routing across authorize, callback token exchange, and background token refresh (`oauthAuthorityTenant` + `oauthBrand` persisted on `integration_connections`).
+  - Added live Microsoft OpenID Connect metadata verification (`/.well-known/openid-configuration`), UUID `clientId` validation, and an explicit guard rejecting Azure `Secret ID` UUIDs mistakenly pasted instead of Client Secret `Value` (`AADSTS7000215`), never returning raw secrets in API responses.
+  - Added the **Configure Microsoft 365 / Outlook OAuth** setup modal (with 1-click Redirect URI copy and delegated Graph permissions checklist) across **User Settings**, **Sales Settings → Integrations**, and **Admin → Operations**, plus provider-accurate Entra error diagnostics (`AADSTS7000215`, `AADSTS50194`, `AADSTS50011`, `AADSTS65001`).
+- **Tests:** `tests/lib/outlook-integration.test.ts` and `tests/integration/microsoft-oauth-config.integration.test.ts`.
+
 ## 2.4.433
 
 ### Fix: Access Denied Page Returned HTTP 500

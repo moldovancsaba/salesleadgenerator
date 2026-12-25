@@ -12,10 +12,11 @@ import {
   SimpleGrid,
   Loader,
 } from '@mantine/core';
-import { IconRefresh, IconPlayerPlay, IconBellRinging } from '@tabler/icons-react';
+import { IconRefresh, IconPlayerPlay, IconBellRinging, IconSettings } from '@tabler/icons-react';
 import { AdminDataTable, AdminFormStatus } from '@sovereignsquad/gds-admin/client';
 import { StatusBadge, LabelTag, CountBadge } from '@sovereignsquad/gds-core/client';
 import { formatSafeDateTime } from '@/lib/format-date';
+import { MicrosoftOAuthConfigModal } from '@/app/components/MicrosoftOAuthConfigModal';
 
 type CronJobRow = {
   jobId: string;
@@ -77,6 +78,7 @@ export function AdminOperationsClient() {
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [runningJobId, setRunningJobId] = useState<string | null>(null);
   const [sendingTestAlert, setSendingTestAlert] = useState(false);
+  const [msConfigModalOpened, setMsConfigModalOpened] = useState(false);
 
   const loadOperations = useCallback(async () => {
     setLoading(true);
@@ -399,15 +401,28 @@ export function AdminOperationsClient() {
                   {
                     key: 'configured',
                     header: 'Status',
-                    width: 140,
-                    accessor: (row) =>
-                      row.configured ? (
-                        <StatusBadge status="success">Configured</StatusBadge>
-                      ) : row.required ? (
-                        <StatusBadge status="danger">Missing</StatusBadge>
-                      ) : (
-                        <StatusBadge status="neutral">Optional (Off)</StatusBadge>
-                      ),
+                    width: 210,
+                    accessor: (row) => (
+                      <Group gap="xs" wrap="nowrap">
+                        {row.configured ? (
+                          <StatusBadge status="success">Configured</StatusBadge>
+                        ) : row.required ? (
+                          <StatusBadge status="danger">Missing</StatusBadge>
+                        ) : (
+                          <StatusBadge status="neutral">Optional (Off)</StatusBadge>
+                        )}
+                        {row.id === 'microsoft_oauth' && (
+                          <Button
+                            size="compact-xs"
+                            variant="light"
+                            leftSection={<IconSettings size={12} />}
+                            onClick={() => setMsConfigModalOpened(true)}
+                          >
+                            {row.configured ? 'Edit' : 'Configure'}
+                          </Button>
+                        )}
+                      </Group>
+                    ),
                   },
                 ]}
               />
@@ -415,6 +430,22 @@ export function AdminOperationsClient() {
           </>
         ) : null}
       </Stack>
+
+      <MicrosoftOAuthConfigModal
+        opened={msConfigModalOpened}
+        onClose={() => setMsConfigModalOpened(false)}
+        canManagePlatform
+        canManageBrand={false}
+        onSaved={(updated) => {
+          setBanner({
+            type: 'success',
+            message: updated.configured
+              ? 'Platform Microsoft OAuth configuration saved and active across all workspaces.'
+              : 'Stored platform Microsoft OAuth configuration removed.',
+          });
+          void loadOperations();
+        }}
+      />
     </Box>
   );
 }

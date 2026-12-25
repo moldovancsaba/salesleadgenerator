@@ -3,12 +3,18 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { Box, Title, Text, Stack, Group, Button, TextInput, Alert, Badge, Select } from '@mantine/core'
-import { IconCheck, IconAlertCircle } from '@tabler/icons-react'
+import { IconCheck, IconAlertCircle, IconSettings } from '@tabler/icons-react'
 import { AdminDataTable, AdminFormStatus, AdminModal } from '@sovereignsquad/gds-admin/client'
 import { StatusBadge, CountBadge } from '@sovereignsquad/gds-core/client'
 import {
-  ALL_PROVIDERS, isOAuthProvider, PROVIDER_LABELS, type IntegrationProvider,
+  ALL_PROVIDERS,
+  isOAuthProvider,
+  PROVIDER_LABELS,
+  formatOAuthCallbackErrorMessage,
+  type IntegrationProvider,
+  type MicrosoftOAuthPublicStatus,
 } from '@/lib/integration-connections'
+import { MicrosoftOAuthConfigModal } from '@/app/components/MicrosoftOAuthConfigModal'
 import { AvailabilitySettings } from './availability-settings'
 
 type ConnectionRow = {
@@ -43,6 +49,8 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
   const [tenantId, setTenantId] = useState('default')
   const [connections, setConnections] = useState<ConnectionRow[]>([])
   const [configured, setConfigured] = useState<{ google: boolean; microsoft: boolean; encryption: boolean } | null>(null)
+  const [microsoftOAuth, setMicrosoftOAuth] = useState<MicrosoftOAuthPublicStatus | null>(null)
+  const [msConfigModalOpened, setMsConfigModalOpened] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
@@ -81,6 +89,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
       const data = await res.json()
       setConnections(data.connections || [])
       if (data.configured) setConfigured(data.configured)
+      if (data.microsoftOAuth) setMicrosoftOAuth(data.microsoftOAuth)
     } catch (err: any) {
       setError(err?.message || 'Failed to load integration connections')
     } finally {
@@ -96,11 +105,15 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
   useEffect(() => {
     const connected = searchParams.get('connected')
     const connectErrorParam = searchParams.get('connect_error')
+    const connectProviderParam = searchParams.get('connect_provider')
     if (connected) {
       setBanner({ type: 'success', message: `Connected to ${PROVIDER_LABELS[connected as IntegrationProvider] || connected}.` })
       router.replace(`/salessettings/${brand}/integrations`)
     } else if (connectErrorParam) {
-      setBanner({ type: 'error', message: `Could not complete the connection (${connectErrorParam}). Please try again.` })
+      setBanner({
+        type: 'error',
+        message: formatOAuthCallbackErrorMessage(connectErrorParam, connectProviderParam),
+      })
       router.replace(`/salessettings/${brand}/integrations`)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -286,7 +299,7 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
               {
                 key: 'actions',
                 header: '',
-                width: 220,
+                width: 260,
                 align: 'end',
                 accessor: (row) => {
                   const connection = row.connection
@@ -294,23 +307,40 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
                     (row.provider === 'outlook' && configured?.microsoft === false) ||
                     ((row.provider === 'gmail' || row.provider === 'google_calendar' || row.provider === 'google_contacts') &&
                       configured?.google === false)
+                  const canManageMsOAuth =
+                    row.provider === 'outlook' &&
+                    Boolean(microsoftOAuth?.canManageBrand || microsoftOAuth?.canManagePlatform) &&
+                    configured?.encryption !== false
+
                   return (
                     <Group gap="xs" justify="flex-end" wrap="nowrap">
-                      <Button
-                        size="xs"
-                        variant="light"
-                        disabled={missingProviderEnv || configured?.encryption === false}
-                        title={
-                          missingProviderEnv
-                            ? row.provider === 'outlook'
-                              ? 'Server setup required (MICROSOFT_OAUTH_CLIENT_ID / MICROSOFT_OAUTH_CLIENT_SECRET)'
-                              : 'Server setup required (GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET)'
-                            : undefined
-                        }
-                        onClick={() => openConnect(row.provider)}
-                      >
-                        {missingProviderEnv ? 'Setup required' : connection ? 'Reconnect' : 'Connect'}
-                      </Button>
+                      {canManageMsOAuth && (
+                        <Button
+                          size="xs"
+                          variant={missingProviderEnv ? 'filled' : 'subtle'}
+                          leftSection={<IconSettings size={13} />}
+                          onClick={() => setMsConfigModalOpened(true)}
+                        >
+                          {missingProviderEnv ? 'Configure OAuth' : 'OAuth App'}
+                        </Button>
+                      )}
+                      {(!missingProviderEnv || !canManageMsOAuth) && (
+                        <Button
+                          size="xs"
+                          variant="light"
+                          disabled={missingProviderEnv || configured?.encryption === false}
+                          title={
+                            missingProviderEnv
+                              ? row.provider === 'outlook'
+                                ? 'Ask a workspace administrator to configure Microsoft OAuth'
+                                : 'Server setup required (GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET)'
+                              : undefined
+                          }
+                          onClick={() => openConnect(row.provider)}
+                        >
+                          {missingProviderEnv ? 'Setup required' : connection ? 'Reconnect' : 'Connect'}
+                        </Button>
+                      )}
                       {connection && connection.status !== 'revoked' && (
                         <>
                           <Button size="xs" variant="light" loading={testingId === connection.id} onClick={() => runTest(connection)}>Test</Button>
@@ -568,6 +598,28 @@ export function IntegrationsClient({ brand, label }: IntegrationsClientProps) {
           </Group>
         </Stack>
       </AdminModal>
+
+      <MicrosoftOAuthConfigModal
+        opened={msConfigModalOpened}
+        onClose={() => setMsConfigModalOpened(false)}
+        brand={brand}
+        brandLabel={label}
+        canManagePlatform={Boolean(microsoftOAuth?.canManagePlatform)}
+        canManageBrand={Boolean(microsoftOAuth?.canManageBrand)}
+        initialStatus={microsoftOAuth}
+        onSaved={(updated) => {
+          setMicrosoftOAuth(updated)
+          setConfigured((prev) =>
+            prev ? { ...prev, microsoft: updated.configured } : { google: false, microsoft: updated.configured, encryption: true }
+          )
+          setBanner({
+            type: 'success',
+            message: updated.configured
+              ? 'Microsoft OAuth configuration saved. Click "Connect" on Microsoft Outlook to link an account.'
+              : 'Stored Microsoft OAuth configuration removed.',
+          })
+        }}
+      />
     </Box>
   )
 }

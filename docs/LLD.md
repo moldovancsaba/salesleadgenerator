@@ -215,7 +215,8 @@ Every route imports `NextResponse`/`NextRequest` from `next/server`. The **Auth*
 | Route | Methods | Auth | Purpose |
 |---|---|---|---|
 | `app/api/integrations/connections/route.ts` | GET | `requireBrandAccessSession` | List a brand's connections, never returns `encryptedCredentials` (`app/lib/integration-store.ts`'s `listConnections`) |
-| `app/api/integrations/[provider]/connect/route.ts` | GET, POST | `requireBrandAccessSession` | GET starts the OAuth2 authorize redirect (Google providers) or validates+stores an API key (Calendly); POST variant for the API-key path |
+| `app/api/integrations/[provider]/connect/route.ts` | GET, POST | `requireBrandAccessSession` | GET starts the OAuth2 authorize redirect (Google & Microsoft Outlook providers) or validates+stores an API key; POST variant for the API-key path |
+| `app/api/integrations/outlook/oauth-config/route.ts` | GET, POST, DELETE | `requireSuperAdminSession` (`scope: 'platform'`) / `requireBrandAdminSession` (`scope: 'brand'`) | Validates, verifies OpenID authority metadata, and stores AES-256-GCM encrypted Microsoft Entra OAuth app credentials (`integration_oauth_apps`) without exposing secrets (issue #393) |
 | `app/api/integrations/oauth/callback/route.ts` | GET | `requireBrandAccessSession` + single-use server-side state record (`integration_oauth_states`) + cookie `state` match (since 2.4.228, issue #228; was the cookie check only) | Exchanges the OAuth code, `upsertOAuthConnection`, redirects back to the integrations settings page |
 | `app/api/integrations/connections/[id]/disconnect/route.ts` | POST | `requireBrandAccessSession` (against the connection's own stored brand) | Revokes/clears a connection's `encryptedCredentials` |
 | `app/api/integrations/connections/[id]/test/route.ts` | POST | `requireBrandAccessSession` | Live credential-validity check (`app/lib/integration-store.ts`'s `testConnection`) |

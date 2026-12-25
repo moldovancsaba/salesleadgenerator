@@ -6,8 +6,17 @@ import {
   isOAuthProvider,
   isMailboxProvider,
   buildOAuthAuthorizeUrl,
+  buildMicrosoftAuthorizeUrl,
+  buildMicrosoftTokenUrl,
+  formatOAuthCallbackErrorMessage,
   PROVIDER_LABELS,
 } from '../../lib/integration-connections';
+import {
+  getPublicMicrosoftOAuthStatus,
+  resolveMicrosoftOAuthConfig,
+  upsertMicrosoftOAuthAppConfig,
+  validateMicrosoftOAuthAppInput,
+} from '../../app/lib/microsoft-oauth-config';
 import { buildRfc2822Message } from '../../lib/gmail-send';
 import {
   MICROSOFT_GRAPH_SEND_MAIL_URL,
@@ -160,6 +169,7 @@ describe('Microsoft 365 / Outlook native mailbox integration (issue 388)', () =>
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     global.fetch = originalFetch;
     process.env = { ...originalEnv };
   });
@@ -632,5 +642,137 @@ describe('Microsoft 365 / Outlook native mailbox integration (issue 388)', () =>
     expect(decoded).toContain('Commercial Director');
     expect(db.store.outreach_logs[0].source).toBe('outlook');
     expect(db.store.activityLog[0].externalId).toMatch(/^outlook:/);
+  });
+
+  it('validates Microsoft OAuth inputs, rejects Azure Secret ID UUIDs, supports single-tenant authority URLs, and resolves encrypted DB config when env vars are unset (issue 393)', async () => {
+    delete process.env.MICROSOFT_OAUTH_CLIENT_ID;
+    delete process.env.MICROSOFT_OAUTH_CLIENT_SECRET;
+    delete process.env.MICROSOFT_OAUTH_REDIRECT_URI;
+    delete process.env.MICROSOFT_OAUTH_TENANT_ID;
+    delete process.env.APP_URL;
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+
+    expect(resolveMicrosoftRedirectUri()).toBe('https://sales.haho.ai/api/integrations/oauth/callback');
+
+    const badSecretCheck = validateMicrosoftOAuthAppInput({
+      clientId: '11111111-2222-3333-4444-555555555555',
+      clientSecret: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+      requireSecret: true,
+      authorityTenant: 'common',
+    });
+    expect(badSecretCheck.ok).toBe(false);
+    if (!badSecretCheck.ok) {
+      expect(badSecretCheck.error).toContain('Secret ID');
+    }
+
+    const tenantUuid = '99999999-8888-7777-6666-555555555555';
+    const goodCheck = validateMicrosoftOAuthAppInput({
+      clientId: '11111111-2222-3333-4444-555555555555',
+      clientSecret: '8Q~realClientSecretValueFromEntraPortal99',
+      requireSecret: true,
+      authorityTenant: tenantUuid,
+    });
+    expect(goodCheck.ok).toBe(true);
+
+    expect(buildMicrosoftAuthorizeUrl(tenantUuid)).toBe(
+      `https://login.microsoftonline.com/${tenantUuid}/oauth2/v2.0/authorize`
+    );
+    expect(buildMicrosoftTokenUrl(tenantUuid)).toBe(
+      `https://login.microsoftonline.com/${tenantUuid}/oauth2/v2.0/token`
+    );
+
+    const authUrl = new URL(
+      buildOAuthAuthorizeUrl({
+        provider: 'outlook',
+        clientId: '11111111-2222-3333-4444-555555555555',
+        redirectUri: 'https://sales.haho.ai/api/integrations/oauth/callback',
+        state: 'st-single',
+        codeChallenge: 'ch-single',
+        authorityTenant: tenantUuid,
+      })
+    );
+    expect(authUrl.origin + authUrl.pathname).toBe(
+      `https://login.microsoftonline.com/${tenantUuid}/oauth2/v2.0/authorize`
+    );
+
+    const db = createInMemoryDb();
+    await upsertMicrosoftOAuthAppConfig(db, {
+      scope: 'platform',
+      clientId: '11111111-2222-3333-4444-555555555555',
+      clientSecret: '8Q~platformSecretValue1234567890',
+      authorityTenant: 'common',
+      updatedBy: 'super-1',
+    });
+    await upsertMicrosoftOAuthAppConfig(db, {
+      scope: 'brand',
+      brand: 'seyu',
+      clientId: '22222222-3333-4444-5555-666666666666',
+      clientSecret: '8Q~seyuTenantSecretValue1234567890',
+      authorityTenant: tenantUuid,
+      updatedBy: 'brand-admin-1',
+    });
+
+    const seyuCfg = await resolveMicrosoftOAuthConfig(db, { brand: 'seyu' });
+    expect(seyuCfg.configured).toBe(true);
+    expect(seyuCfg.source).toBe('brand_db');
+    expect(seyuCfg.clientId).toBe('22222222-3333-4444-5555-666666666666');
+    expect(seyuCfg.authorityTenant).toBe(tenantUuid);
+
+    const otherBrandCfg = await resolveMicrosoftOAuthConfig(db, { brand: 'sport-listing' });
+    expect(otherBrandCfg.configured).toBe(true);
+    expect(otherBrandCfg.source).toBe('platform_db');
+    expect(otherBrandCfg.clientId).toBe('11111111-2222-3333-4444-555555555555');
+    expect(otherBrandCfg.authorityTenant).toBe('common');
+
+    const publicStatus = await getPublicMicrosoftOAuthStatus(db, { brand: 'seyu' });
+    expect(publicStatus).not.toHaveProperty('clientSecret');
+    expect(publicStatus).not.toHaveProperty('encryptedSecret');
+    expect(publicStatus.hasStoredSecret).toBe(true);
+
+    const expiredSingleTenantConn: any = {
+      id: 'intconn_ms_single_1',
+      brand: 'seyu',
+      oauthBrand: 'seyu',
+      oauthAuthorityTenant: tenantUuid,
+      tenantId: 'default',
+      provider: 'outlook',
+      authMethod: 'oauth2',
+      encryptedCredentials: encryptCredentials({
+        accessToken: 'expired-single-access',
+        refreshToken: 'valid-single-refresh',
+      }),
+      accessTokenExpiresAt: new Date(Date.now() - 5_000).toISOString(),
+      connectedBy: 'rep-single',
+      connectedAt: new Date().toISOString(),
+      status: 'active',
+      updatedAt: new Date().toISOString(),
+    };
+    db.store.integration_connections = [expiredSingleTenantConn];
+
+    let refreshedAgainstUrl = '';
+    let refreshedBody = '';
+    global.fetch = vi.fn(async (input: any, init?: any) => {
+      refreshedAgainstUrl = typeof input === 'string' ? input : input.url;
+      refreshedBody = String(init?.body || '');
+      return new Response(
+        JSON.stringify({
+          access_token: 'fresh-single-tenant-token',
+          refresh_token: 'rotated-single-tenant-refresh',
+          expires_in: 3600,
+        }),
+        { status: 200 }
+      );
+    }) as any;
+
+    const freshBearer = await getValidCredential(db, expiredSingleTenantConn);
+    expect(freshBearer).toBe('fresh-single-tenant-token');
+    expect(refreshedAgainstUrl).toBe(`https://login.microsoftonline.com/${tenantUuid}/oauth2/v2.0/token`);
+    expect(refreshedBody).toContain('client_id=22222222-3333-4444-5555-666666666666');
+
+    expect(formatOAuthCallbackErrorMessage('token_exchange_AADSTS7000215_Invalid_client_secret', 'outlook')).toContain(
+      'AADSTS7000215'
+    );
+    expect(formatOAuthCallbackErrorMessage('access_denied_AADSTS50194', 'outlook')).toContain('AADSTS50194');
+    expect(formatOAuthCallbackErrorMessage('duplicate_connection', 'outlook')).toContain('Microsoft Outlook');
   });
 });

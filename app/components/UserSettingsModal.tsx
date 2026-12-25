@@ -4,8 +4,10 @@ import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import { Modal, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select, TextInput, Textarea } from '@mantine/core';
 import { StatusBadge, LabelTag, InlineAlert } from '@sovereignsquad/gds-core/client';
-import { IconMail, IconBrandGoogle, IconBrandWindows, IconCheck, IconAlertTriangle, IconRefresh, IconUnlink, IconCalendar, IconPlus } from '@tabler/icons-react';
+import { IconMail, IconBrandGoogle, IconBrandWindows, IconCheck, IconAlertTriangle, IconRefresh, IconUnlink, IconCalendar, IconPlus, IconSettings } from '@tabler/icons-react';
 import { useAuth } from './AuthProvider';
+import { MicrosoftOAuthConfigModal } from './MicrosoftOAuthConfigModal';
+import { formatOAuthCallbackErrorMessage, type MicrosoftOAuthPublicStatus } from '@/lib/integration-connections';
 
 type SafeConnection = {
   id: string;
@@ -56,6 +58,8 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
   const [prefsSaving, setPrefsSaving] = useState(false);
   const [connections, setConnections] = useState<SafeConnection[]>([]);
   const [configured, setConfigured] = useState<{ google: boolean; microsoft?: boolean; encryption: boolean } | null>(null);
+  const [microsoftOAuth, setMicrosoftOAuth] = useState<MicrosoftOAuthPublicStatus | null>(null);
+  const [msConfigModalOpened, setMsConfigModalOpened] = useState(false);
   const [loading, setLoading] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
@@ -87,7 +91,7 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
   const loadConnections = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/user/integrations');
+      const res = await fetch(`/api/user/integrations?brand=${encodeURIComponent(brand)}`);
       if (res.ok) {
         const data = await res.json();
         const list: SafeConnection[] = data.connections || [];
@@ -104,13 +108,16 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
         if (data.configured) {
           setConfigured(data.configured);
         }
+        if (data.microsoftOAuth) {
+          setMicrosoftOAuth(data.microsoftOAuth);
+        }
       }
     } catch {
       // Non-fatal
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [brand]);
 
   const loadCalendarSettings = useCallback(async () => {
     setCalendarLoading(true);
@@ -142,45 +149,16 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const err = params.get('error') || params.get('connect_error');
+        const providerHint = params.get('connect_provider');
         const conn = params.get('connected');
         if (conn === 'gmail') {
           setFeedback({ type: 'success', message: 'Google account successfully connected!' });
         } else if (conn === 'outlook') {
           setFeedback({ type: 'success', message: 'Microsoft Outlook account successfully connected!' });
-        } else if (err === 'google_not_configured') {
-          setFeedback({
-            type: 'error',
-            message: 'Google OAuth integration is not configured on the server. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET are required.',
-          });
-        } else if (err === 'microsoft_not_configured') {
-          setFeedback({
-            type: 'error',
-            message: 'Microsoft OAuth integration is not configured on the server. MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET are required.',
-          });
-        } else if (err === 'encryption_not_configured') {
-          setFeedback({
-            type: 'error',
-            message: 'Credential encryption is not configured on the server. INTEGRATION_CREDENTIALS_ENCRYPTION_KEY is required.',
-          });
-        } else if (err === 'duplicate_connection') {
-          setFeedback({
-            type: 'error',
-            message: 'This Google account is already connected to your profile.',
-          });
-        } else if (err && err.startsWith('token_exchange_')) {
-          setFeedback({
-            type: 'error',
-            message: `Google rejected token exchange: ${err.replace('token_exchange_', '').replace(/_/g, ' ')}. Verify Google OAuth Client Secret and Redirect URI.`,
-          });
-        } else if (err && err.startsWith('error_')) {
-          setFeedback({
-            type: 'error',
-            message: `Connection failed: ${decodeURIComponent(err.replace(/^error_/, '')).replace(/_/g, ' ')}.`,
-          });
         } else if (err) {
           setFeedback({
             type: 'error',
-            message: `Connection could not be completed (${decodeURIComponent(err).replace(/_/g, ' ')}).`,
+            message: formatOAuthCallbackErrorMessage(err, providerHint),
           });
         }
       }
@@ -822,12 +800,24 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
 
         <Divider my="xs" />
 
-        <div>
-          <Title order={5} mb={4}>Personal Mailboxes (Microsoft 365 / Outlook)</Title>
-          <Text size="xs" c="dimmed">
-            Connect one or more Microsoft 365, Exchange Online, or Outlook.com accounts to send outreach via Microsoft Graph and sync lead replies automatically.
-          </Text>
-        </div>
+        <Group justify="space-between" align="flex-start" wrap="wrap" gap="xs">
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <Title order={5} mb={4}>Personal Mailboxes (Microsoft 365 / Outlook)</Title>
+            <Text size="xs" c="dimmed">
+              Connect one or more Microsoft 365, Exchange Online, or Outlook.com accounts to send outreach via Microsoft Graph and sync lead replies automatically.
+            </Text>
+          </div>
+          {(isSuperAdmin || microsoftOAuth?.canManageBrand || microsoftOAuth?.canManagePlatform) && (
+            <Button
+              size="compact-xs"
+              variant="light"
+              leftSection={<IconSettings size={13} />}
+              onClick={() => setMsConfigModalOpened(true)}
+            >
+              {configured?.microsoft ? 'OAuth App Settings' : 'Configure Microsoft OAuth'}
+            </Button>
+          )}
+        </Group>
 
         {loading ? (
           <Group justify="center" py="md">
@@ -994,7 +984,11 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
                 <InlineAlert
                   severity="warning"
                   title="Microsoft OAuth Setup Required"
-                  message="Server environment requires MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET before Outlook accounts can be connected."
+                  message={
+                    isSuperAdmin || microsoftOAuth?.canManageBrand || microsoftOAuth?.canManagePlatform
+                      ? 'Add your Microsoft Entra Application (client) ID and Client Secret below (or configure MICROSOFT_OAUTH_CLIENT_ID and MICROSOFT_OAUTH_CLIENT_SECRET in Vercel) to enable Outlook connections.'
+                      : 'Ask your workspace administrator to configure Microsoft OAuth in Settings -> Integrations before connecting an Outlook mailbox.'
+                  }
                 />
               )}
 
@@ -1006,22 +1000,57 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
                 />
               )}
 
-              <Button
-                size="sm"
-                leftSection={<IconMail size={16} />}
-                onClick={handleConnectOutlook}
-                mt="xs"
-                disabled={configured?.microsoft === false || configured?.encryption === false}
-              >
-                {configured?.microsoft === false
-                  ? 'Microsoft OAuth Setup Required'
-                  : configured?.encryption === false
-                  ? 'Encryption Key Setup Required'
-                  : 'Connect with Microsoft'}
-              </Button>
+              {configured?.microsoft === false &&
+              (isSuperAdmin || microsoftOAuth?.canManageBrand || microsoftOAuth?.canManagePlatform) &&
+              configured?.encryption !== false ? (
+                <Button
+                  size="sm"
+                  variant="light"
+                  leftSection={<IconSettings size={16} />}
+                  onClick={() => setMsConfigModalOpened(true)}
+                  mt="xs"
+                >
+                  Configure Microsoft OAuth App
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  leftSection={<IconMail size={16} />}
+                  onClick={handleConnectOutlook}
+                  mt="xs"
+                  disabled={configured?.microsoft === false || configured?.encryption === false}
+                >
+                  {configured?.microsoft === false
+                    ? 'Microsoft OAuth Setup Required'
+                    : configured?.encryption === false
+                    ? 'Encryption Key Setup Required'
+                    : 'Connect with Microsoft'}
+                </Button>
+              )}
             </Stack>
           </Paper>
         )}
+
+        <MicrosoftOAuthConfigModal
+          opened={msConfigModalOpened}
+          onClose={() => setMsConfigModalOpened(false)}
+          brand={brand}
+          canManagePlatform={Boolean(isSuperAdmin || microsoftOAuth?.canManagePlatform)}
+          canManageBrand={Boolean(isSuperAdmin || microsoftOAuth?.canManageBrand)}
+          initialStatus={microsoftOAuth}
+          onSaved={(updated) => {
+            setMicrosoftOAuth(updated);
+            setConfigured((prev) =>
+              prev ? { ...prev, microsoft: updated.configured } : { google: false, microsoft: updated.configured, encryption: true }
+            );
+            setFeedback({
+              type: 'success',
+              message: updated.configured
+                ? 'Microsoft OAuth configuration saved! You can now click "Connect with Microsoft".'
+                : 'Stored Microsoft OAuth configuration removed.',
+            });
+          }}
+        />
 
         <Divider my="xs" />
 

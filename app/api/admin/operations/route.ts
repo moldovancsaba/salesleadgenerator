@@ -14,6 +14,7 @@ import {
 } from '@/lib/health-alerting';
 import { isAppleWalletConfigured } from '@/lib/apple-wallet';
 import { isGoogleWalletConfigured } from '@/lib/google-wallet';
+import { isMicrosoftOAuthReady } from '@/app/lib/microsoft-oauth-config';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 300;
@@ -26,7 +27,7 @@ type EnvReadinessItem = {
   note?: string;
 };
 
-function computeEnvReadiness(): EnvReadinessItem[] {
+function computeEnvReadiness(microsoftConfigured: boolean): EnvReadinessItem[] {
   return [
     {
       id: 'mongodb',
@@ -62,8 +63,8 @@ function computeEnvReadiness(): EnvReadinessItem[] {
       id: 'microsoft_oauth',
       label: 'Microsoft OAuth2 (Microsoft 365 / Outlook Mail)',
       required: false,
-      configured: Boolean(process.env.MICROSOFT_OAUTH_CLIENT_ID && process.env.MICROSOFT_OAUTH_CLIENT_SECRET),
-      note: 'Enables Connect with Microsoft / Outlook (MICROSOFT_OAUTH_CLIENT_ID & MICROSOFT_OAUTH_CLIENT_SECRET)',
+      configured: microsoftConfigured,
+      note: 'Configured via MICROSOFT_OAUTH_CLIENT_ID & MICROSOFT_OAUTH_CLIENT_SECRET or encrypted in-app Integrations setup',
     },
     {
       id: 'resend',
@@ -124,7 +125,8 @@ export async function GET(request: NextRequest) {
   const heartbeats = await evaluateCronHeartbeatsHealth(db);
   const alertState = await getSystemHealthAlertState(db);
   const alertRecipients = resolveHealthAlertRecipients();
-  const envReadiness = computeEnvReadiness();
+  const microsoftConfigured = await isMicrosoftOAuthReady(db);
+  const envReadiness = computeEnvReadiness(microsoftConfigured);
 
   const status =
     (dbLatencyMs !== null && dbLatencyMs > 2500) || heartbeats.overall === 'degraded'

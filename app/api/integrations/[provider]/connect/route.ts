@@ -15,6 +15,7 @@ import {
   upsertApiKeyConnection,
   savePendingOAuthState,
 } from '../../../../lib/integration-store';
+import { resolveMicrosoftOAuthConfig } from '../../../../lib/microsoft-oauth-config';
 import { fetchWithRetry } from '../../../../../lib/integration-http';
 
 const OAUTH_STATE_COOKIE = 'integ_oauth_state';
@@ -46,23 +47,51 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const returnUrl = searchParams.get('returnUrl') || fallbackReturnUrl;
 
   const reqOrigin = new URL(request.url).origin;
-  if (!isOAuthProviderConfigured(provider, reqOrigin)) {
-    const errCode = provider === 'outlook' ? 'microsoft_not_configured' : 'google_not_configured';
+  if (provider !== 'outlook' && !isOAuthProviderConfigured(provider, reqOrigin)) {
+    const target = new URL(returnUrl, request.url);
+    target.searchParams.set('connect_error', 'google_not_configured');
+    target.searchParams.set('error', 'google_not_configured');
+    return NextResponse.redirect(target);
+  }
+  if (!isMongoConfigured()) {
+    const errCode =
+      provider === 'outlook' && !isOAuthProviderConfigured(provider, reqOrigin)
+        ? 'microsoft_not_configured'
+        : 'database_not_configured';
     const target = new URL(returnUrl, request.url);
     target.searchParams.set('connect_error', errCode);
     target.searchParams.set('error', errCode);
     return NextResponse.redirect(target);
   }
+
+  const client = await clientPromise;
+  const db = client.db();
+
+  let clientId = '';
+  let redirectUri = '';
+  let authorityTenant: string | undefined;
+
+  if (provider === 'outlook') {
+    const msCfg = await resolveMicrosoftOAuthConfig(db, { brand, fallbackOrigin: reqOrigin });
+    if (!msCfg.configured) {
+      const target = new URL(returnUrl, request.url);
+      target.searchParams.set('connect_error', 'microsoft_not_configured');
+      target.searchParams.set('error', 'microsoft_not_configured');
+      return NextResponse.redirect(target);
+    }
+    clientId = msCfg.clientId;
+    redirectUri = msCfg.redirectUri;
+    authorityTenant = msCfg.authorityTenant;
+  } else {
+    const clientCreds = getOAuthClientCredentials(provider, reqOrigin);
+    clientId = clientCreds.clientId;
+    redirectUri = clientCreds.redirectUri;
+  }
+
   if (!isIntegrationEncryptionConfigured()) {
     const target = new URL(returnUrl, request.url);
     target.searchParams.set('connect_error', 'encryption_not_configured');
     target.searchParams.set('error', 'encryption_not_configured');
-    return NextResponse.redirect(target);
-  }
-  if (!isMongoConfigured()) {
-    const target = new URL(returnUrl, request.url);
-    target.searchParams.set('connect_error', 'database_not_configured');
-    target.searchParams.set('error', 'database_not_configured');
     return NextResponse.redirect(target);
   }
 
@@ -71,22 +100,21 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const verifier = generateCodeVerifier();
   const codeChallenge = generateCodeChallenge(verifier);
 
-  // Issue #228: the callback trusts only this server-side record for brand,
+  // Issue 228: the callback trusts only this server-side record for brand,
   // tenant, provider and user, never the cookie below.
-  const client = await clientPromise;
-  await savePendingOAuthState(client.db(), {
+  await savePendingOAuthState(db, {
     state, provider, brand, tenantId, ssoUserId: claimsOrResponse.sub,
     scopeType, returnUrl,
     expiresAt: new Date(Date.now() + OAUTH_COOKIE_MAX_AGE * 1000),
   });
 
-  const clientCreds = getOAuthClientCredentials(provider, reqOrigin);
   const authorizeUrl = buildOAuthAuthorizeUrl({
     provider: provider as OAuthIntegrationProvider,
-    clientId: clientCreds.clientId,
-    redirectUri: clientCreds.redirectUri,
+    clientId,
+    redirectUri,
     state,
     codeChallenge,
+    authorityTenant,
   });
 
   const response = NextResponse.redirect(authorizeUrl);

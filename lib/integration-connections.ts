@@ -40,7 +40,10 @@ export type IntegrationConnection = {
   lastSyncError?: string;
   updatedAt: string;
   revokedAt?: string | null;
-  // User-level connection extension (issue #247)
+  // Optional Microsoft Entra tenant authority & config brand recorded at connect time (issue 393)
+  oauthAuthorityTenant?: string;
+  oauthBrand?: string;
+  // User-level connection extension (issue 247)
   userId?: string; // ssoUserId of the user who owns this connection (omitted for brand-level)
   userEmail?: string; // authenticated Google account email
   isDefault?: boolean; // primary/default connection for this provider (issue 252)
@@ -115,6 +118,54 @@ const GOOGLE_TOKENINFO_URL = 'https://oauth2.googleapis.com/tokeninfo';
 const MICROSOFT_AUTHORIZE_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
 const MICROSOFT_TOKEN_URL = 'https://login.microsoftonline.com/common/oauth2/v2.0/token';
 const MICROSOFT_GRAPH_ME_URL = 'https://graph.microsoft.com/v1.0/me?$select=id,displayName,mail,userPrincipalName';
+
+const MICROSOFT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MICROSOFT_DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+export type MicrosoftOAuthConfigSource = 'brand_db' | 'platform_db' | 'env' | 'none';
+
+export type MicrosoftOAuthPublicStatus = {
+  configured: boolean;
+  source: MicrosoftOAuthConfigSource;
+  clientId: string;
+  clientIdMasked: string;
+  hasStoredSecret: boolean;
+  authorityTenant: string;
+  redirectUri: string;
+  hasBrandOverride: boolean;
+  hasPlatformConfig: boolean;
+  hasEnvConfig: boolean;
+  canManageBrand?: boolean;
+  canManagePlatform?: boolean;
+};
+
+export function normalizeMicrosoftAuthorityTenant(raw?: string | null): string {
+  const trimmed = (raw || '').trim().replace(/^\/+|\/+$/g, '');
+  if (!trimmed) return 'common';
+  const lower = trimmed.toLowerCase();
+  if (lower === 'common' || lower === 'organizations' || lower === 'consumers') {
+    return lower;
+  }
+  return trimmed;
+}
+
+export function isValidMicrosoftAuthorityTenant(raw?: string | null): boolean {
+  const normalized = normalizeMicrosoftAuthorityTenant(raw);
+  if (normalized === 'common' || normalized === 'organizations' || normalized === 'consumers') {
+    return true;
+  }
+  return MICROSOFT_UUID_RE.test(normalized) || MICROSOFT_DOMAIN_RE.test(normalized);
+}
+
+export function buildMicrosoftAuthorizeUrl(authorityTenant?: string | null): string {
+  const tenant = normalizeMicrosoftAuthorityTenant(authorityTenant);
+  return `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/authorize`;
+}
+
+export function buildMicrosoftTokenUrl(authorityTenant?: string | null): string {
+  const tenant = normalizeMicrosoftAuthorityTenant(authorityTenant);
+  return `https://login.microsoftonline.com/${encodeURIComponent(tenant)}/oauth2/v2.0/token`;
+}
 
 export const OAUTH_PROVIDER_CONFIG: Record<OAuthIntegrationProvider, OAuthProviderConfig> = {
   google_calendar: {
@@ -223,9 +274,14 @@ export function buildOAuthAuthorizeUrl(params: {
   redirectUri: string;
   state: string;
   codeChallenge: string;
+  authorityTenant?: string | null;
 }): string {
   const cfg = OAUTH_PROVIDER_CONFIG[params.provider];
-  const url = new URL(cfg.authorizeUrl);
+  const baseAuthorizeUrl =
+    params.provider === 'outlook'
+      ? buildMicrosoftAuthorizeUrl(params.authorityTenant)
+      : cfg.authorizeUrl;
+  const url = new URL(baseAuthorizeUrl);
   url.searchParams.set('client_id', params.clientId);
   url.searchParams.set('redirect_uri', params.redirectUri);
   url.searchParams.set('response_type', 'code');
@@ -266,3 +322,50 @@ export const PROVIDER_LABELS: Record<IntegrationProvider, string> = {
   pipedrive: 'Pipedrive CRM',
   whatsapp_business: 'WhatsApp Business (Cloud / Twilio)',
 };
+
+export function formatOAuthCallbackErrorMessage(
+  err: string,
+  providerHint?: string | null
+): string {
+  const isMicrosoft =
+    providerHint === 'outlook' ||
+    err === 'microsoft_not_configured' ||
+    /AADSTS\d+/i.test(err);
+
+  if (err === 'google_not_configured') {
+    return 'Google OAuth integration is not configured on the server. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET are required.';
+  }
+  if (err === 'microsoft_not_configured') {
+    return 'Microsoft OAuth is not configured yet. Open "Configure Microsoft OAuth" to save your Microsoft Entra Application (client) ID and Client Secret.';
+  }
+  if (err === 'encryption_not_configured') {
+    return 'Credential encryption is not configured on the server. INTEGRATION_CREDENTIALS_ENCRYPTION_KEY is required.';
+  }
+  if (err === 'duplicate_connection') {
+    return isMicrosoft
+      ? 'This Microsoft Outlook account is already connected to your profile.'
+      : 'This Google account is already connected to your profile.';
+  }
+  if (/AADSTS7000215/i.test(err)) {
+    return 'Microsoft rejected the Client Secret (AADSTS7000215): paste the Client Secret "Value" from Microsoft Entra -> Certificates & secrets, not the "Secret ID" UUID.';
+  }
+  if (/AADSTS50194/i.test(err)) {
+    return 'Microsoft rejected /common/ because the Entra app is single-tenant (AADSTS50194): open Microsoft OAuth App Settings and enter your Directory (tenant) ID instead of "common".';
+  }
+  if (/AADSTS50011/i.test(err)) {
+    return 'Redirect URI mismatch in Microsoft Entra (AADSTS50011): add the exact Web Redirect URI shown in Microsoft OAuth App Settings under Authentication -> Platform configurations -> Web.';
+  }
+  if (/AADSTS65001/i.test(err)) {
+    return 'Microsoft consent was not granted (AADSTS65001). If your organization restricts user consent, ask a Microsoft 365 administrator to click "Grant admin consent" on the Entra App Registration.';
+  }
+  if (err.startsWith('token_exchange_')) {
+    const cleaned = err.replace('token_exchange_', '').replace(/_/g, ' ');
+    return isMicrosoft
+      ? `Microsoft Entra rejected token exchange: ${cleaned}. Verify Application (client) ID, Client Secret Value, Directory (tenant) ID, and Web Redirect URI.`
+      : `Google rejected token exchange: ${cleaned}. Verify Google OAuth Client Secret and Redirect URI.`;
+  }
+  if (err.startsWith('error_')) {
+    return `Connection failed: ${decodeURIComponent(err.replace(/^error_/, '')).replace(/_/g, ' ')}.`;
+  }
+  return `Connection could not be completed (${decodeURIComponent(err).replace(/_/g, ' ')}).`;
+}

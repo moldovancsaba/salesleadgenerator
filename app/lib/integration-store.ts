@@ -3,9 +3,14 @@ import { encryptCredentials, decryptCredentials } from '../../lib/integration-cr
 import {
   type IntegrationConnection, type IntegrationProvider, type IntegrationStatus,
   oauthConfigFor, apiKeyConfigFor, buildApiKeyVerifyHeaders, isMailboxProvider, MAILBOX_PROVIDERS,
+  buildMicrosoftTokenUrl, normalizeMicrosoftAuthorityTenant,
 } from '../../lib/integration-connections';
 import { fetchWithRetry } from '../../lib/integration-http';
 import { resolveLinkedUserIdentities } from '../../lib/sso-access';
+import {
+  resolveCanonicalMicrosoftRedirectUri,
+  resolveMicrosoftOAuthConfig,
+} from './microsoft-oauth-config';
 
 export const INTEGRATION_CONNECTIONS_COLLECTION = 'integration_connections';
 
@@ -16,6 +21,7 @@ const GOOGLE_OAUTH_REDIRECT_URI = process.env.GOOGLE_OAUTH_REDIRECT_URI || '';
 const MICROSOFT_OAUTH_CLIENT_ID = process.env.MICROSOFT_OAUTH_CLIENT_ID || '';
 const MICROSOFT_OAUTH_CLIENT_SECRET = process.env.MICROSOFT_OAUTH_CLIENT_SECRET || '';
 const MICROSOFT_OAUTH_REDIRECT_URI = process.env.MICROSOFT_OAUTH_REDIRECT_URI || '';
+const MICROSOFT_OAUTH_TENANT_ID = process.env.MICROSOFT_OAUTH_TENANT_ID || '';
 
 export function isGoogleOAuthConfigured(): boolean {
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID;
@@ -27,8 +33,11 @@ export function isGoogleOAuthConfigured(): boolean {
 export function resolveMicrosoftRedirectUri(fallbackOrigin?: string): string {
   const explicit = (process.env.MICROSOFT_OAUTH_REDIRECT_URI || MICROSOFT_OAUTH_REDIRECT_URI).trim();
   if (explicit) return explicit;
-  const appUrl = (process.env.APP_URL || fallbackOrigin || '').trim().replace(/\/$/, '');
-  return appUrl ? `${appUrl}/api/integrations/oauth/callback` : '';
+  return resolveCanonicalMicrosoftRedirectUri(fallbackOrigin);
+}
+
+export function resolveMicrosoftAuthorityTenant(): string {
+  return normalizeMicrosoftAuthorityTenant(process.env.MICROSOFT_OAUTH_TENANT_ID || MICROSOFT_OAUTH_TENANT_ID);
 }
 
 export function isMicrosoftOAuthConfigured(fallbackOrigin?: string): boolean {
@@ -68,6 +77,7 @@ export {
   MICROSOFT_OAUTH_CLIENT_ID,
   MICROSOFT_OAUTH_CLIENT_SECRET,
   MICROSOFT_OAUTH_REDIRECT_URI,
+  MICROSOFT_OAUTH_TENANT_ID,
 };
 
 const indexesEnsured = new Set<string>();
@@ -209,6 +219,7 @@ export async function upsertOAuthConnection(
     accessToken: string; refreshToken?: string; expiresInSeconds?: number;
     scopes: string[]; connectedBy: string;
     userId?: string; userEmail?: string; providerAccountLabel?: string;
+    oauthAuthorityTenant?: string; oauthBrand?: string;
   }
 ): Promise<void> {
   await ensureIntegrationConnectionIndexes(db);
@@ -267,6 +278,8 @@ export async function upsertOAuthConnection(
   if (params.userId) $set.userId = params.userId;
   if (params.userEmail) $set.userEmail = params.userEmail;
   if (params.providerAccountLabel) $set.providerAccountLabel = params.providerAccountLabel;
+  if (params.oauthAuthorityTenant) $set.oauthAuthorityTenant = params.oauthAuthorityTenant;
+  if (params.oauthBrand) $set.oauthBrand = params.oauthBrand;
 
   await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).updateOne(
     filter,
@@ -702,23 +715,47 @@ export async function getValidCredential(db: Db, connection: IntegrationConnecti
   }
 
   const cfg = oauthConfigFor(connection.provider);
-  if (!cfg || !isOAuthProviderConfigured(connection.provider)) {
+  if (!cfg) {
     await markConnectionError(db, connection.id, 'oauth_not_configured');
     throw new ConnectionRevokedError('OAuth client is not configured');
   }
 
-  const clientCreds = getOAuthClientCredentials(connection.provider);
+  let clientId = '';
+  let clientSecret = '';
+  let tokenUrl = cfg.tokenUrl;
+
+  if (connection.provider === 'outlook') {
+    const msCfg = await resolveMicrosoftOAuthConfig(db, {
+      brand: connection.oauthBrand || connection.brand,
+    });
+    if (!msCfg.configured) {
+      await markConnectionError(db, connection.id, 'oauth_not_configured');
+      throw new ConnectionRevokedError('OAuth client is not configured');
+    }
+    clientId = msCfg.clientId;
+    clientSecret = msCfg.clientSecret;
+    tokenUrl = buildMicrosoftTokenUrl(connection.oauthAuthorityTenant || msCfg.authorityTenant);
+  } else {
+    if (!isOAuthProviderConfigured(connection.provider)) {
+      await markConnectionError(db, connection.id, 'oauth_not_configured');
+      throw new ConnectionRevokedError('OAuth client is not configured');
+    }
+    const clientCreds = getOAuthClientCredentials(connection.provider);
+    clientId = clientCreds.clientId;
+    clientSecret = clientCreds.clientSecret;
+  }
+
   const refreshParams: Record<string, string> = {
     grant_type: 'refresh_token',
     refresh_token: creds.refreshToken,
-    client_id: clientCreds.clientId,
-    client_secret: clientCreds.clientSecret,
+    client_id: clientId,
+    client_secret: clientSecret,
   };
   if (connection.provider === 'outlook') {
     refreshParams.scope = cfg.scopes.join(' ');
   }
 
-  const res = await fetchWithRetry(cfg.tokenUrl, {
+  const res = await fetchWithRetry(tokenUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(refreshParams),

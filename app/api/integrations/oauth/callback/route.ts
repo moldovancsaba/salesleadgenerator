@@ -1,13 +1,20 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { isMongoConfigured } from '../../../../../lib/mongodb';
 import { isIntegrationEncryptionConfigured } from '../../../../../lib/integration-crypto';
-import { isKnownProvider, isOAuthProvider, oauthConfigFor, type IntegrationProvider } from '../../../../../lib/integration-connections';
+import {
+  isKnownProvider,
+  isOAuthProvider,
+  oauthConfigFor,
+  buildMicrosoftTokenUrl,
+  type IntegrationProvider,
+} from '../../../../../lib/integration-connections';
 import {
   isOAuthProviderConfigured,
   getOAuthClientCredentials,
   upsertOAuthConnection,
   consumePendingOAuthState,
 } from '../../../../lib/integration-store';
+import { resolveMicrosoftOAuthConfig } from '../../../../lib/microsoft-oauth-config';
 import { fetchWithRetry } from '../../../../../lib/integration-http';
 import { requireBrandAccessSession } from '../../../../../lib/require-brand-session';
 import { resolveBrand } from '../../../../lib/brand';
@@ -63,21 +70,29 @@ export async function GET(request: NextRequest) {
     clearOauthCookies(response);
     return response;
   }
-  const fail = (reason: string, brand: string = redirectBrand, fallbackUrl?: string) => {
+  const fail = (reason: string, brand: string = redirectBrand, fallbackUrl?: string, failedProvider?: string) => {
     let target: URL;
     if (fallbackUrl) {
       target = new URL(fallbackUrl, request.url);
       target.searchParams.set('connect_error', reason);
       target.searchParams.set('error', reason);
+      if (failedProvider) target.searchParams.set('connect_provider', failedProvider);
     } else {
-      target = settingsUrl(request, brand, { connect_error: reason, error: reason });
+      const q: Record<string, string> = { connect_error: reason, error: reason };
+      if (failedProvider) q.connect_provider = failedProvider;
+      target = settingsUrl(request, brand, q);
     }
     const response = NextResponse.redirect(target);
     clearOauthCookies(response);
     return response;
   };
 
-  if (errorParam) return fail(errorParam);
+  if (errorParam) {
+    const errDesc = url.searchParams.get('error_description') || '';
+    const aadMatch = errDesc.match(/AADSTS\d+/i);
+    const enrichedReason = aadMatch ? `${errorParam}_${aadMatch[0].toUpperCase()}` : errorParam;
+    return fail(enrichedReason, redirectBrand, undefined, aadMatch ? 'outlook' : undefined);
+  }
 
   if (!code || !returnedState || returnedState !== stateCookie.state || !verifier) {
     return fail('invalid_state');
@@ -112,18 +127,43 @@ export async function GET(request: NextRequest) {
   const provider = pending.provider as IntegrationProvider;
   const cfg = oauthConfigFor(provider);
   const reqOrigin = new URL(request.url).origin;
-  if (!cfg || !isOAuthProviderConfigured(provider, reqOrigin)) {
+  if (!cfg) {
     return fail('not_configured', brand, pending.returnUrl);
   }
 
-  try {
+  let clientId = '';
+  let clientSecret = '';
+  let redirectUri = '';
+  let tokenUrl = cfg.tokenUrl;
+  let microsoftAuthorityTenant: string | undefined;
+
+  if (provider === 'outlook') {
+    const msCfg = await resolveMicrosoftOAuthConfig(db, { brand, fallbackOrigin: reqOrigin });
+    if (!msCfg.configured) {
+      return fail('microsoft_not_configured', brand, pending.returnUrl, provider);
+    }
+    clientId = msCfg.clientId;
+    clientSecret = msCfg.clientSecret;
+    redirectUri = msCfg.redirectUri;
+    microsoftAuthorityTenant = msCfg.authorityTenant;
+    tokenUrl = buildMicrosoftTokenUrl(msCfg.authorityTenant);
+  } else {
+    if (!isOAuthProviderConfigured(provider, reqOrigin)) {
+      return fail('not_configured', brand, pending.returnUrl, provider);
+    }
     const clientCreds = getOAuthClientCredentials(provider, reqOrigin);
+    clientId = clientCreds.clientId;
+    clientSecret = clientCreds.clientSecret;
+    redirectUri = clientCreds.redirectUri;
+  }
+
+  try {
     const tokenParams: Record<string, string> = {
       grant_type: 'authorization_code',
       code,
-      redirect_uri: clientCreds.redirectUri,
-      client_id: clientCreds.clientId,
-      client_secret: clientCreds.clientSecret,
+      redirect_uri: redirectUri,
+      client_id: clientId,
+      client_secret: clientSecret,
       code_verifier: verifier,
     };
     if (provider === 'outlook') {
@@ -132,7 +172,7 @@ export async function GET(request: NextRequest) {
 
     // Real Google & Microsoft Identity Platform v2.0 OAuth2 token endpoint contract:
     // application/x-www-form-urlencoded body with PKCE code_verifier.
-    const tokenRes = await fetchWithRetry(cfg.tokenUrl, {
+    const tokenRes = await fetchWithRetry(tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(tokenParams),
@@ -144,7 +184,7 @@ export async function GET(request: NextRequest) {
       const detail = (errBody.error_description || errBody.error || `status_${tokenRes.status}`)
         .replace(/[^a-zA-Z0-9_-]/g, '_')
         .slice(0, 60);
-      return fail(`token_exchange_${detail}`, brand, pending.returnUrl);
+      return fail(`token_exchange_${detail}`, brand, pending.returnUrl, provider);
     }
 
     const tokens = await tokenRes.json();
@@ -218,6 +258,9 @@ export async function GET(request: NextRequest) {
       ...(isUserScope ? { userId: claimsOrResponse.sub } : {}),
       ...(userEmailResolved ? { userEmail: userEmailResolved } : {}),
       ...(providerAccountLabelResolved ? { providerAccountLabel: providerAccountLabelResolved } : {}),
+      ...(provider === 'outlook' && microsoftAuthorityTenant
+        ? { oauthAuthorityTenant: microsoftAuthorityTenant, oauthBrand: brand }
+        : {}),
     });
 
     if (provider === 'gmail' && isUserScope) {
@@ -251,7 +294,7 @@ export async function GET(request: NextRequest) {
     const detail = error?.code === 11000
       ? 'duplicate_connection'
       : (error?.message ? `error_${encodeURIComponent(error.message.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 60))}` : 'unexpected_error');
-    return fail(detail, brand, pending?.returnUrl);
+    return fail(detail, brand, pending?.returnUrl, provider);
   }
 }
 
