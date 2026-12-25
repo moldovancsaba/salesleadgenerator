@@ -1,5 +1,12 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.436
+
+### Feature: Cleanup Of Unrelated Synced Mail From Sales Settings (Issue #394)
+
+- **Why:** the cleanup from 2.4.435 was an API call only, unusable from a phone or tablet.
+- **Change (`app/salessettings/[client]/sales-settings-client.tsx`):** Sales Settings -> Communication Center gets **Preview cleanup** (counts only, nothing deleted) and **Delete N unrelated messages**, enabled only after a preview that found unrelated mail. Uses `POST /api/admin/inbox-cleanup`; workspace admins only.
+
 ## 2.4.435
 
 ### Feature: Keep Only Mail Tied To Registered Leads And Partners (Issue #394)

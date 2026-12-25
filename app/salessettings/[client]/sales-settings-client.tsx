@@ -95,6 +95,38 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
   const [lastSavedSnapshot, setLastSavedSnapshot] = useState<string>('')
   const [savedInboundFormSlug, setSavedInboundFormSlug] = useState<string>('')
   const [formSlugInput, setFormSlugInput] = useState<string>(brand)
+  const [cleanup, setCleanup] = useState<{ scanned: number; kept: number; unrelated: number; deleted: number; dryRun: boolean } | null>(null)
+  const [cleanupBusy, setCleanupBusy] = useState(false)
+  const [cleanupError, setCleanupError] = useState<string | null>(null)
+
+  // Issue #394: dry run first (nothing deleted), then an explicit confirm.
+  const runInboxCleanup = useCallback(async (dryRun: boolean) => {
+    setCleanupBusy(true)
+    setCleanupError(null)
+    try {
+      const res = await fetch('/api/admin/inbox-cleanup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand, dryRun }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok) {
+        setCleanupError(data?.error || `Cleanup failed (${res.status})`)
+        return
+      }
+      setCleanup({
+        scanned: data.scanned ?? 0,
+        kept: data.kept ?? 0,
+        unrelated: data.unrelated ?? 0,
+        deleted: data.deleted ?? 0,
+        dryRun: Boolean(data.dryRun),
+      })
+    } catch {
+      setCleanupError('Could not reach the server.')
+    } finally {
+      setCleanupBusy(false)
+    }
+  }, [brand])
 
   useEffect(() => {
     try {
@@ -1215,6 +1247,38 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                       aria-label="Toggle only keep mail from registered leads and partners"
                     />
                   </Group>
+                  <Divider />
+                  <Stack gap="xs">
+                    <Text size="sm" fw={500}>Remove Already-Synced Mail Unrelated To Leads</Text>
+                    <Text size="xs" c="dimmed">
+                      Checks mail already synced into {label} against the registered leads and partners. Preview first: nothing is deleted until you confirm. Mail stays in the Gmail / Outlook mailbox.
+                    </Text>
+                    {cleanupError && <InlineAlert severity="error" title="Cleanup failed" message={cleanupError} />}
+                    {cleanup && (
+                      <Text size="sm">
+                        {cleanup.dryRun
+                          ? `Preview: ${cleanup.scanned} synced messages checked, ${cleanup.kept} tied to leads or partners, ${cleanup.unrelated} unrelated.`
+                          : `Done: ${cleanup.deleted} unrelated messages removed, ${cleanup.kept} kept.`}
+                      </Text>
+                    )}
+                    <Group gap="xs">
+                      <Button size="xs" variant="light" loading={cleanupBusy} onClick={() => runInboxCleanup(true)}>
+                        Preview cleanup
+                      </Button>
+                      <Button
+                        size="xs"
+                        color="red"
+                        variant="light"
+                        loading={cleanupBusy}
+                        disabled={!cleanup || !cleanup.dryRun || cleanup.unrelated === 0}
+                        onClick={() => runInboxCleanup(false)}
+                      >
+                        {cleanup && cleanup.dryRun && cleanup.unrelated > 0
+                          ? `Delete ${cleanup.unrelated} unrelated messages`
+                          : 'Delete unrelated messages'}
+                      </Button>
+                    </Group>
+                  </Stack>
                 </Stack>
               </Paper>
             </Stack>
