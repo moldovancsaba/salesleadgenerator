@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.445
+
+### Feature: Per-Workspace Contact Fit Criteria In Sales Settings (Issue 403)
+
+- **Why:** let each workspace define reusable targeting expectations (countries, industries, decision-maker title keywords, excluded domains, company-signal requirement, and minimum review-queue score) in Sales Settings before scoring imported contact lists.
+- **Change (`app/lib/sales-settings.ts`, `app/salessettings/[client]/sales-settings-client.tsx`):** added `FitCriteria`, `emptyFitCriteria`, and `sanitizeFitCriteria` (wired into `emptySalesSettings` and `sanitizeSalesSettings`) and a **Contact Fit** tab in Sales Settings.
+- **Tests:** `tests/lib/fit-criteria.test.ts`.
+
 ## 2.4.444
 
 ### Feature: Contact List Import Wizard Pages (Issue 402)

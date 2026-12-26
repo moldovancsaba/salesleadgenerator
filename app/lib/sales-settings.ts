@@ -149,6 +149,15 @@ export interface RevenueTarget {
   period: RevenueTargetPeriod;
 }
 
+export interface FitCriteria {
+  countries: string[];
+  industries: string[];
+  roleKeywords: string[];
+  excludedDomains: string[];
+  requireCompanySignal: boolean;
+  minReviewScore: number;
+}
+
 export interface SalesSettings {
   brand: string;
   tenantId: string;
@@ -181,6 +190,8 @@ export interface SalesSettings {
     // Issue 394: keep only mail tied to a registered lead or partner (default true)
     onlyLeadCorrespondence?: boolean;
   };
+  // Issue 403: reusable ideal-fit criteria for contact-list lead discovery
+  fitCriteria?: FitCriteria;
   updatedAt?: string;
 }
 
@@ -295,6 +306,55 @@ export function defaultRevenueTargetCurrency(currency?: RevenueTargetCurrency): 
   return currency ?? 'USD';
 }
 
+export function emptyFitCriteria(): FitCriteria {
+  return {
+    countries: [],
+    industries: [],
+    roleKeywords: [],
+    excludedDomains: [],
+    requireCompanySignal: true,
+    minReviewScore: 50,
+  };
+}
+
+function sanitizeStringList(value: unknown, options: { upper?: boolean; lower?: boolean; maxItems?: number } = {}): string[] {
+  const maxItems = options.maxItems ?? 100;
+  const rawArr = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+    ? value.split(/[\n,;]+/)
+    : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of rawArr) {
+    if (typeof item !== 'string') continue;
+    let cleaned = item.trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!cleaned) continue;
+    if (options.upper) cleaned = cleaned.toUpperCase();
+    if (options.lower) cleaned = cleaned.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+    if (!cleaned || seen.has(cleaned.toLowerCase())) continue;
+    seen.add(cleaned.toLowerCase());
+    out.push(cleaned);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+
+export function sanitizeFitCriteria(raw: unknown): FitCriteria {
+  if (!raw || typeof raw !== 'object') return emptyFitCriteria();
+  const obj = raw as Record<string, unknown>;
+  const rawScore = typeof obj.minReviewScore === 'number' ? obj.minReviewScore : Number(obj.minReviewScore);
+  const minReviewScore = Number.isFinite(rawScore) ? Math.max(0, Math.min(100, Math.round(rawScore))) : 50;
+  return {
+    countries: sanitizeStringList(obj.countries, { upper: true, maxItems: 80 }),
+    industries: sanitizeStringList(obj.industries, { maxItems: 80 }),
+    roleKeywords: sanitizeStringList(obj.roleKeywords, { lower: false, maxItems: 80 }),
+    excludedDomains: sanitizeStringList(obj.excludedDomains, { lower: true, maxItems: 100 }),
+    requireCompanySignal: obj.requireCompanySignal !== false,
+    minReviewScore,
+  };
+}
+
 export function emptySalesSettings(brand: string, tenantId = 'default', currency?: RevenueTargetCurrency): SalesSettings {
   return {
     brand,
@@ -321,6 +381,7 @@ export function emptySalesSettings(brand: string, tenantId = 'default', currency
     revenueTarget: { currency: defaultRevenueTargetCurrency(currency), period: 'annual' },
     inboundFormSlug: '',
     inboxSettings: { includeAssignedLeadThreads: false, includeCcThreads: false, onlyLeadCorrespondence: true },
+    fitCriteria: emptyFitCriteria(),
   };
 }
 
@@ -578,6 +639,7 @@ export function sanitizeSalesSettings(
       includeCcThreads: Boolean((raw.inboxSettings as any)?.includeCcThreads),
       onlyLeadCorrespondence: (raw.inboxSettings as any)?.onlyLeadCorrespondence !== false,
     },
+    fitCriteria: sanitizeFitCriteria(raw.fitCriteria),
   };
 }
 

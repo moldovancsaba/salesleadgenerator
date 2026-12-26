@@ -12,7 +12,7 @@ import {
   IconPlus, IconTrash, IconPlug, IconBuilding, IconUsers, IconShoppingCart,
   IconPackage, IconCoins, IconTimeline, IconTarget,
   IconRefresh, IconCheck, IconExternalLink, IconDeviceFloppy, IconInfoCircle,
-  IconUserCheck,
+  IconUserCheck, IconSparkles,
 } from '@tabler/icons-react'
 import { showNotification } from '@mantine/notifications'
 import { CURRENCY_SYMBOLS } from '@/app/lib/brand-constants'
@@ -476,6 +476,9 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
             </Tabs.Tab>
             <Tabs.Tab value="targets" leftSection={<IconTarget size={16} />}>
               Targets & Seasonality
+            </Tabs.Tab>
+            <Tabs.Tab value="fit" leftSection={<IconSparkles size={16} />}>
+              Contact Fit
             </Tabs.Tab>
           </Tabs.List>
 
@@ -1351,6 +1354,139 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
                     value={settings.notes}
                     onChange={(e) => { const v = e.currentTarget.value; setSettings((s) => ({ ...s, notes: v })); }}
                     minRows={4}
+                  />
+                </Stack>
+              </Paper>
+            </Stack>
+          </Tabs.Panel>
+
+          {/* TAB 6: Contact Fit Criteria (issue 403) */}
+          <Tabs.Panel value="fit">
+            <Stack gap="md">
+              <Paper withBorder p="md" radius="md">
+                <Stack gap="sm">
+                  <Title order={4}>Contact List Fit Criteria</Title>
+                  <Text size="xs" c="dimmed">
+                    Reused every time you import a contact list in /contacts/{brand}/lists to rank new contacts for your review queue before creating DISCOVERED leads.
+                  </Text>
+                  <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+                    <TextInput
+                      label="Target countries (comma-separated)"
+                      placeholder="e.g. US, GB, DE, HU"
+                      value={(settings.fitCriteria?.countries ?? []).join(', ')}
+                      onChange={(e) => {
+                        const countries = e.currentTarget.value.split(/[\n,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
+                        setSettings((s) => ({
+                          ...s,
+                          fitCriteria: {
+                            countries,
+                            industries: s.fitCriteria?.industries ?? [],
+                            roleKeywords: s.fitCriteria?.roleKeywords ?? [],
+                            excludedDomains: s.fitCriteria?.excludedDomains ?? [],
+                            requireCompanySignal: s.fitCriteria?.requireCompanySignal !== false,
+                            minReviewScore: s.fitCriteria?.minReviewScore ?? 50,
+                          },
+                        }));
+                      }}
+                    />
+                    <NumberInput
+                      label="Minimum fit score for review queue (0–100)"
+                      min={0}
+                      max={100}
+                      value={settings.fitCriteria?.minReviewScore ?? 50}
+                      onChange={(value) => {
+                        const minReviewScore = typeof value === 'number' ? Math.max(0, Math.min(100, Math.round(value))) : 50;
+                        setSettings((s) => ({
+                          ...s,
+                          fitCriteria: {
+                            countries: s.fitCriteria?.countries ?? [],
+                            industries: s.fitCriteria?.industries ?? [],
+                            roleKeywords: s.fitCriteria?.roleKeywords ?? [],
+                            excludedDomains: s.fitCriteria?.excludedDomains ?? [],
+                            requireCompanySignal: s.fitCriteria?.requireCompanySignal !== false,
+                            minReviewScore,
+                          },
+                        }));
+                      }}
+                    />
+                  </SimpleGrid>
+                  <Textarea
+                    label="Target industries / sectors (comma-separated)"
+                    placeholder="e.g. sports, football, sponsorship, event management"
+                    minRows={2}
+                    value={(settings.fitCriteria?.industries ?? []).join(', ')}
+                    onChange={(e) => {
+                      const industries = e.currentTarget.value.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+                      setSettings((s) => ({
+                        ...s,
+                        fitCriteria: {
+                          countries: s.fitCriteria?.countries ?? [],
+                          industries,
+                          roleKeywords: s.fitCriteria?.roleKeywords ?? [],
+                          excludedDomains: s.fitCriteria?.excludedDomains ?? [],
+                          requireCompanySignal: s.fitCriteria?.requireCompanySignal !== false,
+                          minReviewScore: s.fitCriteria?.minReviewScore ?? 50,
+                        },
+                      }));
+                    }}
+                  />
+                  <Textarea
+                    label="Decision-maker title keywords (comma-separated)"
+                    placeholder="e.g. ceo, cmo, commercial director, head of partnerships, marketing"
+                    minRows={2}
+                    value={(settings.fitCriteria?.roleKeywords ?? []).join(', ')}
+                    onChange={(e) => {
+                      const roleKeywords = e.currentTarget.value.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+                      setSettings((s) => ({
+                        ...s,
+                        fitCriteria: {
+                          countries: s.fitCriteria?.countries ?? [],
+                          industries: s.fitCriteria?.industries ?? [],
+                          roleKeywords,
+                          excludedDomains: s.fitCriteria?.excludedDomains ?? [],
+                          requireCompanySignal: s.fitCriteria?.requireCompanySignal !== false,
+                          minReviewScore: s.fitCriteria?.minReviewScore ?? 50,
+                        },
+                      }));
+                    }}
+                  />
+                  <Textarea
+                    label="Excluded domains (comma-separated)"
+                    placeholder="e.g. competitor.com, test.example"
+                    minRows={2}
+                    value={(settings.fitCriteria?.excludedDomains ?? []).join(', ')}
+                    onChange={(e) => {
+                      const excludedDomains = e.currentTarget.value.split(/[\n,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+                      setSettings((s) => ({
+                        ...s,
+                        fitCriteria: {
+                          countries: s.fitCriteria?.countries ?? [],
+                          industries: s.fitCriteria?.industries ?? [],
+                          roleKeywords: s.fitCriteria?.roleKeywords ?? [],
+                          excludedDomains,
+                          requireCompanySignal: s.fitCriteria?.requireCompanySignal !== false,
+                          minReviewScore: s.fitCriteria?.minReviewScore ?? 50,
+                        },
+                      }));
+                    }}
+                  />
+                  <Checkbox
+                    label="Require a company name or website domain to propose a new lead"
+                    checked={settings.fitCriteria?.requireCompanySignal !== false}
+                    onChange={(e) => {
+                      const requireCompanySignal = e.currentTarget.checked;
+                      setSettings((s) => ({
+                        ...s,
+                        fitCriteria: {
+                          countries: s.fitCriteria?.countries ?? [],
+                          industries: s.fitCriteria?.industries ?? [],
+                          roleKeywords: s.fitCriteria?.roleKeywords ?? [],
+                          excludedDomains: s.fitCriteria?.excludedDomains ?? [],
+                          requireCompanySignal,
+                          minReviewScore: s.fitCriteria?.minReviewScore ?? 50,
+                        },
+                      }));
+                    }}
                   />
                 </Stack>
               </Paper>
