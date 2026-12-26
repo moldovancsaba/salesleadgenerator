@@ -18,6 +18,8 @@ let LISTS_POST: typeof import('../../app/api/contact-lists/route').POST;
 let LIST_GET: typeof import('../../app/api/contact-lists/[id]/route').GET;
 let LIST_DELETE: typeof import('../../app/api/contact-lists/[id]/route').DELETE;
 let ROWS_POST: typeof import('../../app/api/contact-lists/[id]/rows/route').POST;
+let APPLY_POST: typeof import('../../app/api/contact-lists/[id]/apply/route').POST;
+let REVERT_POST: typeof import('../../app/api/contact-lists/[id]/revert/route').POST;
 
 async function db() {
   const clientPromise = (await import('../../lib/mongodb')).default;
@@ -29,6 +31,8 @@ beforeAll(async () => {
   ({ GET: LISTS_GET, POST: LISTS_POST } = await import('../../app/api/contact-lists/route'));
   ({ GET: LIST_GET, DELETE: LIST_DELETE } = await import('../../app/api/contact-lists/[id]/route'));
   ({ POST: ROWS_POST } = await import('../../app/api/contact-lists/[id]/rows/route'));
+  ({ POST: APPLY_POST } = await import('../../app/api/contact-lists/[id]/apply/route'));
+  ({ POST: REVERT_POST } = await import('../../app/api/contact-lists/[id]/revert/route'));
 }, 60000);
 
 afterAll(async () => {
@@ -41,6 +45,7 @@ beforeEach(async () => {
   const d = await db();
   await d.collection('contact_lists').deleteMany({});
   await d.collection('contact_list_rows').deleteMany({});
+  await d.collection('contact_list_changes').deleteMany({});
 });
 
 describe('contact-lists staging API (issue 400)', () => {
@@ -144,5 +149,123 @@ describe('contact-lists staging API (issue 400)', () => {
     );
     expect(res.status).toBe(400);
     expect((await res.json()).code).toBe('chunk_too_large');
+  });
+
+  it('previews, applies with list_import provenance, and reverts only unchanged fields (issue 401)', async () => {
+    const d = await db();
+    const { getBrandConfig } = await import('../../app/lib/brand');
+    const seyu = await getBrandConfig('seyu' as any);
+    const leadsCol = d.collection(seyu!.dbCollection);
+    await leadsCol.deleteMany({});
+
+    const { insertedId } = await leadsCol.insertOne({
+      entity_name: 'Acme Club',
+      url: 'https://acme-club.example',
+      tenantId: 'default',
+      contacts: [
+        {
+          name: 'Jane Doe',
+          firstName: 'Jane',
+          lastName: 'Doe',
+          email: 'jane@acme-club.example',
+          title: 'Director',
+          phone: '',
+        },
+      ],
+      contactEmails: ['jane@acme-club.example'],
+    });
+
+    const createRes = await LISTS_POST(
+      new NextRequest('http://localhost/api/contact-lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: 'seyu', name: 'Event Contacts' }),
+      })
+    );
+    const { list } = await createRes.json();
+
+    await ROWS_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/rows`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'seyu',
+          rows: [
+            { rowIndex: 0, name: 'Jane Doe', email: 'jane@acme-club.example', phone: '+14155550101', title: 'VP' },
+            { rowIndex: 1, name: 'Sam New', email: 'sam@acme-club.example', title: 'CFO' },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+
+    // Dry run (default) does not modify leads
+    const dryRes = await APPLY_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: 'seyu', policy: { mode: 'overwrite', protectVerified: true } }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+    expect(dryRes.status).toBe(200);
+    const dryJson = await dryRes.json();
+    expect(dryJson.dryRun).toBe(true);
+    expect(dryJson.plan.actionCounts).toEqual({ updatePerson: 1, addPersonToOrg: 1, updateOrg: 0 });
+    const untouched = await leadsCol.findOne({ _id: insertedId });
+    expect(untouched?.contacts).toHaveLength(1);
+    expect(untouched?.contacts[0].phone).toBe('');
+
+    // Real apply writes updates + list_import provenance
+    const applyRes = await APPLY_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/apply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'seyu',
+          dryRun: false,
+          policy: { mode: 'overwrite', protectVerified: true },
+        }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+    expect(applyRes.status).toBe(200);
+    const appliedJson = await applyRes.json();
+    expect(appliedJson.appliedCount).toBe(2);
+
+    const afterApply = await leadsCol.findOne({ _id: insertedId });
+    expect(afterApply?.contacts).toHaveLength(2);
+    expect(afterApply?.contacts[0].phone).toBe('+14155550101');
+    expect(afterApply?.contacts[0].title).toBe('VP');
+    expect(afterApply?.contacts[0].fieldVerifications).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ field: 'phone', method: 'list_import' }),
+        expect.objectContaining({ field: 'title', method: 'list_import' }),
+      ])
+    );
+
+    // Simulate a rep manually editing Jane's title after import
+    await leadsCol.updateOne({ _id: insertedId }, { $set: { 'contacts.0.title': 'SVP Commercial' } });
+
+    // Revert restores phone and removes Sam, but skips manually-edited title
+    const revertRes = await REVERT_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/revert`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: 'seyu' }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+    expect(revertRes.status).toBe(200);
+    const revertJson = await revertRes.json();
+    expect(revertJson.revertedFields).toBe(1);
+    expect(revertJson.removedContacts).toBe(1);
+    expect(revertJson.skippedFields).toHaveLength(1);
+    expect(revertJson.skippedFields[0].field).toBe('contacts.title');
+
+    const afterRevert = await leadsCol.findOne({ _id: insertedId });
+    expect(afterRevert?.contacts).toHaveLength(1);
+    expect(afterRevert?.contacts[0].phone).toBeUndefined();
+    expect(afterRevert?.contacts[0].title).toBe('SVP Commercial');
   });
 });

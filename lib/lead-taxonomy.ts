@@ -195,6 +195,8 @@ export const VERIFICATION_METHODS = [
   // Set through the application by an end user — a sales rep updating contact
   // details, or an organisation claiming its own listing.
   'user',
+  // Imported from a user-supplied contact list (CSV, TSV, XLSX, vCard, Google Contacts).
+  'list_import',
   // Composed rather than sourced. The one value that says "no evidence exists
   // for this" — which is exactly why it must be recordable rather than omitted.
   'ai_generated',

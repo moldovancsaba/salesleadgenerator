@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.443
+
+### Feature: Contact List Apply Engine, Provenance, And Revert (Issue 401)
+
+- **Why:** preview exact diffs before writing contact-list updates, protect already-verified fields by default, stamp `list_import` provenance on imported fields, and support durable per-import revert that never clobbers later edits.
+- **Change (`lib/lead-taxonomy.ts`, `lib/field-verifications.ts`):** added `'list_import'` verification method (`"Imported from a contact list"`).
+- **Change (`lib/contact-list-apply.ts`, `app/lib/contact-list-apply-store.ts`):** pure diff planner + durable `contact_list_changes` store (`fill_blanks` default vs `overwrite`, `protectVerified` default `true`, `allowAddPersonToOrg` default `true`).
+- **Routes:** `POST /api/contact-lists/[id]/apply` (`dryRun` defaults to `true`) and `POST /api/contact-lists/[id]/revert`.
+- **Tests:** `tests/lib/contact-list-apply.test.ts` and extended `tests/integration/contact-lists.integration.test.ts`.
+
 ## 2.4.442
 
 ### Feature: Contact List Staging Store And API (Issue 400)

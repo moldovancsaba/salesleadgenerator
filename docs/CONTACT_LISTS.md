@@ -47,3 +47,10 @@ Uploaded contact lists are staged before any lead record is modified:
   - `GET /api/contact-lists/[id]?brand=<brand>&includeRows=1&page=1&pageSize=100` — read metadata and paginated rows.
   - `DELETE /api/contact-lists/[id]?brand=<brand>` — delete list and staged rows.
   - `POST /api/contact-lists/[id]/rows` — idempotent chunked upsert by `rowIndex`.
+
+### Phase 1 — Apply Engine, Provenance & Revert (`lib/contact-list-apply.ts`, `app/lib/contact-list-apply-store.ts`, issue #401)
+- Added `list_import` to `VERIFICATION_METHODS` (`"Imported from a contact list"`).
+- `POST /api/contact-lists/[id]/apply` defaults to `dryRun: true` and returns exact `before`/`after` field diffs.
+- Update policy: `mode: 'fill_blanks'` (default) or `'overwrite'`, `protectVerified: true` (default — skips fields verified by any method other than `ai_generated` or `list_import`), `allowAddPersonToOrg: true`.
+- Every real apply writes durable records to `contact_list_changes` (no TTL).
+- `POST /api/contact-lists/[id]/revert` restores only fields whose current value still matches `after`, removes added contacts if unchanged, and reports skipped fields edited after import.

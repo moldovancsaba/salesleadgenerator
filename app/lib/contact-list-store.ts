@@ -303,5 +303,10 @@ export async function deleteContactList(
     brand,
     tenantId: normalizedTenant,
   });
+  await db.collection('contact_list_changes').deleteMany({
+    listId,
+    brand,
+    tenantId: normalizedTenant,
+  });
   return true;
 }

@@ -181,6 +181,7 @@ export const VERIFICATION_METHOD_LABELS: Record<VerificationMethod, string> = {
   email: 'Email exchange',
   admin: 'Set by an admin',
   user: 'Set by a user',
+  list_import: 'Imported from a contact list',
   ai_generated: 'Composed, not sourced',
 };
 
