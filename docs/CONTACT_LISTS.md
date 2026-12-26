@@ -60,3 +60,8 @@ Uploaded contact lists are staged before any lead record is modified:
   - `/contacts/[brand]/lists`: CSV/TSV upload, auto-mapped column dropdowns (`lib/contact-list-columns.ts`), 3-row sample preview, chunked upload progress, and import history table.
   - `/contacts/[brand]/lists/[id]`: match summary KPI tiles, update policy controls (`fill_blanks` default vs `overwrite`, `protectVerified` default on, `allowAddPersonToOrg`), before/after diff table, **Apply**, **Revert**, and **Delete**.
 - Linked from `/contacts/[brand]` via the **Contact Lists** button.
+
+### Phase 2 — Fit Criteria, Scoring & Review Queue (issues #403–#404)
+- Per-workspace `fitCriteria` stored in `company_settings` and edited in Sales Settings → **Contact Fit**.
+- `GET /api/contact-lists/[id]/candidates` scores unmatched (`new`) contacts 0–100 with reasons, exclusions, and Won/Lost back-test averages.
+- `POST /api/contact-lists/[id]/candidates` approves selected rows into `DISCOVERED` leads (`source: 'contact_list'`, `list_import` provenance) with duplicate-approval protection.

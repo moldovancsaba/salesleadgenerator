@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.446
+
+### Feature: Fit Scoring, Review Queue, And Approval Into DISCOVERED (Issue 404)
+
+- **Why:** surface unmatched contacts from imported lists that fit the workspace's Sales Settings criteria in a review queue, with one-click approval into `DISCOVERED` and a Won/Lost back-test summary.
+- **Change (`lib/contact-list-fit.ts`, `app/api/contact-lists/[id]/candidates/route.ts`):** deterministic 0–100 fit scoring with exclusion reasons (blocked domains, missing company signal), `backtestFitCriteria` over historical `WON`/`LOST` leads, and duplicate-safe approval into `DISCOVERED` with `source: 'contact_list'` and `list_import` provenance.
+- **UI (`app/contacts/[brand]/lists/[id]/contact-list-detail-client.tsx`):** added **New Fitting Leads (Review Queue)** panel with back-test summary, fit score badges, reasons, checkboxes, and **Approve to Discovered**.
+- **Tests:** `tests/lib/contact-list-fit.test.ts` and extended `tests/integration/contact-lists.integration.test.ts`.
+
 ## 2.4.445
 
 ### Feature: Per-Workspace Contact Fit Criteria In Sales Settings (Issue 403)

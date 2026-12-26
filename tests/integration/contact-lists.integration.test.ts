@@ -20,6 +20,8 @@ let LIST_DELETE: typeof import('../../app/api/contact-lists/[id]/route').DELETE;
 let ROWS_POST: typeof import('../../app/api/contact-lists/[id]/rows/route').POST;
 let APPLY_POST: typeof import('../../app/api/contact-lists/[id]/apply/route').POST;
 let REVERT_POST: typeof import('../../app/api/contact-lists/[id]/revert/route').POST;
+let CANDIDATES_GET: typeof import('../../app/api/contact-lists/[id]/candidates/route').GET;
+let CANDIDATES_POST: typeof import('../../app/api/contact-lists/[id]/candidates/route').POST;
 
 async function db() {
   const clientPromise = (await import('../../lib/mongodb')).default;
@@ -33,6 +35,7 @@ beforeAll(async () => {
   ({ POST: ROWS_POST } = await import('../../app/api/contact-lists/[id]/rows/route'));
   ({ POST: APPLY_POST } = await import('../../app/api/contact-lists/[id]/apply/route'));
   ({ POST: REVERT_POST } = await import('../../app/api/contact-lists/[id]/revert/route'));
+  ({ GET: CANDIDATES_GET, POST: CANDIDATES_POST } = await import('../../app/api/contact-lists/[id]/candidates/route'));
 }, 60000);
 
 afterAll(async () => {
@@ -267,5 +270,97 @@ describe('contact-lists staging API (issue 400)', () => {
     expect(afterRevert?.contacts).toHaveLength(1);
     expect(afterRevert?.contacts[0].phone).toBeUndefined();
     expect(afterRevert?.contacts[0].title).toBe('SVP Commercial');
+  });
+
+  it('scores new fitting candidates against fitCriteria and approves once into DISCOVERED (issue 404)', async () => {
+    const d = await db();
+    const { getBrandConfig } = await import('../../app/lib/brand');
+    const seyu = await getBrandConfig('seyu' as any);
+    const leadsCol = d.collection(seyu!.dbCollection);
+    await leadsCol.deleteMany({});
+    await d.collection('company_settings').deleteMany({});
+    await d.collection('company_settings').insertOne({
+      brand: 'seyu',
+      tenantId: 'default',
+      fitCriteria: {
+        countries: ['US'],
+        industries: ['sports'],
+        roleKeywords: ['partnerships'],
+        excludedDomains: ['skip.example'],
+        requireCompanySignal: true,
+        minReviewScore: 60,
+      },
+    });
+
+    const createRes = await LISTS_POST(
+      new NextRequest('http://localhost/api/contact-lists', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: 'seyu', name: 'Prospects List' }),
+      })
+    );
+    const { list } = await createRes.json();
+    await ROWS_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/rows`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'seyu',
+          rows: [
+            {
+              rowIndex: 0,
+              name: 'Alex Fit',
+              email: 'alex@goodfit.example',
+              title: 'Head of Partnerships',
+              company: 'GoodFit Sports',
+              companyWebsite: 'https://goodfit.example',
+              industry: 'Sports Marketing',
+              country: 'US',
+            },
+            {
+              rowIndex: 1,
+              name: 'Blocked Bob',
+              email: 'bob@skip.example',
+              company: 'Skip Co',
+              companyWebsite: 'https://skip.example',
+            },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+
+    const candRes = await CANDIDATES_GET(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/candidates?brand=seyu`),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+    expect(candRes.status).toBe(200);
+    const candJson = await candRes.json();
+    expect(candJson.qualifyingCount).toBe(1);
+    expect(candJson.excludedCount).toBe(1);
+    expect(candJson.candidates[0]).toMatchObject({ rowIndex: 0, score: 100, qualifiesForReview: true });
+
+    const approve1 = await CANDIDATES_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/candidates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: 'seyu', rowIndices: [0] }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+    expect(approve1.status).toBe(200);
+    expect(await approve1.json()).toMatchObject({ createdCount: 1, skippedExisting: 0 });
+
+    // Approving again does not duplicate
+    const approve2 = await CANDIDATES_POST(
+      new NextRequest(`http://localhost/api/contact-lists/${list._id}/candidates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand: 'seyu', rowIndices: [0] }),
+      }),
+      { params: Promise.resolve({ id: list._id }) }
+    );
+    expect(await approve2.json()).toMatchObject({ createdCount: 0, skippedExisting: 1 });
+    expect(await leadsCol.countDocuments({ kanbanColumn: 'DISCOVERED', source: 'contact_list' })).toBe(1);
   });
 });

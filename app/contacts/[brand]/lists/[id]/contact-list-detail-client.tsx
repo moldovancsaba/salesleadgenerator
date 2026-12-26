@@ -41,6 +41,29 @@ type ContactListMeta = {
   revertedAt?: string;
 };
 
+type CandidateItem = {
+  rowIndex: number;
+  name: string;
+  email: string;
+  title: string;
+  company: string;
+  country: string;
+  score: number;
+  qualifiesForReview: boolean;
+  excluded: boolean;
+  excludeReason?: string;
+  reasons: string[];
+};
+
+type BacktestSummary = {
+  wonTotal: number;
+  wonQualifying: number;
+  wonAvgScore: number;
+  lostTotal: number;
+  lostQualifying: number;
+  lostAvgScore: number;
+};
+
 type Props = {
   brand: Brand;
   label: string;
@@ -71,6 +94,11 @@ export function ContactListDetailClient({ brand, label, listId }: Props) {
   const [mode, setMode] = useState<ContactListUpdateMode>('fill_blanks');
   const [protectVerified, setProtectVerified] = useState(true);
   const [allowAddPersonToOrg, setAllowAddPersonToOrg] = useState(true);
+
+  const [candidates, setCandidates] = useState<CandidateItem[]>([]);
+  const [backtest, setBacktest] = useState<BacktestSummary | null>(null);
+  const [selectedRowIndices, setSelectedRowIndices] = useState<number[]>([]);
+  const [approving, setApproving] = useState(false);
 
   const loadMeta = useCallback(async () => {
     const res = await fetch(
@@ -109,11 +137,27 @@ export function ContactListDetailClient({ brand, label, listId }: Props) {
     [allowAddPersonToOrg, brand, listId, mode, protectVerified]
   );
 
+  const loadCandidates = useCallback(async () => {
+    const res = await fetch(
+      `/api/contact-lists/${encodeURIComponent(listId)}/candidates?brand=${encodeURIComponent(brand)}`
+    );
+    if (!res.ok) return;
+    const data = await res.json();
+    const listItems = Array.isArray(data.candidates) ? (data.candidates as CandidateItem[]) : [];
+    setCandidates(listItems);
+    setBacktest(data.backtest ?? null);
+    setSelectedRowIndices(listItems.filter((c) => c.qualifiesForReview).map((c) => c.rowIndex));
+  }, [brand, listId]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError(null);
-    Promise.all([loadMeta(), loadPreview({ mode: 'fill_blanks', protectVerified: true, allowAddPersonToOrg: true })])
+    Promise.all([
+      loadMeta(),
+      loadPreview({ mode: 'fill_blanks', protectVerified: true, allowAddPersonToOrg: true }),
+      loadCandidates(),
+    ])
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load contact list');
       })
@@ -126,6 +170,34 @@ export function ContactListDetailClient({ brand, label, listId }: Props) {
     // Initial load only; subsequent refreshes use explicit button / policy changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brand, listId]);
+
+  const handleApproveCandidates = async () => {
+    if (selectedRowIndices.length === 0) return;
+    setApproving(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/contact-lists/${encodeURIComponent(listId)}/candidates`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand, rowIndices: selectedRowIndices }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to approve candidates');
+      }
+      const data = await res.json();
+      showNotification({
+        title: 'Leads created',
+        message: `Added ${data.createdCount} lead(s) to DISCOVERED (${data.skippedExisting} already matched).`,
+        color: 'teal',
+      });
+      await Promise.all([loadCandidates(), loadPreview()]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to approve candidates');
+    } finally {
+      setApproving(false);
+    }
+  };
 
   const handleRefreshPreview = async () => {
     setRunning(true);
@@ -427,6 +499,97 @@ export function ContactListDetailClient({ brand, label, listId }: Props) {
                         </Table.Td>
                       </Table.Tr>
                     ))}
+                  </Table.Tbody>
+                </Table>
+              </Box>
+            )}
+          </Stack>
+        </Paper>
+
+        <Paper withBorder radius="md" p="md">
+          <Stack gap="sm">
+            <Group justify="space-between" wrap="wrap">
+              <div>
+                <Title order={4}>New Fitting Leads (Review Queue)</Title>
+                <Text size="xs" c="dimmed">
+                  Unmatched contacts scored against this workspace&apos;s Contact Fit criteria in Sales Settings. Approved items are created in DISCOVERED.
+                  {backtest && (backtest.wonTotal > 0 || backtest.lostTotal > 0)
+                    ? ` Back-test: Won avg ${backtest.wonAvgScore} (${backtest.wonQualifying}/${backtest.wonTotal}), Lost avg ${backtest.lostAvgScore} (${backtest.lostQualifying}/${backtest.lostTotal}).`
+                    : ''}
+                </Text>
+              </div>
+              <Button
+                size="xs"
+                color="teal"
+                leftSection={<IconCheck size={14} />}
+                disabled={selectedRowIndices.length === 0}
+                loading={approving}
+                onClick={handleApproveCandidates}
+              >
+                Approve {selectedRowIndices.length} to Discovered
+              </Button>
+            </Group>
+
+            {candidates.length === 0 ? (
+              <Text size="sm" c="dimmed">
+                No unmatched new contacts remaining in this list.
+              </Text>
+            ) : (
+              <Box style={{ overflowX: 'auto' }}>
+                <Table withTableBorder striped fz="xs">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Select</Table.Th>
+                      <Table.Th>Fit</Table.Th>
+                      <Table.Th>Contact</Table.Th>
+                      <Table.Th>Company</Table.Th>
+                      <Table.Th>Why</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {candidates.slice(0, 100).map((c) => {
+                      const checked = selectedRowIndices.includes(c.rowIndex);
+                      return (
+                        <Table.Tr key={c.rowIndex}>
+                          <Table.Td>
+                            <Checkbox
+                              size="xs"
+                              disabled={c.excluded}
+                              checked={checked}
+                              onChange={(e) => {
+                                const next = e.currentTarget.checked;
+                                setSelectedRowIndices((prev) =>
+                                  next
+                                    ? Array.from(new Set([...prev, c.rowIndex]))
+                                    : prev.filter((x) => x !== c.rowIndex)
+                                );
+                              }}
+                            />
+                          </Table.Td>
+                          <Table.Td>
+                            <StatusBadge
+                              size="xs"
+                              status={c.excluded ? 'danger' : c.qualifiesForReview ? 'success' : 'neutral'}
+                            >
+                              {c.excluded ? 'Excluded' : `${c.score}`}
+                            </StatusBadge>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="xs" fw={600}>{c.name || c.email || '—'}</Text>
+                            <Text size="xs" c="dimmed">{c.title || c.email || ''}</Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="xs">{c.company || '—'}</Text>
+                            <Text size="xs" c="dimmed">{c.country || ''}</Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="xs" c="dimmed">
+                              {c.excluded ? c.excludeReason : c.reasons.join(' · ') || 'Below review threshold'}
+                            </Text>
+                          </Table.Td>
+                        </Table.Tr>
+                      );
+                    })}
                   </Table.Tbody>
                 </Table>
               </Box>
