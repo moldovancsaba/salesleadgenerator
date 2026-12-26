@@ -79,6 +79,38 @@ export function AdminOperationsClient() {
   const [runningJobId, setRunningJobId] = useState<string | null>(null);
   const [sendingTestAlert, setSendingTestAlert] = useState(false);
   const [msConfigModalOpened, setMsConfigModalOpened] = useState(false);
+  const [cleanupAll, setCleanupAll] = useState<{
+    dryRun: boolean;
+    totals: { scanned: number; kept: number; unrelated: number; deleted: number };
+    results: Array<{
+      brand: string;
+      scanned: number;
+      kept: number;
+      unrelated: number;
+      deleted: number;
+      mailboxes: Array<{ mailbox: string; scanned: number; unrelated: number }>;
+    }>;
+  } | null>(null);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+
+  async function runCleanupAll(dryRun: boolean) {
+    setCleanupBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch('/api/admin/inbox-cleanup-all', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dryRun }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.results) throw new Error(json?.error || `Cleanup failed (${res.status})`);
+      setCleanupAll(json);
+    } catch (err: any) {
+      setBanner({ type: 'error', message: err?.message || 'Cleanup failed' });
+    } finally {
+      setCleanupBusy(false);
+    }
+  }
 
   const loadOperations = useCallback(async () => {
     setLoading(true);
@@ -357,6 +389,49 @@ export function AdminOperationsClient() {
                   },
                 ]}
               />
+            </Paper>
+
+            <Paper withBorder p="md" radius="md">
+              <Title order={3} size="h4" mb="xs">
+                Unrelated Synced Mail (All Workspaces)
+              </Title>
+              <Text size="xs" c="dimmed" mb="sm">
+                Checks every workspace’s stored Gmail / Outlook mail against its registered leads and partners. Preview first: nothing is deleted until you confirm. Mail stays in the mailboxes.
+              </Text>
+              {cleanupAll && (
+                <Stack gap={4} mb="sm">
+                  <Text size="sm" fw={600}>
+                    {cleanupAll.dryRun
+                      ? `Preview: ${cleanupAll.totals.scanned} messages checked, ${cleanupAll.totals.kept} tied to leads or partners, ${cleanupAll.totals.unrelated} unrelated.`
+                      : `Done: ${cleanupAll.totals.deleted} unrelated messages removed, ${cleanupAll.totals.kept} kept.`}
+                  </Text>
+                  {cleanupAll.results.map((r) => (
+                    <Text key={r.brand} size="xs" c="dimmed">
+                      {r.brand}: {r.scanned} checked, {r.kept} kept, {r.unrelated} unrelated
+                      {r.mailboxes.length > 0
+                        ? ` — by mailbox: ${r.mailboxes.map((m) => `${m.mailbox} ${m.unrelated}/${m.scanned}`).join(', ')}`
+                        : ''}
+                    </Text>
+                  ))}
+                </Stack>
+              )}
+              <Group gap="xs">
+                <Button size="xs" variant="light" loading={cleanupBusy} onClick={() => runCleanupAll(true)}>
+                  Preview all workspaces
+                </Button>
+                <Button
+                  size="xs"
+                  color="red"
+                  variant="light"
+                  loading={cleanupBusy}
+                  disabled={!cleanupAll || !cleanupAll.dryRun || cleanupAll.totals.unrelated === 0}
+                  onClick={() => runCleanupAll(false)}
+                >
+                  {cleanupAll && cleanupAll.dryRun && cleanupAll.totals.unrelated > 0
+                    ? `Delete ${cleanupAll.totals.unrelated} unrelated messages`
+                    : 'Delete unrelated messages'}
+                </Button>
+              </Group>
             </Paper>
 
             <Paper withBorder p="md" radius="md">

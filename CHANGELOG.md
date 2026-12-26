@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.440
+
+### Feature: Clean Unrelated Synced Mail In Every Workspace At Once (Issue 397)
+
+- **Why:** the lead-only sync filter and Inbox view already apply to every user and workspace, but mail stored before them stayed until each workspace admin cleaned it by hand, and the preview did not say which mailbox the mail came from.
+- **Change (`app/lib/inbox-cleanup.ts`, `app/api/admin/inbox-cleanup-all/route.ts`, `app/admin/operations/admin-operations-client.tsx`):** the cleanup moved into one shared module that also returns a per-mailbox breakdown. `POST /api/admin/inbox-cleanup-all` (super admin, `dryRun` default true) runs it across all workspaces. Admin -> Operations has **Unrelated Synced Mail (All Workspaces)** with **Preview all workspaces** and a confirmed **Delete** button. The per-workspace tool in Sales Settings is unchanged.
+- **Safety:** only `gmail-sync` / `outlook-sync` rows are touched, lead-linked rows are always kept, one failing workspace does not stop the others. Mail stays in the Gmail/Outlook mailboxes.
+- **Tests:** `tests/integration/inbox-cleanup-all.integration.test.ts`.
+
 ## 2.4.439
 
 ### Feature: My Account As A Page, Lead-Only Inbox, Stricter Lead Matching, Lead Shown On Each Email (Issue 396)
