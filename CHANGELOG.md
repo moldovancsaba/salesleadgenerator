@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.442
+
+### Feature: Contact List Staging Store And API (Issue 400)
+
+- **Why:** stage uploaded contact-list rows before previewing or applying changes to leads, with tenant/brand isolation and idempotent chunked uploads.
+- **Change (`app/lib/contact-list-store.ts`):** added `contact_lists` and `contact_list_rows` collections with tenant-scoped indexes, unique `(listId, rowIndex)` upserts, `MAX_CONTACT_LIST_CHUNK_SIZE = 500`, and `MAX_CONTACT_LIST_ROWS = 20000`.
+- **Routes:** `GET`/`POST /api/contact-lists`, `GET`/`DELETE /api/contact-lists/[id]` (optional paginated `?includeRows=1&page=&pageSize=`), and `POST /api/contact-lists/[id]/rows`.
+- **Tests:** `tests/integration/contact-lists.integration.test.ts`.
+
 ## 2.4.441
 
 ### Feature: Contact List Matching Engine (Issue 399)

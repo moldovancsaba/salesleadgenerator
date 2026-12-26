@@ -36,3 +36,14 @@ A pure, database-free module that normalizes incoming rows, deduplicates within 
    - 2 domain hits → `ambiguous`.
    - Fuzzy name hit → `possible_match` (requires manual review).
 3. **Otherwise:** `new`.
+
+### Phase 1 — Staging Store & API (`app/lib/contact-list-store.ts`, issue #400)
+Uploaded contact lists are staged before any lead record is modified:
+- Collections: `contact_lists` (metadata, status, `rowCount`, `lastSummary`) and `contact_list_rows` (unique `{ listId, rowIndex }`).
+- Limits: max `500` rows per chunk, max `20,000` rows per list.
+- Routes (all guarded by `requireBrandAccessApi` and scoped by `brand` + `tenantId`):
+  - `GET /api/contact-lists?brand=<brand>` — list staged/applied imports.
+  - `POST /api/contact-lists` — create a staging list.
+  - `GET /api/contact-lists/[id]?brand=<brand>&includeRows=1&page=1&pageSize=100` — read metadata and paginated rows.
+  - `DELETE /api/contact-lists/[id]?brand=<brand>` — delete list and staged rows.
+  - `POST /api/contact-lists/[id]/rows` — idempotent chunked upsert by `rowIndex`.
