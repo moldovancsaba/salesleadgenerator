@@ -179,3 +179,122 @@ export async function getGoogleContact(
   if (!contact) return { ok: false, status: 503, error: 'This contact has no name and cannot be imported' };
   return { ok: true, token: access.token, contact };
 }
+
+export type GoogleContactBulkRow = {
+  resourceName: string;
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  secondaryEmail?: string;
+  phone?: string;
+  company?: string;
+  title?: string;
+  department?: string;
+  companyWebsite?: string;
+  linkedin?: string;
+  country?: string;
+};
+
+const BULK_READ_MASK = 'names,emailAddresses,phoneNumbers,organizations,urls,addresses';
+const BULK_PAGE_SIZE = 1000;
+
+function mapBulkPerson(person: any): GoogleContactBulkRow | null {
+  if (!person?.resourceName) return null;
+  const nameObj = person.names?.[0];
+  const displayName = typeof nameObj?.displayName === 'string' ? nameObj.displayName.trim() : '';
+  const firstName = typeof nameObj?.givenName === 'string' ? nameObj.givenName.trim() : undefined;
+  const lastName = typeof nameObj?.familyName === 'string' ? nameObj.familyName.trim() : undefined;
+  const email = person.emailAddresses?.[0]?.value;
+  const secondaryEmail = person.emailAddresses?.[1]?.value;
+  const phone = person.phoneNumbers?.[0]?.value;
+  const org = person.organizations?.[0];
+  const company = typeof org?.name === 'string' ? org.name.trim() : undefined;
+  const title = typeof org?.title === 'string' ? org.title.trim() : undefined;
+  const department = typeof org?.department === 'string' ? org.department.trim() : undefined;
+  const urls: string[] = Array.isArray(person.urls)
+    ? person.urls.map((u: any) => (typeof u?.value === 'string' ? u.value.trim() : '')).filter(Boolean)
+    : [];
+  const linkedin = urls.find((u) => u.toLowerCase().includes('linkedin.com/in/'));
+  const companyWebsite = urls.find((u) => !u.toLowerCase().includes('linkedin.com/'));
+  const country = person.addresses?.[0]?.countryCode || person.addresses?.[0]?.country;
+
+  if (!displayName && !email && !phone && !company) return null;
+  return {
+    resourceName: person.resourceName,
+    name: displayName || [firstName, lastName].filter(Boolean).join(' '),
+    firstName,
+    lastName,
+    email,
+    secondaryEmail,
+    phone,
+    company,
+    title,
+    department,
+    companyWebsite,
+    linkedin,
+    country,
+  };
+}
+
+/**
+ * Paginates through all connections in the user's Google Contacts address book
+ * using nextPageToken (issue 406), up to maxContacts (default 20,000).
+ */
+export async function fetchAllGoogleContacts(
+  db: Db,
+  brand: Brand,
+  tenantId: string,
+  userContext?: { userId?: string; userEmail?: string },
+  options: { maxContacts?: number } = {}
+): Promise<ContactsAccessResult & { contacts?: GoogleContactBulkRow[]; truncated?: boolean; pagesFetched?: number }> {
+  const access = await resolveContactsAccess(db, brand, tenantId, userContext);
+  if (!access.ok) return access;
+
+  const maxContacts = Math.max(1, Math.min(20000, options.maxContacts ?? 20000));
+  const contacts: GoogleContactBulkRow[] = [];
+  let pageToken: string | undefined;
+  let pagesFetched = 0;
+  let truncated = false;
+
+  while (contacts.length < maxContacts && pagesFetched < 30) {
+    const url = new URL(`${PEOPLE_API_BASE}/people/me/connections`);
+    url.searchParams.set('personFields', BULK_READ_MASK);
+    url.searchParams.set('pageSize', String(Math.min(BULK_PAGE_SIZE, maxContacts - contacts.length)));
+    if (pageToken) {
+      url.searchParams.set('pageToken', pageToken);
+    }
+
+    const res = await fetchWithRetry(url.toString(), {
+      headers: { Authorization: `Bearer ${access.token}` },
+    });
+    if (!res.ok) {
+      const errorBody = await res.json().catch(() => ({}));
+      const message = errorBody?.error?.message || `Google Contacts API returned status ${res.status}`;
+      return { ok: false, status: 503, error: message };
+    }
+
+    const body = await res.json();
+    pagesFetched += 1;
+    const rawConnections = Array.isArray(body.connections) ? body.connections : [];
+    for (const person of rawConnections) {
+      const mapped = mapBulkPerson(person);
+      if (mapped) {
+        contacts.push(mapped);
+        if (contacts.length >= maxContacts) break;
+      }
+    }
+
+    const nextToken = typeof body.nextPageToken === 'string' && body.nextPageToken.trim()
+      ? body.nextPageToken.trim()
+      : undefined;
+    if (!nextToken) break;
+    if (contacts.length >= maxContacts) {
+      truncated = true;
+      break;
+    }
+    pageToken = nextToken;
+  }
+
+  return { ok: true, token: access.token, contacts, truncated, pagesFetched };
+}

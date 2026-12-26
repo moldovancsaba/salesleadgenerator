@@ -65,3 +65,12 @@ Uploaded contact lists are staged before any lead record is modified:
 - Per-workspace `fitCriteria` stored in `company_settings` and edited in Sales Settings → **Contact Fit**.
 - `GET /api/contact-lists/[id]/candidates` scores unmatched (`new`) contacts 0–100 with reasons, exclusions, and Won/Lost back-test averages.
 - `POST /api/contact-lists/[id]/candidates` approves selected rows into `DISCOVERED` leads (`source: 'contact_list'`, `list_import` provenance) with duplicate-approval protection.
+
+### Phase 3 — Scale & Automation Contracts (issues #405–#407)
+- **vCard (`.vcf`, issue #405):** `lib/vcard.ts` parses vCard 3.0 & 4.0 blocks (folded lines, escaped separators, quoted-printable, multiple emails, LinkedIn vs website URLs, country from `ADR`) straight into staged rows.
+- **Google Contacts bulk import (issue #406):** `fetchAllGoogleContacts` in `app/lib/google-contacts-store.ts` loops over `nextPageToken` (`pageSize=1000`, up to `20,000` contacts) and `POST /api/contact-lists/import-google` stages the full address book for preview and fit scoring.
+- **Research-agent seed contract (issue #407):**
+  - When an operator approves new fitting contacts from a contact list, they land in `DISCOVERED` with `source: 'contact_list'`, `sourceListId`, and `list_import` provenance on every populated field.
+  - Automated enrichment runtimes (`researchandenrich`) treat `source: 'contact_list'` leads as standard seed records: enrich missing organization fields, verify contacts without overwriting verified values, and record their own provenance (`official`, `public`, etc.).
+  - Development coding sessions never run manual lead research on these seeds (per `AGENTS.md` Rule 10).
+  - Scheduled re-runs re-use the existing `POST /api/contact-lists/[id]/apply` (`dryRun: true` for monitoring) and `GET /api/contact-lists/[id]/candidates` endpoints using a scoped API key.

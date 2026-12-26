@@ -29,12 +29,14 @@ import {
 import { showNotification } from '@mantine/notifications';
 import type { Brand } from '@/app/lib/brand';
 import { detectCrmPreset, parseCsvOrTsv } from '@/lib/crm-lead-exchange';
+import { parseVcardToContactListRows } from '@/lib/vcard';
 import {
   autoMapContactListColumns,
   CONTACT_LIST_TARGET_FIELDS,
   mapParsedRowsToContactListRows,
   type ContactListTargetField,
 } from '@/lib/contact-list-columns';
+import type { RawContactListRow } from '@/lib/contact-list-match';
 
 type ContactListItem = {
   _id: string;
@@ -78,6 +80,7 @@ export function ContactListsClient({ brand, label }: Props) {
   const [listName, setListName] = useState('');
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<string[][]>([]);
+  const [vcardRows, setVcardRows] = useState<RawContactListRow[] | null>(null);
   const [detectedPreset, setDetectedPreset] = useState<string>('');
   const [mapping, setMapping] = useState<Partial<Record<ContactListTargetField, string>>>({});
   const [staging, setStaging] = useState(false);
@@ -111,12 +114,32 @@ export function ContactListsClient({ brand, label }: Props) {
     if (!selected) {
       setHeaders([]);
       setRows([]);
+      setVcardRows(null);
       setMapping({});
       setDetectedPreset('');
       return;
     }
     try {
       const text = await selected.text();
+      const isVcard = /\.vcf$/i.test(selected.name) || selected.type === 'text/vcard' || /^BEGIN:VCARD/im.test(text);
+      if (isVcard) {
+        const parsedVcards = parseVcardToContactListRows(text);
+        if (parsedVcards.length === 0) {
+          setError('No contacts were found in this vCard file.');
+          setVcardRows(null);
+          return;
+        }
+        setHeaders([]);
+        setRows([]);
+        setMapping({});
+        setDetectedPreset('vcard');
+        setVcardRows(parsedVcards);
+        if (!listName.trim()) {
+          setListName(selected.name.replace(/\.vcf$/i, ''));
+        }
+        return;
+      }
+      setVcardRows(null);
       const parsed = parseCsvOrTsv(text);
       if (parsed.headers.length === 0 || parsed.rows.length === 0) {
         setError('The selected file has no header row or data rows.');
@@ -137,9 +160,10 @@ export function ContactListsClient({ brand, label }: Props) {
   };
 
   const handleStage = async () => {
-    if (headers.length === 0 || rows.length === 0) return;
+    const isVcard = Array.isArray(vcardRows) && vcardRows.length > 0;
+    if (!isVcard && (headers.length === 0 || rows.length === 0)) return;
     const trimmedName = listName.trim() || file?.name || 'Contact List Import';
-    const mappedRows = mapParsedRowsToContactListRows(headers, rows, mapping);
+    const mappedRows = isVcard ? vcardRows! : mapParsedRowsToContactListRows(headers, rows, mapping);
     if (mappedRows.length === 0) {
       setError('Map at least one column with data before staging.');
       return;
@@ -148,7 +172,11 @@ export function ContactListsClient({ brand, label }: Props) {
     setProgress(5);
     setError(null);
     try {
-      const sourceType = file?.name.toLowerCase().endsWith('.tsv') ? 'tsv' : 'csv';
+      const sourceType = isVcard
+        ? 'vcard'
+        : file?.name.toLowerCase().endsWith('.tsv')
+        ? 'tsv'
+        : 'csv';
       const createRes = await fetch('/api/contact-lists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -156,7 +184,7 @@ export function ContactListsClient({ brand, label }: Props) {
           brand,
           name: trimmedName,
           sourceType,
-          columnMapping: mapping,
+          columnMapping: isVcard ? undefined : mapping,
         }),
       });
       if (!createRes.ok) {
@@ -188,6 +216,32 @@ export function ContactListsClient({ brand, label }: Props) {
       router.push(`/contacts/${encodeURIComponent(brand)}/lists/${encodeURIComponent(list._id)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to stage contact list');
+    } finally {
+      setStaging(false);
+    }
+  };
+
+  const handleImportGoogle = async () => {
+    setStaging(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/contact-lists/import-google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brand }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to import Google Contacts');
+      }
+      showNotification({
+        title: 'Google Contacts staged',
+        message: `${data.rowCount} contacts fetched across ${data.pagesFetched} page(s).`,
+        color: 'teal',
+      });
+      router.push(`/contacts/${encodeURIComponent(brand)}/lists/${encodeURIComponent(data.list._id)}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to import Google Contacts');
     } finally {
       setStaging(false);
     }
@@ -233,9 +287,18 @@ export function ContactListsClient({ brand, label }: Props) {
             </Button>
             <Title order={2}>Contact Lists</Title>
             <Text size="sm" c="dimmed">
-              Upload a CSV or TSV list to preview safe updates to existing contacts and companies. Every import is staged and reversible.
+              Upload a CSV, TSV, or vCard (.vcf) list — or pull your connected Google Contacts address book — to preview safe updates and discover new fitting leads.
             </Text>
           </div>
+          <Button
+            variant="light"
+            color="indigo"
+            size="xs"
+            loading={staging}
+            onClick={handleImportGoogle}
+          >
+            Stage Google Contacts
+          </Button>
         </Group>
 
         {error && (
@@ -248,8 +311,8 @@ export function ContactListsClient({ brand, label }: Props) {
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
               <FileInput
                 label="Contact list file"
-                placeholder="Choose CSV, TSV, or TXT file"
-                accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"
+                placeholder="Choose CSV, TSV, TXT, or vCard (.vcf) file"
+                accept=".csv,.tsv,.txt,.vcf,text/csv,text/tab-separated-values,text/vcard"
                 leftSection={<IconUpload size={14} />}
                 value={file}
                 onChange={handleFileChange}
@@ -261,6 +324,24 @@ export function ContactListsClient({ brand, label }: Props) {
                 onChange={(e) => setListName(e.currentTarget.value)}
               />
             </SimpleGrid>
+
+            {vcardRows && vcardRows.length > 0 && (
+              <>
+                <Text size="xs" c="dimmed">
+                  Detected {vcardRows.length} vCard contact{vcardRows.length === 1 ? '' : 's'}. Ready to stage and preview matches.
+                </Text>
+                {staging && <Progress value={progress} size="sm" animated />}
+                <Group justify="flex-end">
+                  <Button
+                    onClick={handleStage}
+                    loading={staging}
+                    rightSection={<IconArrowRight size={14} />}
+                  >
+                    Stage & Preview Matches
+                  </Button>
+                </Group>
+              </>
+            )}
 
             {headers.length > 0 && (
               <>

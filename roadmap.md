@@ -36,16 +36,16 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-| [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | Parent of #399-#407. Phases 1 & 2 complete in 2.4.446. |
-| [#405](https://github.com/moldovancsaba/salesleadgenerator/issues/405) | feat(contact-lists): vCard support | priority: p3 | Phase 3.1, next up. |
-| [#406](https://github.com/moldovancsaba/salesleadgenerator/issues/406) | feat(contact-lists): Google Contacts bulk | priority: p3 | Phase 3. |
-| [#407](https://github.com/moldovancsaba/salesleadgenerator/issues/407) | feat(contact-lists): research-agent seeds and scheduled re-runs | priority: p3 | Phase 3. |
+| [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | All phases (#399-#407) shipped in 2.4.441-2.4.447. |
 | [#345](https://github.com/moldovancsaba/salesleadgenerator/issues/345) | feat(wallet): provision Google Wallet issuer credentials and verify live Android save flow | priority: p3 | JWT signer built and tested (`lib/google-wallet.ts`); waiting on owner `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY` in Vercel Production + Android test. Manual Project #56 board placement logged in `docs/PROJECT_BOARD_MOVEMENT_LOG.md`. |
 
 ## Recently closed (context)
 
 | # | Title | Resolution |
 |---|---|---|
+| [#405](https://github.com/moldovancsaba/salesleadgenerator/issues/405) | feat(contact-lists): vCard support | Shipped to `main` in 2.4.447: pure vCard 3.0/4.0 parser (`lib/vcard.ts`) + `.vcf` upload support on `/contacts/[brand]/lists` + unit tests. |
+| [#406](https://github.com/moldovancsaba/salesleadgenerator/issues/406) | feat(contact-lists): Google Contacts bulk | Shipped to `main` in 2.4.447: `fetchAllGoogleContacts` with `nextPageToken` pagination + `POST /api/contact-lists/import-google` + **Stage Google Contacts** button. |
+| [#407](https://github.com/moldovancsaba/salesleadgenerator/issues/407) | feat(contact-lists): research-agent seeds and scheduled re-runs | Shipped to `main` in 2.4.447: documented `source: 'contact_list'` / `sourceListId` seed contract in `docs/CONTACT_LISTS.md`. |
 | [#404](https://github.com/moldovancsaba/salesleadgenerator/issues/404) | feat(contact-lists): fit scoring, review queue, approval | Shipped to `main` in 2.4.446: `lib/contact-list-fit.ts`, `GET`/`POST /api/contact-lists/[id]/candidates`, review queue panel in `/contacts/[brand]/lists/[id]`, Won/Lost back-test, unit + integration tests. |
 | [#403](https://github.com/moldovancsaba/salesleadgenerator/issues/403) | feat(sales-settings): fit criteria per workspace | Shipped to `main` in 2.4.445: `fitCriteria` schema, sanitizer, and **Contact Fit** tab in Sales Settings. |
 | [#402](https://github.com/moldovancsaba/salesleadgenerator/issues/402) | feat(contact-lists): import wizard page | Shipped to `main` in 2.4.444: `/contacts/[brand]/lists` and `/contacts/[brand]/lists/[id]` full-page wizard (upload, auto-map, chunked staging, KPI summary, policy controls, diff preview, apply, revert, delete) + Contact Lists button on `/contacts/[brand]`. |

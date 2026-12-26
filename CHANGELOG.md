@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.447
+
+### Feature: vCard Support, Paginated Google Contacts Bulk Import, And Seed Contract (Issues 405, 406, 407)
+
+- **vCard (`lib/vcard.ts`, issue 405):** pure zero-dependency vCard 3.0 & 4.0 parser (folded lines, escaped text, quoted-printable, multiple emails, LinkedIn vs website URLs, `ADR` country) wired into `/contacts/[brand]/lists`.
+- **Google Contacts bulk (`app/lib/google-contacts-store.ts`, `app/api/contact-lists/import-google/route.ts`, issue 406):** added `fetchAllGoogleContacts` with `nextPageToken` pagination (`pageSize=1000`, cap `20,000`) and a **Stage Google Contacts** button on `/contacts/[brand]/lists`.
+- **Research-agent seed contract (`docs/CONTACT_LISTS.md`, issue 407):** documented `source: 'contact_list'` / `sourceListId` seed contract for automated enrichment runtimes (no manual research per Rule 10).
+- **Tests:** `tests/lib/vcard.test.ts`.
+
 ## 2.4.446
 
 ### Feature: Fit Scoring, Review Queue, And Approval Into DISCOVERED (Issue 404)
