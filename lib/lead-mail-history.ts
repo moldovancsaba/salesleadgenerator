@@ -1,4 +1,4 @@
-// Issue #395 — mail history for registered leads.
+// Issue 395 — mail history for registered leads.
 //
 // The sync only reads forward from a per-connection cursor (first run: 30
 // days). A lead registered later, or mail that arrived before its contact

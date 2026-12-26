@@ -438,7 +438,7 @@ export async function pollSingleGmailConnection(
       continue;
     }
 
-    // Issue #394: keep only mail tied to a registered lead or partner.
+    // Issue 394: keep only mail tied to a registered lead or partner.
     if (
       options.leadMailFilter &&
       !isLeadRelatedMessage(
@@ -628,7 +628,7 @@ export async function pollSingleGmailConnection(
   return { ingested, skipped };
 }
 
-// Issue #395: pulls the full mail history (any date) for one batch of
+// Issue 395: pulls the full mail history (any date) for one batch of
 // registered lead addresses that have not been checked yet on this connection.
 async function runGmailHistoryBackfill(
   db: Db,

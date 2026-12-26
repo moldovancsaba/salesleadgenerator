@@ -1,6 +1,6 @@
 import { COMMON_PUBLIC_MAIL_DOMAINS, isInternalOrSystemEmail } from './email-contact-extractor';
 
-// Issue #394 — decides whether a synced mailbox message belongs in SLG at all.
+// Issue 394 — decides whether a synced mailbox message belongs in SLG at all.
 // A message is kept only when an external participant is a registered lead or
 // partner: an exact contact address, an address on a registered lead's own
 // (non-public) domain, or a participant of a thread SLG itself sent into.

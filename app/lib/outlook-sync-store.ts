@@ -98,7 +98,7 @@ async function listOutlookMessages(
   const sinceIso = new Date(Math.max(0, sinceMs)).toISOString();
   const url = new URL(`${GRAPH_API_BASE}/messages`);
   if (historySearch) {
-    // Issue #395: KQL participant search over the whole mailbox. Graph does not
+    // Issue 395: KQL participant search over the whole mailbox. Graph does not
     // allow $filter or $orderby together with $search.
     url.searchParams.set('$search', historySearch);
     url.searchParams.set('$top', '100');
@@ -329,7 +329,7 @@ export async function pollSingleOutlookConnection(
       continue;
     }
 
-    // Issue #394: keep only mail tied to a registered lead or partner.
+    // Issue 394: keep only mail tied to a registered lead or partner.
     if (
       options.leadMailFilter &&
       !isLeadRelatedMessage(
@@ -573,7 +573,7 @@ function parseAddressList(value: string | undefined): string[] {
   return emails;
 }
 
-// Issue #395: full mail history (any date) for one batch of registered lead
+// Issue 395: full mail history (any date) for one batch of registered lead
 // addresses not yet checked on this connection.
 async function runOutlookHistoryBackfill(
   db: Db,

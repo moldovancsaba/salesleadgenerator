@@ -1,5 +1,12 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.438
+
+### Fix: Style Audit Failure In 2.4.437
+
+- **Cause:** comments in the 2.4.435-2.4.437 mail filter files wrote issue numbers as `#394` / `#395`, which the GDS style audit reads as short hex colors (`forbidden-color`). The 2.4.437 gate hid the audit's failure behind a piped `tail`, so it was pushed anyway.
+- **Fix:** issue references in those comments written without the `#`. No behavior change.
+
 ## 2.4.437
 
 ### Feature: Full Mail History For Every Registered Lead (Issue #395)

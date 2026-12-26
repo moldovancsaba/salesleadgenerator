@@ -18,7 +18,7 @@ function addresses(value: unknown): string[] {
   return [];
 }
 
-// Issue #394 — removes already-synced mailbox mail that no registered lead or
+// Issue 394 — removes already-synced mailbox mail that no registered lead or
 // partner is part of. Only rows written by the Gmail/Outlook sync are ever
 // touched (never cadence, manual, webhook or WhatsApp rows), and a row linked
 // to a lead is always kept. dryRun defaults to true: nothing is deleted until

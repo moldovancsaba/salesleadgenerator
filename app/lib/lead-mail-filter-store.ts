@@ -10,7 +10,7 @@ import {
 
 export const MAIL_HISTORY_CHECKS_COLLECTION = 'mail_history_checks';
 
-// Issue #395: which lead addresses have already had their full mail history
+// Issue 395: which lead addresses have already had their full mail history
 // pulled for a connection + workspace. A newly registered address is simply
 // not in this set yet, so it is picked up on the next sync.
 export async function loadCheckedHistoryAddresses(db: Db, connectionId: string, brand: string): Promise<Set<string>> {
@@ -41,7 +41,7 @@ export async function markHistoryAddressesChecked(db: Db, connectionId: string, 
   }
 }
 
-// Issue #394 — per-workspace switch, stored with the other inbox policy flags
+// Issue 394 — per-workspace switch, stored with the other inbox policy flags
 // in company_settings.inboxSettings. Default ON: only mail tied to a
 // registered lead or partner is kept. Only an explicit `false` turns it off.
 export async function isLeadMailFilterEnabled(db: Db, brand: string, tenantId: string): Promise<boolean> {

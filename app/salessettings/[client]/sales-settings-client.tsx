@@ -99,7 +99,7 @@ export function SalesSettingsClient({ brand, label, currency, salesVocabulary }:
   const [cleanupBusy, setCleanupBusy] = useState(false)
   const [cleanupError, setCleanupError] = useState<string | null>(null)
 
-  // Issue #394: dry run first (nothing deleted), then an explicit confirm.
+  // Issue 394: dry run first (nothing deleted), then an explicit confirm.
   const runInboxCleanup = useCallback(async (dryRun: boolean) => {
     setCleanupBusy(true)
     setCleanupError(null)
