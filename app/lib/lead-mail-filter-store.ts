@@ -5,6 +5,7 @@ import {
   emailDomain,
   hostFromUrl,
   registrableLeadDomain,
+  MAX_LEADS_PER_DOMAIN,
   type LeadMailFilter,
 } from '../../lib/lead-mail-filter';
 
@@ -66,6 +67,7 @@ export async function buildLeadMailFilter(
   knownEmails: Set<string>
 ): Promise<LeadMailFilter> {
   const leadDomains = new Set<string>();
+  const leadsPerDomain = new Map<string, number>();
   const sentThreadIds = new Set<string>();
 
   try {
@@ -77,9 +79,10 @@ export async function buildLeadMailFilter(
       ? (cursor as any).limit(20000).toArray()
       : cursor.toArray());
     for (const doc of docs as any[]) {
+      const own = new Set<string>();
       for (const raw of [doc.url, doc.website]) {
         const host = registrableLeadDomain(hostFromUrl(raw));
-        if (host) leadDomains.add(host);
+        if (host) own.add(host);
       }
       const emails: string[] = [
         ...(Array.isArray(doc.contactEmails) ? doc.contactEmails : []),
@@ -87,8 +90,12 @@ export async function buildLeadMailFilter(
       ];
       for (const e of emails) {
         const d = registrableLeadDomain(emailDomain(normalizeEmail(String(e))));
-        if (d) leadDomains.add(d);
+        if (d) own.add(d);
       }
+      for (const d of own) leadsPerDomain.set(d, (leadsPerDomain.get(d) || 0) + 1);
+    }
+    for (const [d, n] of leadsPerDomain) {
+      if (n < MAX_LEADS_PER_DOMAIN) leadDomains.add(d);
     }
   } catch {
     // an unreadable lead list must not widen the filter; exact emails still apply

@@ -1,7 +1,8 @@
 // Canonical application version and release dates for CHANGELOG.md
-export const APP_VERSION = "2.4.438";
+export const APP_VERSION = "2.4.439";
 
 export const RELEASE_DATES: Record<string, string> = {
+  "2.4.439": "2026-12-26",
   "2.4.438": "2026-12-26",
   "2.4.437": "2026-12-26",
   "2.4.436": "2026-12-25",

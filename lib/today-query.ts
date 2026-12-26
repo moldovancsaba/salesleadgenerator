@@ -15,6 +15,7 @@ import {
 } from './today';
 import { fetchUserAssignedAsanaTasks } from './asana-tasks';
 import { listInboxThreads } from '@/app/lib/inbox-store';
+import { isLeadMailFilterEnabled } from '@/app/lib/lead-mail-filter-store';
 import { getGmailSyncHealth } from '@/app/lib/gmail-sync-store';
 import { listActiveUserConnections } from '@/app/lib/integration-store';
 import { resolveLinkedUserIdentities } from './sso-access';
@@ -509,6 +510,7 @@ export async function getTodayViewData(
   if (options.userId || options.userEmail) {
     try {
       const tenant = options.tenantId || 'default';
+      const leadMailOnly = await isLeadMailFilterEnabled(db, brand, tenant);
       const [inboxList, syncHealth, activeUserConns] = await Promise.all([
         listInboxThreads(db, brand, tenant, {
           stream: 'inbox',
@@ -516,6 +518,7 @@ export async function getTodayViewData(
           userId: options.userId,
           userEmail: options.userEmail,
           limit: 25,
+          leadMailOnly,
         }),
         getGmailSyncHealth(db, brand, tenant, {
           userId: options.userId,

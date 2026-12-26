@@ -277,19 +277,30 @@ describe('Gmail sendAs signatures, CRM badge matching, and Today unread inbox ti
       userEmail: 'rep@company.com',
       tenantId: 'default',
     });
-    expect(todayBefore.inboxSummary?.unreadConversations).toBe(2);
+    // Issue 396: Today counts only mail tied to a registered lead or partner (workspace default),
+    // the same scope as the Inbox with leadMailOnly.
+    const inboxLeadOnly = await listInboxThreads(mockDb, 'cogmap', 'default', {
+      stream: 'inbox',
+      unreadOnly: true,
+      userId: 'user-1',
+      userEmail: 'rep@company.com',
+      leadMailOnly: true,
+    });
+    expect(inboxLeadOnly.unreadInboxCount).toBe(1);
+    expect(inboxLeadOnly.threads.map((t) => t.id)).toEqual(['18f0000000000001']);
+    expect(todayBefore.inboxSummary?.unreadConversations).toBe(1);
     expect(todayBefore.inboxSummary?.syncState).toBe('stale');
     expect(todayBefore.inboxSummary?.lastSuccessAt).toBe(staleSuccessIso);
 
-    // Reading one conversation decrements both Inbox and Today unread counts to 1
-    await setThreadStatus(mockDb, 'cogmap', 'default', '18f0000000000002', { isRead: true }, 'user-1');
+    // Reading the lead conversation clears Today's unread count
+    await setThreadStatus(mockDb, 'cogmap', 'default', '18f0000000000001', { isRead: true }, 'user-1');
     const todayAfter = await getTodayViewData(mockDb, 'cogmap' as any, {
       scope: 'mine',
       userId: 'user-1',
       userEmail: 'rep@company.com',
       tenantId: 'default',
     });
-    expect(todayAfter.inboxSummary?.unreadConversations).toBe(1);
+    expect(todayAfter.inboxSummary?.unreadConversations).toBe(0);
 
     // Disconnected health check
     const disconnectedHealth = await getGmailSyncHealth(

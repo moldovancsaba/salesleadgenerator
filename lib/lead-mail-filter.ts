@@ -30,10 +30,33 @@ export function hostFromUrl(raw: unknown): string {
 
 // Public mail providers identify nobody's organisation, so they are never a
 // registrable lead domain.
+// Shared platforms: a lead whose "website" is a social page, a map link or a
+// site-builder subdomain says nothing about who else sends mail from there.
+export const SHARED_PLATFORM_DOMAINS = new Set([
+  'google.com', 'goo.gl', 'youtube.com', 'youtu.be', 'facebook.com', 'fb.com', 'instagram.com',
+  'linkedin.com', 'twitter.com', 'x.com', 'tiktok.com', 'wikipedia.org', 'microsoft.com',
+  'apple.com', 'github.com', 'linktr.ee', 'wixsite.com', 'wix.com', 'squarespace.com',
+  'weebly.com', 'blogspot.com', 'wordpress.com', 'mailchimp.com', 'amazonaws.com',
+]);
+
+// A domain that many different leads share is a platform or umbrella body, not
+// one organisation; mail from it must match an exact registered address.
+export const MAX_LEADS_PER_DOMAIN = 3;
+
 export function registrableLeadDomain(domain: string): string {
   const d = (domain || '').toLowerCase().replace(/^www\./, '').trim();
   if (!d || !d.includes('.') || COMMON_PUBLIC_MAIL_DOMAINS.has(d)) return '';
+  for (const shared of SHARED_PLATFORM_DOMAINS) {
+    if (d === shared || d.endsWith(`.${shared}`)) return '';
+  }
   return d;
+}
+
+// Automated senders (newsletters, receipts, alerts) never count as a person at
+// a lead's organisation, even when they share its domain.
+export function isBulkSenderAddress(email: string): boolean {
+  const local = (email || '').toLowerCase().split('@')[0];
+  return /^(no[-_.]?reply|do[-_.]?not[-_.]?reply|notifications?|newsletter|mailer[-_.]?daemon|postmaster|bounces?|alerts?|billing|invoices?|receipts?|marketing|updates?|digest)([-_.+0-9]|$)/.test(local);
 }
 
 export function domainMatchesLead(domain: string, leadDomains: Set<string>): boolean {
@@ -58,7 +81,7 @@ export function isLeadRelatedMessage(
     if (!email || own.has(email)) continue;
     if (isInternalOrSystemEmail(email, { brand: options.brand })) continue;
     if (filter.knownEmails.has(email)) return true;
-    if (domainMatchesLead(emailDomain(email), filter.leadDomains)) return true;
+    if (!isBulkSenderAddress(email) && domainMatchesLead(emailDomain(email), filter.leadDomains)) return true;
   }
   return false;
 }

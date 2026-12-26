@@ -10,6 +10,7 @@ import {
   type InboxStream,
 } from '../../../lib/inbox-store';
 import { getGmailSyncHealth } from '../../../lib/gmail-sync-store';
+import { isLeadMailFilterEnabled } from '../../../lib/lead-mail-filter-store';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,6 +53,7 @@ export async function GET(
     const client = await clientPromise;
     const db = client.db();
 
+    const leadMailOnly = await isLeadMailFilterEnabled(db, brand, tenantId);
     const [result, syncHealth] = await Promise.all([
       listInboxThreads(db, brand, tenantId, {
         stream,
@@ -65,6 +67,7 @@ export async function GET(
         mailbox,
         limit,
         offset,
+        leadMailOnly,
       }),
       getGmailSyncHealth(db, brand, tenantId, { userId, userEmail }),
     ]);

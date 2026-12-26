@@ -350,7 +350,7 @@ export function sanitizeReturnTo(raw: string | null | undefined): string | null 
 function isReturnToAccessible(returnTo: string, accessibleBrands: Brand[], allBrands: Brand[]): boolean {
   const pathname = returnTo.split('?')[0].split('#')[0];
   const match = pathname.match(
-    /^\/(?:sales|today|inbox|contacts|whats-new|salessettings|forecast|reports|accounts|battlecards|outreach\/[a-z-]+|admin\/products|admin\/prompts|automation|documents)\/([^/]+)/
+    /^\/(?:sales|today|inbox|contacts|whats-new|salessettings|forecast|reports|accounts|battlecards|outreach\/[a-z-]+|admin\/products|admin\/prompts|automation|documents|account)\/([^/]+)/
   );
   if (match) {
     const requestedBrand = match[1];

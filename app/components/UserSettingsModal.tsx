@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
-import { Modal, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select, TextInput, Textarea } from '@mantine/core';
+import { Modal, Box, Stack, Group, Title, Text, Button, Paper, Divider, Loader, Switch, NumberInput, Select, TextInput, Textarea } from '@mantine/core';
 import { StatusBadge, LabelTag, InlineAlert } from '@sovereignsquad/gds-core/client';
 import { IconMail, IconBrandGoogle, IconBrandWindows, IconCheck, IconAlertTriangle, IconRefresh, IconUnlink, IconCalendar, IconPlus, IconSettings } from '@tabler/icons-react';
 import { useAuth } from './AuthProvider';
@@ -39,7 +39,35 @@ type Props = {
   opened: boolean;
   onClose: () => void;
   brand?: string;
+  // 'page' renders inline like any other app screen (no overlay).
+  variant?: 'modal' | 'page';
 };
+
+function AccountShell({
+  page,
+  opened,
+  onClose,
+  children,
+}: {
+  page: boolean;
+  opened: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  if (page) {
+    return (
+      <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" maw={860} style={{ flex: 1, minWidth: 0 }}>
+        <Title order={2} mb="md" style={{ fontSize: '1.5rem', fontWeight: 700 }}>My Account &amp; Integrations</Title>
+        {children}
+      </Box>
+    );
+  }
+  return (
+    <Modal opened={opened} onClose={onClose} title={<Title order={4}>My Account &amp; Integrations</Title>} size="md" centered>
+      {children}
+    </Modal>
+  );
+}
 
 function formatRelativeTime(iso: string | undefined): string {
   if (!iso) return 'Never';
@@ -52,7 +80,7 @@ function formatRelativeTime(iso: string | undefined): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: Props) {
+export function UserSettingsModal({ opened, onClose, brand = 'sport-listing', variant = 'modal' }: Props) {
   const { user, isSuperAdmin, preferredStartScreen, hideNeedsReplyByBrand, refresh } = useAuth();
   const pathname = usePathname();
   const [prefsSaving, setPrefsSaving] = useState(false);
@@ -522,7 +550,7 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
   const isAnyBusy = Boolean(testingId || syncingId || syncingSignatureId || savingOutlookSignatureId || disconnectingId || settingDefaultId);
 
   return (
-    <Modal opened={opened} onClose={onClose} title={<Title order={4}>My Account & Integrations</Title>} size="md" centered>
+    <AccountShell page={variant === 'page'} opened={opened} onClose={onClose}>
       <Stack gap="md">
         <Paper p="sm" withBorder radius="sm">
           <Group justify="space-between" align="center">
@@ -1247,11 +1275,13 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing' }: 
               Terms of Service
             </Text>
           </Group>
-          <Button variant="default" onClick={onClose} size="sm">
-            Close
-          </Button>
+          {variant !== 'page' && (
+            <Button variant="default" onClick={onClose} size="sm">
+              Close
+            </Button>
+          )}
         </Group>
       </Stack>
-    </Modal>
+    </AccountShell>
   );
 }

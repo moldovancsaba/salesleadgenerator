@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.439
+
+### Feature: My Account As A Page, Lead-Only Inbox, Stricter Lead Matching, Lead Shown On Each Email (Issue 396)
+
+- **My Account & Integrations is a page:** `/account/[brand]` (`app/account/[brand]/page.tsx`) renders the same content inline with the app shell instead of an overlay; the navigation entry links to it and Google/Microsoft connection returns land on it. `UserSettingsModal` keeps a `variant` prop (`modal` | `page`).
+- **Inbox shows lead mail only:** `listInboxThreads` option `leadMailOnly` (driven by the workspace switch `inboxSettings.onlyLeadCorrespondence`, default on) hides email threads that no registered lead or partner is part of; notes, calls and meetings always stay. The Inbox API and the Today unread tile use it, so counts match. Nothing is deleted by this; turning the switch off shows everything again.
+- **Stricter matching (`lib/lead-mail-filter.ts`, `app/lib/lead-mail-filter-store.ts`):** shared platforms (google.com, facebook.com, linkedin.com, site builders...) are never a lead domain; automated senders (noreply, notifications, newsletter, billing, alerts...) never match on domain; a domain used by 3 or more leads is treated as a platform. Exact registered addresses still match. The cleanup tool in Sales Settings applies the same rules, so run **Preview cleanup** again.
+- **Lead next to each email:** every lead-linked thread row shows the lead (name, stage, contact) as a link to the lead in the pipeline.
+- **Tests:** matcher rules in `tests/lib/lead-mail-filter.test.ts`; Today/Inbox lead-only scope in `tests/lib/gmail-signature-today-unread.test.ts`.
+
 ## 2.4.438
 
 ### Fix: Style Audit Failure In 2.4.437

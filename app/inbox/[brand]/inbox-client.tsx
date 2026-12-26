@@ -1432,6 +1432,33 @@ export function InboxClient({
                       {t.subject}
                     </Text>
 
+                    {/* Linked lead: the CRM record this email belongs to (issue 396) */}
+                    {t.hasLead && t.leadId && t.leadName ? (
+                      <Group gap={4} wrap="nowrap" mb={4} onClick={(e) => e.stopPropagation()}>
+                        <IconBuilding size={12} color="var(--mantine-color-teal-7)" />
+                        <Text
+                          component={Link}
+                          href={`/sales/${brand}?leadId=${encodeURIComponent(t.leadId)}`}
+                          size="xs"
+                          fw={600}
+                          c="teal.8"
+                          truncate
+                          title={`Open lead: ${t.leadName}`}
+                          style={{ textDecoration: 'none' }}
+                        >
+                          {t.leadName}
+                        </Text>
+                        {t.leadStage && (
+                          <LabelTag tone="neutral" size="xs" label={t.leadStage.replace(/_/g, ' ')} />
+                        )}
+                        {t.contactName && t.contactName !== t.leadName && (
+                          <Text size="xs" c="dimmed" truncate>
+                            · {t.contactName}
+                          </Text>
+                        )}
+                      </Group>
+                    ) : null}
+
                     {/* First 2 Lines Snippet */}
                     <Text size="xs" c="dimmed" lineClamp={2} mb={6} style={{ lineHeight: 1.4 }}>
                       {t.snippet || 'No preview text'}

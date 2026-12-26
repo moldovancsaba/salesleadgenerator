@@ -143,6 +143,8 @@ export interface InboxListOptions {
   mailbox?: string;
   limit?: number;
   offset?: number;
+  // Issue 396: hide email threads that no registered lead or partner is part of.
+  leadMailOnly?: boolean;
 }
 
 let inboxIndexesEnsured = false;
@@ -954,6 +956,17 @@ export async function listInboxThreads(
 
   // 6. Filter by scope: strictly My Inbox (threads belonging to user's connected mailboxes or assigned leads)
   let scopedThreads = allThreads.filter((t) => t.isMyInbox);
+
+  // Issue 396: only email threads tied to a registered lead or partner (notes,
+  // calls and meetings are always lead activity and stay).
+  if (options.leadMailOnly) {
+    scopedThreads = scopedThreads.filter(
+      (t) =>
+        t.hasLead ||
+        t.isCrmLead ||
+        (t.lastMessageType !== 'email-inbound' && t.lastMessageType !== 'email-outbound')
+    );
+  }
 
   // Filter by specific mailbox if requested
   if (options.mailbox && options.mailbox !== 'all') {

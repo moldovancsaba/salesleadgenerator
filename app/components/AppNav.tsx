@@ -17,7 +17,6 @@ import { useTour } from './TourProvider';
 import { useNav } from './NavContext';
 import { TOUR_SELECTOR } from '../lib/tour/selectors';
 import { BrandLogo } from './BrandLogo';
-import { UserSettingsModal } from './UserSettingsModal';
 import { APP_VERSION } from '@/lib/release-notes-dates';
 
 // Persistent navigation surface mounted in the root layout so it is present
@@ -189,7 +188,6 @@ export function AppNavContent({ onClose }: { onClose?: () => void }) {
   // whenever it's a valid, accessible one (e.g. following a direct link),
   // so the switcher never silently disagrees with the page you're actually on.
   const [selectedBrand, setSelectedBrand] = useState<Brand | null>(null);
-  const [userSettingsOpen, setUserSettingsOpen] = useState(false);
   const [unreadInboxCount, setUnreadInboxCount] = useState<number>(0);
   const [hasNewRelease, setHasNewRelease] = useState(false);
 
@@ -655,12 +653,12 @@ export function AppNavContent({ onClose }: { onClose?: () => void }) {
 
           <Divider my="xs" />
           <NavLink
+            component={Link}
+            href={`/account/${effectiveBrand || 'sport-listing'}`}
             label="Email & Integrations"
             leftSection={<IconMail size={18} />}
-            onClick={() => {
-              handleLinkClick();
-              setUserSettingsOpen(true);
-            }}
+            active={pathname.startsWith('/account/')}
+            onClick={handleLinkClick}
           />
           <NavLink
             label={`Sign out${user.email ? ` (${user.email})` : ''}`}
@@ -683,11 +681,6 @@ export function AppNavContent({ onClose }: { onClose?: () => void }) {
               Version {APP_VERSION}
             </Text>
           </Group>
-          <UserSettingsModal
-            opened={userSettingsOpen}
-            onClose={() => setUserSettingsOpen(false)}
-            brand={effectiveBrand || 'sport-listing'}
-          />
         </>
       )}
     </Stack>

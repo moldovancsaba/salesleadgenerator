@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  isBulkSenderAddress,
   domainMatchesLead,
   emailDomain,
   hostFromUrl,
@@ -61,5 +62,25 @@ describe('lead mail filter (issue 394)', () => {
     expect(
       isLeadRelatedMessage(f, { participants: ['rep@seyuselfies.com', 'colleague@seyuselfies.com'] }, { ownMailboxes: ['rep@seyuselfies.com'], brand: 'seyu' })
     ).toBe(false);
+  });
+
+  it('never treats shared platforms as a lead domain (a lead whose website is a Google or social link)', () => {
+    expect(registrableLeadDomain('google.com')).toBe('');
+    expect(registrableLeadDomain('sites.google.com')).toBe('');
+    expect(registrableLeadDomain('facebook.com')).toBe('');
+    expect(registrableLeadDomain('someclub.wixsite.com')).toBe('');
+    expect(registrableLeadDomain('someclub.org')).toBe('someclub.org');
+  });
+
+  it('recognises automated senders and does not let them match on domain alone', () => {
+    for (const a of ['noreply@x.org', 'no-reply@x.org', 'do-not-reply@x.org', 'notifications@x.org', 'newsletter@x.org', 'billing@x.org']) {
+      expect(isBulkSenderAddress(a)).toBe(true);
+    }
+    expect(isBulkSenderAddress('maria@x.org')).toBe(false);
+    const f = filter();
+    expect(isLeadRelatedMessage(f, { participants: ['noreply@fcexample.org'] })).toBe(false);
+    // an exact registered address matches even when its name is role-style
+    const exact = filter({ knownEmails: new Set(['info@fcexample.org']) });
+    expect(isLeadRelatedMessage(exact, { participants: ['info@fcexample.org'] })).toBe(true);
   });
 });

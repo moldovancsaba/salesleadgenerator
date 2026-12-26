@@ -578,9 +578,11 @@ describe('CRM Today Execution Queue Integration Tests', () => {
     expect(view.dealsNeedingAttention[0].entityName).toBe('Bot Enriched But Sales Untouched FC');
     expect(view.dealsNeedingAttention[0].daysOverdueOrInactive).toBe(20);
 
-    // Unread inbox threads are populated and CRM-matched lead replies sort ahead of generic unread mail
-    expect(view.inboxSummary?.unreadConversations).toBe(2);
+    // Issue 396: only mail tied to a registered lead or partner counts (workspace default), so the
+    // generic unread thread is excluded and the CRM-matched lead reply is the only one.
+    expect(view.inboxSummary?.unreadConversations).toBe(1);
     expect(view.inboxSummary?.unreadCrmConversations).toBe(1);
+    expect(view.inboxSummary?.unreadThreads).toHaveLength(1);
     expect(view.inboxSummary?.unreadThreads?.[0]).toMatchObject({
       threadId: 'thread_crm_1',
       isCrmLead: true,
