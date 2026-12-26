@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.441
+
+### Feature: Contact List Matching Engine (Issue 399)
+
+- **Why:** first deliverable of the Contact Lists as a Source workflow (parent issue 398) — normalize, deduplicate, and match incoming contact-list rows against existing workspace leads without touching the database.
+- **Change (`lib/contact-list-match.ts`):** added pure matching engine reusing `normalizeEmail`, `normalizePhone`, `toNameCase`, `extractRegistrableDomain`, `registrableLeadDomain`, `isBulkSenderAddress`, `MAX_LEADS_PER_DOMAIN`, `normalizeForMatch`, and `similarity`. Matches people by exact non-role email → E.164 phone → canonical LinkedIn URL, role addresses to organizations, organizations by unique registrable domain (excluding shared platforms, free-mail providers, and domains shared by 3+ leads), and fuzzy company names as `possible_match`. Flags ambiguous matches instead of guessing, and reports in-file field conflicts.
+- **Docs & Tests:** added `docs/CONTACT_LISTS.md` and `tests/lib/contact-list-match.test.ts`.
+
 ## 2.4.440
 
 ### Feature: Clean Unrelated Synced Mail In Every Workspace At Once (Issue 397)

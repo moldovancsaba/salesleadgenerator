@@ -1,0 +1,38 @@
+# Contact Lists as a Source
+
+Reference documentation for the staged contact-list import workflow (parent issue #398, deliverables #399–#407).
+
+## Goals
+1. **Update existing contacts** safely with preview, verified-field protection, field provenance (`list_import`), and per-import revert.
+2. **Find new fitting leads** using per-workspace `fitCriteria` in Sales Settings, staged in a review queue with one-click approval into `DISCOVERED`.
+3. **Scale** to vCard (`.vcf`), paginated Google Contacts bulk imports, and scheduled research-agent seeding.
+
+## Architecture
+
+### Phase 1 — Matching Engine (`lib/contact-list-match.ts`, issue #399)
+A pure, database-free module that normalizes incoming rows, deduplicates within a file, and matches against existing workspace leads.
+
+**Normalization**
+- Emails: lower-cased and trimmed; `secondaryEmail` cleared if identical to primary.
+- Phones: E.164 via `normalizePhone`; fragments shorter than 7 digits are discarded.
+- LinkedIn: canonical `https://www.linkedin.com/...` URL with query/hash/trailing slash stripped.
+- Domains: registrable root domain (eTLD+1) excluding free-mail providers and shared platforms.
+- Names: Title Case via `toNameCase`.
+
+**Role Addresses**
+- Generic addresses (`info@`, `sales@`, `contact@`, `office@`, `support@`, etc., plus `isBulkSenderAddress`) never establish a person identity. They match at the organization level instead (`update_org`).
+
+**In-File Deduplication**
+- Person rows collapse on non-role `email`, E.164 `phone`, or canonical personal `linkedin`.
+- Org-only rows collapse on registrable `companyDomain` or normalized `company` name.
+- Missing fields merge from later duplicates; disagreeing non-empty values are recorded in `conflicts[]` and never silently dropped.
+
+**Match Order**
+1. **Person match:** exact non-role `email` (primary or secondary) → exact E.164 `phone` → exact canonical `linkedin`.
+   - 1 hit → `update_person`.
+   - 2+ hits → `ambiguous` (never guessed).
+2. **Organization match:** exact registrable domain (excluding domains shared by 3+ leads) → fuzzy company name (`similarity >= 0.86`).
+   - 1 domain hit → `add_person_to_org` (when row has person identity) or `update_org`.
+   - 2 domain hits → `ambiguous`.
+   - Fuzzy name hit → `possible_match` (requires manual review).
+3. **Otherwise:** `new`.

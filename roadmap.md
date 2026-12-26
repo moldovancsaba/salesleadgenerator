@@ -37,8 +37,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | # | Title | Priority | Notes |
 |---|---|---|---|
 | [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | Parent of #399-#407. Design and owner decisions recorded in the issue. |
-| [#399](https://github.com/moldovancsaba/salesleadgenerator/issues/399) | feat(contact-lists): matching engine | priority: p2 | Phase 1.1, no dependencies. Todo (NEXT). |
-| [#400](https://github.com/moldovancsaba/salesleadgenerator/issues/400) | feat(contact-lists): staging store and API | priority: p2 | Phase 1.2, depends on #399. |
+| [#400](https://github.com/moldovancsaba/salesleadgenerator/issues/400) | feat(contact-lists): staging store and API | priority: p2 | Phase 1.2, unblocked after #399. Todo (NEXT). |
 | [#401](https://github.com/moldovancsaba/salesleadgenerator/issues/401) | feat(contact-lists): apply engine, provenance, revert | priority: p2 | Phase 1.3, depends on #399 and #400. |
 | [#402](https://github.com/moldovancsaba/salesleadgenerator/issues/402) | feat(contact-lists): import wizard page | priority: p2 | Phase 1.4, depends on #400 and #401. |
 | [#403](https://github.com/moldovancsaba/salesleadgenerator/issues/403) | feat(sales-settings): fit criteria per workspace | priority: p2 | Phase 2.1, can run in parallel with Phase 1. |
@@ -52,6 +51,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#399](https://github.com/moldovancsaba/salesleadgenerator/issues/399) | feat(contact-lists): matching engine | Shipped to `main` in 2.4.441: pure matching engine (`lib/contact-list-match.ts`) with normalization, in-file dedupe & conflict reporting, role-address handling, shared-domain exclusion, ambiguous-match protection, `docs/CONTACT_LISTS.md`, and unit tests. |
 | [#397](https://github.com/moldovancsaba/salesleadgenerator/issues/397) | feat(admin): clean unrelated synced mail in every workspace at once | Shipped to `main` in 2.4.440: `POST /api/admin/inbox-cleanup-all` and an Admin -> Operations card (preview all workspaces with per-mailbox breakdown, then confirmed delete). |
 | [#396](https://github.com/moldovancsaba/salesleadgenerator/issues/396) | feat(inbox): account page, lead-only Inbox view, stricter lead matching, lead on each email | Shipped to `main` in 2.4.439: `/account/[brand]` replaces the modal, `leadMailOnly` Inbox and Today scope, shared-platform / automated-sender / shared-domain rules, linked lead shown on every email row. |
 | [#395](https://github.com/moldovancsaba/salesleadgenerator/issues/395) | feat(inbox,sync): full mail history of every registered lead | Shipped to `main` in 2.4.437: every sync run pulls the whole mail history (any date) for the next 10 unchecked lead addresses per connection (Gmail search / Graph `participants:`), cursor untouched. |
