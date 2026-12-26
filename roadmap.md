@@ -36,6 +36,16 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
+| [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | Parent of #399-#407. Design and owner decisions recorded in the issue. |
+| [#399](https://github.com/moldovancsaba/salesleadgenerator/issues/399) | feat(contact-lists): matching engine | priority: p2 | Phase 1.1, no dependencies. Todo (NEXT). |
+| [#400](https://github.com/moldovancsaba/salesleadgenerator/issues/400) | feat(contact-lists): staging store and API | priority: p2 | Phase 1.2, depends on #399. |
+| [#401](https://github.com/moldovancsaba/salesleadgenerator/issues/401) | feat(contact-lists): apply engine, provenance, revert | priority: p2 | Phase 1.3, depends on #399 and #400. |
+| [#402](https://github.com/moldovancsaba/salesleadgenerator/issues/402) | feat(contact-lists): import wizard page | priority: p2 | Phase 1.4, depends on #400 and #401. |
+| [#403](https://github.com/moldovancsaba/salesleadgenerator/issues/403) | feat(sales-settings): fit criteria per workspace | priority: p2 | Phase 2.1, can run in parallel with Phase 1. |
+| [#404](https://github.com/moldovancsaba/salesleadgenerator/issues/404) | feat(contact-lists): fit scoring, review queue, approval | priority: p2 | Phase 2.2, depends on #399, #400, #403. |
+| [#405](https://github.com/moldovancsaba/salesleadgenerator/issues/405) | feat(contact-lists): vCard support | priority: p3 | Phase 3. |
+| [#406](https://github.com/moldovancsaba/salesleadgenerator/issues/406) | feat(contact-lists): Google Contacts bulk | priority: p3 | Phase 3. |
+| [#407](https://github.com/moldovancsaba/salesleadgenerator/issues/407) | feat(contact-lists): research-agent seeds and scheduled re-runs | priority: p3 | Phase 3. |
 | [#345](https://github.com/moldovancsaba/salesleadgenerator/issues/345) | feat(wallet): provision Google Wallet issuer credentials and verify live Android save flow | priority: p3 | JWT signer built and tested (`lib/google-wallet.ts`); waiting on owner `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY` in Vercel Production + Android test. Manual Project #56 board placement logged in `docs/PROJECT_BOARD_MOVEMENT_LOG.md`. |
 
 ## Recently closed (context)
