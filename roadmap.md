@@ -36,9 +36,8 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-| [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | Parent of #399-#407. Design and owner decisions recorded in the issue. |
-| [#402](https://github.com/moldovancsaba/salesleadgenerator/issues/402) | feat(contact-lists): import wizard page | priority: p2 | Phase 1.4, unblocked after #400 and #401. Todo (NEXT). |
-| [#403](https://github.com/moldovancsaba/salesleadgenerator/issues/403) | feat(sales-settings): fit criteria per workspace | priority: p2 | Phase 2.1, can run in parallel with Phase 1. |
+| [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | Parent of #399-#407. Phase 1 complete in 2.4.444. |
+| [#403](https://github.com/moldovancsaba/salesleadgenerator/issues/403) | feat(sales-settings): fit criteria per workspace | priority: p2 | Phase 2.1, next up. |
 | [#404](https://github.com/moldovancsaba/salesleadgenerator/issues/404) | feat(contact-lists): fit scoring, review queue, approval | priority: p2 | Phase 2.2, depends on #399, #400, #403. |
 | [#405](https://github.com/moldovancsaba/salesleadgenerator/issues/405) | feat(contact-lists): vCard support | priority: p3 | Phase 3. |
 | [#406](https://github.com/moldovancsaba/salesleadgenerator/issues/406) | feat(contact-lists): Google Contacts bulk | priority: p3 | Phase 3. |
@@ -49,6 +48,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#402](https://github.com/moldovancsaba/salesleadgenerator/issues/402) | feat(contact-lists): import wizard page | Shipped to `main` in 2.4.444: `/contacts/[brand]/lists` and `/contacts/[brand]/lists/[id]` full-page wizard (upload, auto-map, chunked staging, KPI summary, policy controls, diff preview, apply, revert, delete) + Contact Lists button on `/contacts/[brand]`. |
 | [#401](https://github.com/moldovancsaba/salesleadgenerator/issues/401) | feat(contact-lists): apply engine, provenance, revert | Shipped to `main` in 2.4.443: `list_import` provenance method, dry-run diff planner, durable `contact_list_changes` revert log, `POST /apply` and `POST /revert` routes, unit + integration tests. |
 | [#400](https://github.com/moldovancsaba/salesleadgenerator/issues/400) | feat(contact-lists): staging store and API | Shipped to `main` in 2.4.442: `contact_lists` and `contact_list_rows` collections, idempotent chunked staging routes, pagination, brand/tenant isolation, and integration tests. |
 | [#399](https://github.com/moldovancsaba/salesleadgenerator/issues/399) | feat(contact-lists): matching engine | Shipped to `main` in 2.4.441: pure matching engine (`lib/contact-list-match.ts`) with normalization, in-file dedupe & conflict reporting, role-address handling, shared-domain exclusion, ambiguous-match protection, `docs/CONTACT_LISTS.md`, and unit tests. |

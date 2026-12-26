@@ -348,6 +348,15 @@ export function ContactsClient({ brand, label }: Props) {
           </div>
           <Group gap="xs" wrap="wrap">
             <Button
+              component={Link}
+              href={`/contacts/${encodeURIComponent(brand)}/lists`}
+              variant="light"
+              color="teal"
+              size="xs"
+            >
+              Contact Lists
+            </Button>
+            <Button
               variant="light"
               color="indigo"
               size="xs"

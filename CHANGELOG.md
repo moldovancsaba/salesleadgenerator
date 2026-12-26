@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.444
+
+### Feature: Contact List Import Wizard Pages (Issue 402)
+
+- **Why:** give users a full-page workflow to upload contact lists, map columns, preview exact diffs, choose the update policy per import, apply changes, revert, or delete.
+- **Change (`lib/contact-list-columns.ts`):** auto-maps Apollo, HubSpot, Salesforce, Pipedrive, Google Contacts, and generic CSV/TSV headers to contact-list fields without reusing a column twice.
+- **Pages:** `/contacts/[brand]/lists` (`contact-lists-client.tsx`) for upload, mapping, chunked staging, and import history; `/contacts/[brand]/lists/[id]` (`contact-list-detail-client.tsx`) for match summary KPIs, update policy (`fill_blanks` vs `overwrite`, `protectVerified`, `allowAddPersonToOrg`), before/after diff preview, apply, revert, and delete. Added **Contact Lists** entry button in `/contacts/[brand]`.
+- **Tests:** `tests/lib/contact-list-columns.test.ts`.
+
 ## 2.4.443
 
 ### Feature: Contact List Apply Engine, Provenance, And Revert (Issue 401)

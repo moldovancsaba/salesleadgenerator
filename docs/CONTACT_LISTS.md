@@ -54,3 +54,9 @@ Uploaded contact lists are staged before any lead record is modified:
 - Update policy: `mode: 'fill_blanks'` (default) or `'overwrite'`, `protectVerified: true` (default — skips fields verified by any method other than `ai_generated` or `list_import`), `allowAddPersonToOrg: true`.
 - Every real apply writes durable records to `contact_list_changes` (no TTL).
 - `POST /api/contact-lists/[id]/revert` restores only fields whose current value still matches `after`, removes added contacts if unchanged, and reports skipped fields edited after import.
+
+### Phase 1 — Import Wizard Pages (`/contacts/[brand]/lists`, issue #402)
+- Full-page workflow (no modal):
+  - `/contacts/[brand]/lists`: CSV/TSV upload, auto-mapped column dropdowns (`lib/contact-list-columns.ts`), 3-row sample preview, chunked upload progress, and import history table.
+  - `/contacts/[brand]/lists/[id]`: match summary KPI tiles, update policy controls (`fill_blanks` default vs `overwrite`, `protectVerified` default on, `allowAddPersonToOrg`), before/after diff table, **Apply**, **Revert**, and **Delete**.
+- Linked from `/contacts/[brand]` via the **Contact Lists** button.
