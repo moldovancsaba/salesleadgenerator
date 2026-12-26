@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.437
+
+### Feature: Full Mail History For Every Registered Lead (Issue #395)
+
+- **Why:** every card, including Discovery cards, is a lead, and all mail with them, even from the past, must be in the Inbox. The sync only reads forward from a cursor (30 days on first run) and, since 2.4.435, drops mail from addresses not yet registered, so a lead registered later never received its earlier mail.
+- **Change (`lib/lead-mail-history.ts`, `app/lib/gmail-sync-store.ts`, `app/lib/outlook-sync-store.ts`, `app/lib/lead-mail-filter-store.ts`):** each sync run takes the next 10 registered lead addresses not yet checked on the connection (`mail_history_checks`) and pulls their whole mail history regardless of date: Gmail `{from: to: cc:}` search, Outlook Graph `$search participants:`. Same ingestion pipeline (dedupe, lead matching, historical flag so old mail never stops a running sequence). The forward cursor is never moved. New leads and contacts are picked up automatically; large lead lists converge over several hourly runs.
+- **Limits:** a batch is capped at 400 messages; a lead with no stored email address cannot be matched.
+- **Tests:** `tests/lib/lead-mail-history.test.ts`, Gmail and Outlook history-mode tests.
+
 ## 2.4.436
 
 ### Feature: Cleanup Of Unrelated Synced Mail From Sales Settings (Issue #394)

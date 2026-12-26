@@ -29,7 +29,8 @@ import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { syncGmailConnectionSignatures } from '../../lib/gmail-signature';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
 import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
-import { buildLeadMailFilter, isLeadMailFilterEnabled } from './lead-mail-filter-store';
+import { buildLeadMailFilter, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked } from './lead-mail-filter-store';
+import { buildGmailHistoryQuery, pickHistoryBatch } from '../../lib/lead-mail-history';
 
 export const GMAIL_SYNC_CURSORS_COLLECTION = 'gmailSyncCursors';
 
@@ -37,6 +38,7 @@ const FIRST_SYNC_WINDOW_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const MAX_LIST_PAGE_SIZE = 250;
 const MAX_LIST_PAGES_PER_POLL = 10; // up to 2,500 message IDs inspected chronologically per poll
 const MAX_MESSAGES_PER_POLL = 150;
+const MAX_HISTORY_MESSAGES_PER_BATCH = 400;
 const SIGNATURE_REFRESH_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 const STALE_SYNC_THRESHOLD_MS = 2 * 60 * 60 * 1000; // 2 hours
 const CROSS_SOURCE_MATCH_WINDOW_MS = 2 * 60 * 1000; // ±2 minutes
@@ -133,15 +135,22 @@ async function fetchGmailProfile(token: string): Promise<{ emailAddress: string 
 
 async function listMessageIds(
   token: string,
-  sinceMs: number
+  sinceMs: number,
+  historyQuery?: string
 ): Promise<{ ids: string[]; truncated: boolean; apiFailed: boolean }> {
   const collected: string[] = [];
   let pageToken: string | undefined;
   let hasMoreAfterMaxPages = false;
+  const cap = historyQuery ? MAX_HISTORY_MESSAGES_PER_BATCH : MAX_MESSAGES_PER_POLL;
 
   for (let page = 0; page < MAX_LIST_PAGES_PER_POLL; page++) {
     const url = new URL(`${GMAIL_API_BASE}/messages`);
-    url.searchParams.set('q', `after:${Math.floor(sinceMs / 1000)} -in:spam -in:trash -in:drafts`);
+    url.searchParams.set(
+      'q',
+      historyQuery
+        ? `${historyQuery} -in:spam -in:trash -in:drafts`
+        : `after:${Math.floor(sinceMs / 1000)} -in:spam -in:trash -in:drafts`
+    );
     url.searchParams.set('maxResults', String(MAX_LIST_PAGE_SIZE));
     if (pageToken) {
       url.searchParams.set('pageToken', pageToken);
@@ -173,8 +182,8 @@ async function listMessageIds(
   // Gmail messages.list returns newest-first. Reverse into chronological oldest-to-newest order
   // so bounded batches advance the cursor cleanly from the prior sync point without skipping older gaps.
   collected.reverse();
-  const truncated = hasMoreAfterMaxPages || collected.length > MAX_MESSAGES_PER_POLL;
-  const ids = collected.slice(0, MAX_MESSAGES_PER_POLL);
+  const truncated = hasMoreAfterMaxPages || collected.length > cap;
+  const ids = collected.slice(0, cap);
   return { ids, truncated, apiFailed: false };
 }
 
@@ -251,7 +260,7 @@ export async function pollSingleGmailConnection(
   tenantId: string,
   brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
   knownEmails: Set<string>,
-  options: { forceSignatureSync?: boolean; leadMailFilter?: LeadMailFilter } = {}
+  options: { forceSignatureSync?: boolean; leadMailFilter?: LeadMailFilter; historyAddresses?: string[] } = {}
 ): Promise<GmailPollResult> {
   await ensureGmailSyncCursorIndexes(db);
   await ensureActivityLogIndexes(db);
@@ -285,7 +294,7 @@ export async function pollSingleGmailConnection(
   }
 
   // Keep user sendAs signatures current automatically so compose/preview never stales
-  if (connection.userId) {
+  if (connection.userId && !options.historyAddresses) {
     const sigAgeMs = connection.signatureSyncedAt
       ? Date.now() - new Date(connection.signatureSyncedAt).getTime()
       : Number.POSITIVE_INFINITY;
@@ -331,7 +340,14 @@ export async function pollSingleGmailConnection(
     ? new Date(cursorDoc.lastSyncedAt).getTime()
     : Date.now() - FIRST_SYNC_WINDOW_MS;
 
-  const listed = await listMessageIds(token, windowStartMs);
+  const listed = await listMessageIds(
+    token,
+    windowStartMs,
+    options.historyAddresses ? buildGmailHistoryQuery(options.historyAddresses) : undefined
+  );
+  if (listed.apiFailed && options.historyAddresses) {
+    return { ingested: 0, skipped: 0, failure: 'gmail_history_list_failed' };
+  }
   if (listed.apiFailed) {
     await db
       .collection(GMAIL_SYNC_CURSORS_COLLECTION)
@@ -581,6 +597,9 @@ export async function pollSingleGmailConnection(
     }
   }
 
+  // History pulls never move the forward-sync cursor.
+  if (options.historyAddresses) return { ingested, skipped };
+
   // Cursor is only committed after the full batch succeeds — an aborted/
   // failed run leaves the prior cursor intact, so the next run safely
   // re-covers the same window rather than skipping it (issue #216 §11/§15).
@@ -607,6 +626,28 @@ export async function pollSingleGmailConnection(
   );
 
   return { ingested, skipped };
+}
+
+// Issue #395: pulls the full mail history (any date) for one batch of
+// registered lead addresses that have not been checked yet on this connection.
+async function runGmailHistoryBackfill(
+  db: Db,
+  connection: IntegrationConnection,
+  brand: Brand,
+  tenantId: string,
+  brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
+  knownEmails: Set<string>,
+  leadMailFilter?: LeadMailFilter
+): Promise<GmailPollResult> {
+  const checked = await loadCheckedHistoryAddresses(db, connection.id, brand);
+  const batch = pickHistoryBatch(knownEmails, checked);
+  if (batch.length === 0) return { ingested: 0, skipped: 0 };
+  const res = await pollSingleGmailConnection(db, connection, brand, tenantId, brandConfig, knownEmails, {
+    historyAddresses: batch,
+    leadMailFilter,
+  });
+  if (!res.failure) await markHistoryAddressesChecked(db, connection.id, brand, batch);
+  return res;
 }
 
 async function collectKnownBrandEmails(
@@ -855,6 +896,13 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
       totalIngested += res.ingested;
       totalSkipped += res.skipped;
       if (res.failure) failureReasons.push(res.failure);
+      try {
+        const hist = await runGmailHistoryBackfill(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, leadMailFilter);
+        totalIngested += hist.ingested;
+        totalSkipped += hist.skipped;
+      } catch (histErr) {
+        console.error('[gmail-sync-store] lead history backfill failed', histErr);
+      }
     } catch (err: any) {
       failureReasons.push(err?.message || 'connection_poll_failed');
     }
@@ -920,6 +968,13 @@ export async function pollUserGmail(
         totalIngested += res.ingested;
         totalSkipped += res.skipped;
         if (res.failure) failureReasons.push(res.failure);
+        try {
+          const hist = await runGmailHistoryBackfill(db, connection, b as Brand, tenantId, brandConfig, knownEmails, leadMailFilter);
+          totalIngested += hist.ingested;
+          totalSkipped += hist.skipped;
+        } catch (histErr) {
+          console.error('[gmail-sync-store] lead history backfill failed', histErr);
+        }
       } catch (err: any) {
         failureReasons.push(err?.message || 'connection_poll_failed');
       }

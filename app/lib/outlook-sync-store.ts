@@ -35,7 +35,8 @@ import {
 import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
 import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
-import { buildLeadMailFilter, isLeadMailFilterEnabled } from './lead-mail-filter-store';
+import { buildLeadMailFilter, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked } from './lead-mail-filter-store';
+import { buildOutlookHistorySearch, pickHistoryBatch } from '../../lib/lead-mail-history';
 import {
   GMAIL_SYNC_CURSORS_COLLECTION,
   ensureGmailSyncCursorIndexes,
@@ -88,16 +89,24 @@ async function fetchOutlookProfile(token: string): Promise<{ emailAddress: strin
 
 async function listOutlookMessages(
   token: string,
-  sinceMs: number
+  sinceMs: number,
+  historySearch?: string
 ): Promise<{ messages: GraphMessageItem[]; truncated: boolean; apiFailed: boolean }> {
   // Exchange Online Graph API requires $orderby properties to match $filter properties in order
   // to avoid ErrorInvalidUrlQueryFilter / InefficientFilter. Filtering strictly on receivedDateTime
   // with $orderby=receivedDateTime asc is natively indexed; drafts are skipped in memory below.
   const sinceIso = new Date(Math.max(0, sinceMs)).toISOString();
   const url = new URL(`${GRAPH_API_BASE}/messages`);
-  url.searchParams.set('$filter', `receivedDateTime ge ${sinceIso}`);
-  url.searchParams.set('$orderby', 'receivedDateTime asc');
-  url.searchParams.set('$top', String(MAX_MESSAGES_PER_POLL));
+  if (historySearch) {
+    // Issue #395: KQL participant search over the whole mailbox. Graph does not
+    // allow $filter or $orderby together with $search.
+    url.searchParams.set('$search', historySearch);
+    url.searchParams.set('$top', '100');
+  } else {
+    url.searchParams.set('$filter', `receivedDateTime ge ${sinceIso}`);
+    url.searchParams.set('$orderby', 'receivedDateTime asc');
+    url.searchParams.set('$top', String(MAX_MESSAGES_PER_POLL));
+  }
   url.searchParams.set(
     '$select',
     'id,conversationId,internetMessageId,subject,bodyPreview,body,from,toRecipients,ccRecipients,receivedDateTime,sentDateTime,isRead,isDraft,hasAttachments'
@@ -171,7 +180,7 @@ export async function pollSingleOutlookConnection(
   tenantId: string,
   brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
   knownEmails: Set<string>,
-  options: { leadMailFilter?: LeadMailFilter } = {}
+  options: { leadMailFilter?: LeadMailFilter; historyAddresses?: string[] } = {}
 ): Promise<GmailPollResult> {
   await ensureGmailSyncCursorIndexes(db);
   await ensureActivityLogIndexes(db);
@@ -240,7 +249,14 @@ export async function pollSingleOutlookConnection(
     ? new Date(cursorDoc.lastSyncedAt).getTime()
     : Date.now() - FIRST_SYNC_WINDOW_MS;
 
-  const listed = await listOutlookMessages(token, windowStartMs);
+  const listed = await listOutlookMessages(
+    token,
+    windowStartMs,
+    options.historyAddresses ? buildOutlookHistorySearch(options.historyAddresses) : undefined
+  );
+  if (listed.apiFailed && options.historyAddresses) {
+    return { ingested: 0, skipped: 0, failure: 'outlook_history_list_failed' };
+  }
   if (listed.apiFailed) {
     await db
       .collection(GMAIL_SYNC_CURSORS_COLLECTION)
@@ -509,6 +525,9 @@ export async function pollSingleOutlookConnection(
     }
   }
 
+  // History pulls never move the forward-sync cursor.
+  if (options.historyAddresses) return { ingested, skipped };
+
   const now = new Date().toISOString();
   const nextCursorMs = listed.truncated
     ? Math.max(newestSeenMs, windowStartMs)
@@ -552,6 +571,28 @@ function parseAddressList(value: string | undefined): string[] {
     }
   }
   return emails;
+}
+
+// Issue #395: full mail history (any date) for one batch of registered lead
+// addresses not yet checked on this connection.
+async function runOutlookHistoryBackfill(
+  db: Db,
+  connection: IntegrationConnection,
+  brand: Brand,
+  tenantId: string,
+  brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
+  knownEmails: Set<string>,
+  leadMailFilter?: LeadMailFilter
+): Promise<GmailPollResult> {
+  const checked = await loadCheckedHistoryAddresses(db, connection.id, brand);
+  const batch = pickHistoryBatch(knownEmails, checked);
+  if (batch.length === 0) return { ingested: 0, skipped: 0 };
+  const res = await pollSingleOutlookConnection(db, connection, brand, tenantId, brandConfig, knownEmails, {
+    historyAddresses: batch,
+    leadMailFilter,
+  });
+  if (!res.failure) await markHistoryAddressesChecked(db, connection.id, brand, batch);
+  return res;
 }
 
 async function collectKnownBrandEmails(
@@ -696,6 +737,13 @@ export async function pollOutlookForBrand(
       totalIngested += res.ingested;
       totalSkipped += res.skipped;
       if (res.failure) failureReasons.push(res.failure);
+      try {
+        const hist = await runOutlookHistoryBackfill(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, leadMailFilter);
+        totalIngested += hist.ingested;
+        totalSkipped += hist.skipped;
+      } catch (histErr) {
+        console.error('[outlook-sync-store] lead history backfill failed', histErr);
+      }
     } catch (err: any) {
       failureReasons.push(err?.message || 'connection_poll_failed');
     }
@@ -764,6 +812,13 @@ export async function pollUserOutlook(
         totalIngested += res.ingested;
         totalSkipped += res.skipped;
         if (res.failure) failureReasons.push(res.failure);
+        try {
+          const hist = await runOutlookHistoryBackfill(db, connection, b as Brand, tenantId, brandConfig, knownEmails, leadMailFilter);
+          totalIngested += hist.ingested;
+          totalSkipped += hist.skipped;
+        } catch (histErr) {
+          console.error('[outlook-sync-store] lead history backfill failed', histErr);
+        }
       } catch (err: any) {
         failureReasons.push(err?.message || 'connection_poll_failed');
       }

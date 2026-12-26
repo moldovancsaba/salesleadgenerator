@@ -8,6 +8,39 @@ import {
   type LeadMailFilter,
 } from '../../lib/lead-mail-filter';
 
+export const MAIL_HISTORY_CHECKS_COLLECTION = 'mail_history_checks';
+
+// Issue #395: which lead addresses have already had their full mail history
+// pulled for a connection + workspace. A newly registered address is simply
+// not in this set yet, so it is picked up on the next sync.
+export async function loadCheckedHistoryAddresses(db: Db, connectionId: string, brand: string): Promise<Set<string>> {
+  try {
+    const docs = await db
+      .collection(MAIL_HISTORY_CHECKS_COLLECTION)
+      .find({ connectionId, brand }, { projection: { email: 1 } })
+      .toArray();
+    return new Set(docs.map((d: any) => String(d.email)));
+  } catch {
+    return new Set();
+  }
+}
+
+export async function markHistoryAddressesChecked(db: Db, connectionId: string, brand: string, emails: string[]): Promise<void> {
+  if (emails.length === 0) return;
+  const col = db.collection(MAIL_HISTORY_CHECKS_COLLECTION);
+  const now = new Date().toISOString();
+  try {
+    await col.createIndex({ connectionId: 1, brand: 1, email: 1 }, { unique: true });
+  } catch {
+    // index creation is best effort
+  }
+  for (const email of emails) {
+    await col
+      .updateOne({ connectionId, brand, email }, { $set: { checkedAt: now } }, { upsert: true })
+      .catch(() => {});
+  }
+}
+
 // Issue #394 — per-workspace switch, stored with the other inbox policy flags
 // in company_settings.inboxSettings. Default ON: only mail tied to a
 // registered lead or partner is kept. Only an explicit `false` turns it off.

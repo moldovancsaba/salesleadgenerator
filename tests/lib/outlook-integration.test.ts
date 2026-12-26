@@ -446,6 +446,66 @@ describe('Microsoft 365 / Outlook native mailbox integration (issue 388)', () =>
     expect(db.store.activityLog).toHaveLength(1);
   });
 
+  it('Outlook history mode searches by lead participant, ingests old mail and leaves the cursor alone (issue 395)', async () => {
+    const conn: any = {
+      id: 'intconn_ms_hist',
+      brand: 'seyu',
+      tenantId: 'default',
+      provider: 'outlook',
+      authMethod: 'oauth2',
+      encryptedCredentials: encryptCredentials({ accessToken: 'valid-graph-token', refreshToken: 'r' }),
+      accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      connectedBy: 'rep-1',
+      connectedAt: new Date().toISOString(),
+      status: 'active',
+      updatedAt: new Date().toISOString(),
+      userId: 'rep-1',
+      userEmail: 'rep@clientcorp.com',
+    };
+    const db = createInMemoryDb({ seyu_leads: [], activityLog: [], gmailSyncCursors: [] });
+    let seenUrl = '';
+    global.fetch = vi.fn(async (input: any) => {
+      seenUrl = typeof input === 'string' ? input : input.url;
+      return new Response(
+        JSON.stringify({
+          value: [
+            {
+              id: 'msg-old-1',
+              isDraft: false,
+              conversationId: 'conv-old',
+              internetMessageId: '<old-9@fcexample.org>',
+              receivedDateTime: '2025-02-01T10:00:00Z',
+              subject: 'Earlier talks',
+              body: { contentType: 'text', content: 'From last year' },
+              from: { emailAddress: { address: 'commercial@fcexample.org' } },
+              toRecipients: [{ emailAddress: { address: 'rep@clientcorp.com' } }],
+              hasAttachments: false,
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    }) as any;
+
+    const known = new Set(['commercial@fcexample.org']);
+    const res = await pollSingleOutlookConnection(
+      db,
+      conn,
+      'seyu',
+      'default',
+      { key: 'seyu', label: 'Seyu', dbCollection: 'seyu_leads' } as any,
+      known,
+      { historyAddresses: ['commercial@fcexample.org'] }
+    );
+    expect(res.ingested).toBe(1);
+    const parsed = new URL(seenUrl);
+    expect(parsed.searchParams.get('$search')).toBe('"participants:commercial@fcexample.org"');
+    expect(parsed.searchParams.get('$filter')).toBeNull();
+    expect(parsed.searchParams.get('$orderby')).toBeNull();
+    expect(db.store.activityLog).toHaveLength(1);
+    expect(db.store.gmailSyncCursors).toHaveLength(0);
+  });
+
   it('lists Outlook Drafts matched to CRM leads and sends + deletes the draft idempotently', async () => {
     const conn: any = {
       id: 'intconn_ms_drafts',

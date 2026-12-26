@@ -364,6 +364,64 @@ describe('Gmail Sync Store (Issue 216 & 249)', () => {
     }
   });
 
+  it('history mode lists by lead address with no date limit and never moves the sync cursor (issue 395)', async () => {
+    const originalFetch = global.fetch;
+    const listUrls: string[] = [];
+    global.fetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/messages?')) {
+        listUrls.push(url);
+        return new Response(JSON.stringify({ messages: [{ id: 'old-1' }] }), { status: 200 });
+      }
+      if (url.includes('/messages/old-1?format=metadata')) {
+        return new Response(
+          JSON.stringify({
+            id: 'old-1',
+            threadId: 'th-old-1',
+            labelIds: ['INBOX'],
+            payload: {
+              headers: [
+                { name: 'From', value: 'lead.decision@prospect.com' },
+                { name: 'To', value: 'rep.jane@example.com' },
+                { name: 'Subject', value: 'Last year thread' },
+                { name: 'Date', value: '2025-03-02T09:00:00Z' },
+                { name: 'Message-ID', value: '<old-1@prospect.com>' },
+              ],
+            },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/messages/old-1?format=full')) {
+        return new Response(
+          JSON.stringify({ payload: { mimeType: 'text/plain', body: { data: Buffer.from('old body').toString('base64') } } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+
+    try {
+      const knownEmails = new Set(['lead.decision@prospect.com']);
+      const result = await pollSingleGmailConnection(
+        mockDb,
+        sampleConnection,
+        'cogmap' as any,
+        'default',
+        sampleBrandConfig as any,
+        knownEmails,
+        { historyAddresses: ['lead.decision@prospect.com'] }
+      );
+      expect(result.ingested).toBe(1);
+      expect(decodeURIComponent(listUrls[0])).toContain('from:lead.decision@prospect.com');
+      expect(decodeURIComponent(listUrls[0])).not.toContain('after:');
+      expect(activityLogs[0].createdAt.toISOString()).toBe('2025-03-02T09:00:00.000Z');
+      // history mode leaves the forward cursor untouched
+      expect(cursors.length).toBe(0);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   it('stops active cadence sequence when an inbound prospect reply is received', async () => {
     const { ObjectId } = await import('mongodb');
     const leadId = new ObjectId();
