@@ -6,9 +6,16 @@ import { resolveLoginDestination, upsertUserSeen, type SsoUserAccessRecord } fro
 import { getAllBrandConfigs } from '@/app/lib/brand';
 
 function clearOauthCookies(response: NextResponse) {
-  response.cookies.delete('sso_oauth_state');
-  response.cookies.delete('sso_code_verifier');
-  response.cookies.delete('sso_return_to');
+  const opts = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    path: '/',
+    maxAge: 0,
+  };
+  response.cookies.set('sso_oauth_state', '', opts);
+  response.cookies.set('sso_code_verifier', '', opts);
+  response.cookies.set('sso_return_to', '', opts);
 }
 
 export async function GET(request: NextRequest) {

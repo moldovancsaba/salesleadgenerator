@@ -1,5 +1,12 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.449
+
+### Fix: Match Cookie Attributes On Logout And OAuth Callback Clear
+
+- **Root cause (`app/api/auth/logout/route.ts`, `app/api/oauth/callback/route.ts`):** `cookies.delete()` omitted `httpOnly`, `secure`, `sameSite`, and `path: '/'`, and `/api/auth/logout` did not clear `sso_return_to`.
+- **Fix:** explicitly expire `sso_access_token`, `sso_id_token`, `sso_refresh_token`, `sso_oauth_state`, `sso_code_verifier`, and `sso_return_to` with matching cookie attributes (`maxAge: 0`, `path: '/'`).
+
 ## 2.4.448
 
 ### Fix: Connecting A New/Second Google Mail Account Failed With Duplicate Error & Clearer OAuth Messages
