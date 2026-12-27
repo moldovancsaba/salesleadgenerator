@@ -105,10 +105,18 @@ export async function ensureIntegrationConnectionIndexes(db: Db, force = false):
           console.warn('[integration-store] dropIndex userId_1_provider_1 warning:', dropErr);
         }
       }
+      const oldBrandUserIndex = existing.find((i: any) => i.name === 'brand_1_tenantId_1_provider_1_userId_1');
+      if (oldBrandUserIndex && typeof col.dropIndex === 'function') {
+        try {
+          await col.dropIndex('brand_1_tenantId_1_provider_1_userId_1');
+        } catch (dropErr) {
+          console.warn('[integration-store] dropIndex brand_1_tenantId_1_provider_1_userId_1 warning:', dropErr);
+        }
+      }
     }
 
     // Partial compound index on userId + provider + userEmail for individual user accounts (issue 247, 252)
-    // Allows a user to connect multiple distinct Google accounts for the same provider without collisions.
+    // Allows a user to connect multiple distinct Google/Outlook accounts for the same provider without collisions.
     await col.createIndex(
       { userId: 1, provider: 1, userEmail: 1 },
       {
@@ -116,10 +124,12 @@ export async function ensureIntegrationConnectionIndexes(db: Db, force = false):
         partialFilterExpression: { userId: { $type: 'string' }, userEmail: { $type: 'string' } },
       }
     );
-    // Compound index for brand/tenant scoped connections
+    // Compound unique index including userEmail so connecting a second mailbox for the same
+    // brand + tenant + provider + userId never triggers E11000 duplicate_connection errors,
+    // while brand-scoped connections (userId/userEmail null) stay unique per brand/tenant/provider.
     await col.createIndex(
-      { brand: 1, tenantId: 1, provider: 1, userId: 1 },
-      { unique: true }
+      { brand: 1, tenantId: 1, provider: 1, userId: 1, userEmail: 1 },
+      { name: 'brand_tenant_provider_user_email_unique', unique: true }
     );
     indexesEnsured.add('done');
   } catch (error) {
@@ -225,9 +235,10 @@ export async function upsertOAuthConnection(
   await ensureIntegrationConnectionIndexes(db);
   const now = new Date().toISOString();
 
+  const normalizedUserEmail = params.userEmail?.trim().toLowerCase() || undefined;
   let refreshToken = params.refreshToken;
   if (!refreshToken && params.userId) {
-    const existing = await getUserConnection(db, params.userId, params.provider, params.userEmail);
+    const existing = await getUserConnection(db, params.userId, params.provider, normalizedUserEmail);
     if (existing?.encryptedCredentials) {
       try {
         const oldCreds = decryptCredentials<{ refreshToken?: string }>(existing.encryptedCredentials);
@@ -243,11 +254,11 @@ export async function upsertOAuthConnection(
   const accessTokenExpiresAt = new Date(Date.now() + expiresIn * 1000).toISOString();
 
   // If userId is present, key uniquely on userId + provider + userEmail (issue 252)
-  // so users can connect multiple Google accounts.
+  // so users can connect multiple Google/Outlook accounts.
   let filter: Record<string, any>;
   if (params.userId) {
-    if (params.userEmail) {
-      filter = { userId: params.userId, provider: params.provider, userEmail: params.userEmail };
+    if (normalizedUserEmail) {
+      filter = { userId: params.userId, provider: params.provider, userEmail: normalizedUserEmail };
     } else {
       filter = { userId: params.userId, provider: params.provider };
     }
@@ -276,7 +287,7 @@ export async function upsertOAuthConnection(
     connectedAt: now, updatedAt: now, revokedAt: null, lastVerifiedAt: now,
   };
   if (params.userId) $set.userId = params.userId;
-  if (params.userEmail) $set.userEmail = params.userEmail;
+  if (normalizedUserEmail) $set.userEmail = normalizedUserEmail;
   if (params.providerAccountLabel) $set.providerAccountLabel = params.providerAccountLabel;
   if (params.oauthAuthorityTenant) $set.oauthAuthorityTenant = params.oauthAuthorityTenant;
   if (params.oauthBrand) $set.oauthBrand = params.oauthBrand;

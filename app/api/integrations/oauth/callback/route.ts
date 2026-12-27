@@ -31,8 +31,8 @@ const OAUTH_VERIFIER_COOKIE = 'integ_oauth_verifier';
 type OAuthStateCookie = { state: string; brand: string };
 
 function clearOauthCookies(response: NextResponse) {
-  response.cookies.delete(OAUTH_STATE_COOKIE);
-  response.cookies.delete(OAUTH_VERIFIER_COOKIE);
+  response.cookies.set(OAUTH_STATE_COOKIE, '', { path: '/', maxAge: 0 });
+  response.cookies.set(OAUTH_VERIFIER_COOKIE, '', { path: '/', maxAge: 0 });
 }
 
 function settingsUrl(request: NextRequest, brand: string, query: Record<string, string>): URL {
@@ -243,7 +243,7 @@ export async function GET(request: NextRequest) {
     }
 
     const isUserScope = pending.scopeType === 'user';
-    const userEmailResolved = userEmail || claimsOrResponse.email;
+    const userEmailResolved = (userEmail || claimsOrResponse.email || '').trim().toLowerCase() || undefined;
     const providerAccountLabelResolved = providerAccountLabel || userEmailResolved;
 
     await upsertOAuthConnection(db, {

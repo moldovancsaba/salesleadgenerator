@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.448
+
+### Fix: Connecting A New/Second Google Mail Account Failed With Duplicate Error & Clearer OAuth Messages
+
+- **Root cause (`app/lib/integration-store.ts`):** `ensureIntegrationConnectionIndexes` still created a unique index on `{ brand, tenantId, provider, userId }` without `userEmail`. Connecting a second Gmail (or Outlook) account in the same workspace hit MongoDB `E11000`, which the OAuth callback reported as `"This Google account is already connected to your profile."` even for a different email address.
+- **Fix (`app/lib/integration-store.ts`, `app/api/integrations/oauth/callback/route.ts`):** drops the legacy `brand_1_tenantId_1_provider_1_userId_1` index if present, replaces it with `brand_tenant_provider_user_email_unique` (`{ brand, tenantId, provider, userId, userEmail }`), normalizes `userEmail` to lowercase on upsert/callback, and deletes OAuth state/verifier cookies with matching `path: '/'`.
+- **Fix (`lib/integration-connections.ts`, `app/components/UserSettingsModal.tsx`):** added actionable plain-English messages for `invalid_state`, `session_expired`, `forbidden`, `access_denied`, and `not_configured`; strips stale `connected`/`error`/`connect_error`/`connect_provider` query parameters from the URL after displaying the banner and before constructing the next `returnUrl`.
+- **Tests:** `tests/integration/integration-multi-gmail.integration.test.ts` proves the legacy index drops and two distinct Gmail accounts coexist in the same workspace.
+
 ## 2.4.447
 
 ### Feature: vCard Support, Paginated Google Contacts Bulk Import, And Seed Contract (Issues 405, 406, 407)

@@ -341,6 +341,25 @@ export function formatOAuthCallbackErrorMessage(
   if (err === 'encryption_not_configured') {
     return 'Credential encryption is not configured on the server. INTEGRATION_CREDENTIALS_ENCRYPTION_KEY is required.';
   }
+  if (err === 'invalid_state') {
+    return 'Your connection session expired or did not match this browser tab. Please click Connect again to start a fresh sign-in.';
+  }
+  if (err === 'session_expired') {
+    return 'Your Sales Haho session expired before the account connection finished. Please sign in again and retry.';
+  }
+  if (err === 'forbidden') {
+    return 'You do not have permission to connect an account for this workspace, or a different user started this connection.';
+  }
+  if (err === 'access_denied') {
+    return isMicrosoft
+      ? 'Microsoft sign-in was cancelled or permission was denied. Please try again and approve the requested permissions.'
+      : 'Google sign-in was cancelled or permission was denied. Please try again and allow Gmail access on the consent screen.';
+  }
+  if (err === 'not_configured') {
+    return isMicrosoft
+      ? 'Microsoft OAuth or database encryption is not fully configured on the server.'
+      : 'Google OAuth or database encryption is not fully configured on the server.';
+  }
   if (err === 'duplicate_connection') {
     return isMicrosoft
       ? 'This Microsoft Outlook account is already connected to your profile.'

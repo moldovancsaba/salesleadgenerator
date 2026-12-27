@@ -189,6 +189,15 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing', va
             message: formatOAuthCallbackErrorMessage(err, providerHint),
           });
         }
+        if (conn || err || providerHint) {
+          params.delete('connected');
+          params.delete('error');
+          params.delete('connect_error');
+          params.delete('connect_provider');
+          const nextSearch = params.toString();
+          const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+          window.history.replaceState(null, '', nextUrl);
+        }
       }
     }
   }, [opened, loadConnections, loadCalendarSettings, loadAsanaConnection]);
@@ -361,7 +370,17 @@ export function UserSettingsModal({ opened, onClose, brand = 'sport-listing', va
       });
       return;
     }
-    const returnUrl = typeof window !== 'undefined' ? window.location.pathname + window.location.search : pathname;
+    const returnUrl = typeof window !== 'undefined'
+      ? (() => {
+          const clean = new URLSearchParams(window.location.search);
+          clean.delete('connected');
+          clean.delete('error');
+          clean.delete('connect_error');
+          clean.delete('connect_provider');
+          const qs = clean.toString();
+          return `${window.location.pathname}${qs ? `?${qs}` : ''}`;
+        })()
+      : pathname;
     const relativeUrl = `/api/integrations/gmail/connect?brand=${encodeURIComponent(brand)}&scopeType=user&returnUrl=${encodeURIComponent(returnUrl)}`;
     const fullUrl = new URL(relativeUrl, window.location.origin).toString();
     window.location.assign(fullUrl);
