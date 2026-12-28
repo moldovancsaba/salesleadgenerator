@@ -200,6 +200,9 @@ export const VERIFICATION_METHODS = [
   // Composed rather than sourced. The one value that says "no evidence exists
   // for this" — which is exactly why it must be recordable rather than omitted.
   'ai_generated',
+  // Shared by another client of the same industry hub (issue #413). Written only by the hub
+  // people job; never names the client or person who confirmed it.
+  'hub',
 ] as const;
 export type VerificationMethod = (typeof VERIFICATION_METHODS)[number];
 export const VERIFICATION_METHOD_SET = new Set<string>(VERIFICATION_METHODS);

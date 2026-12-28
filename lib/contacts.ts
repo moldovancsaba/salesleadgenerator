@@ -430,6 +430,32 @@ function normalizeLinkedinKey(url: string | undefined): string {
 }
 
 /**
+ * Index of the contact in `list` that is the same person as `incoming`, or -1: same LinkedIn
+ * profile, same email (primary or secondary), same name+phone/email key, or same name where
+ * neither side has a conflicting email or phone. Shared by enrichment merges and hub people
+ * sharing (issue #413) so both decide "same person" the same way.
+ */
+export function findContactMatchIndex(list: NormalizedContact[], incoming: NormalizedContact): number {
+  const inLinkedin = normalizeLinkedinKey(incoming.linkedin);
+  const inEmail = incoming.email.toLowerCase();
+  const inName = incoming.name.toLowerCase();
+  return list.findIndex((ex) => {
+    if (inLinkedin && normalizeLinkedinKey(ex.linkedin) === inLinkedin) return true;
+    if (inEmail && (ex.email.toLowerCase() === inEmail || ex.secondaryEmail?.toLowerCase() === inEmail)) return true;
+    if (contactKey(ex) && contactKey(ex) === contactKey(incoming)) return true;
+    if (
+      inName &&
+      ex.name.toLowerCase() === inName &&
+      ((!ex.email && !incoming.email) || !ex.email || !incoming.email) &&
+      ((!ex.phone && !incoming.phone) || !ex.phone || !incoming.phone)
+    ) {
+      return true;
+    }
+    return false;
+  });
+}
+
+/**
  * Merges incoming enrichment/import contacts into an existing lead's contacts[]
  * without duplicating an existing contact when new attributes (e.g. phone or LinkedIn)
  * arrive on a later run (#359 / backlog #11 & #12).
@@ -450,24 +476,7 @@ export function mergeEnrichedContacts(
     const incoming = normalizeContact(raw, options);
     if (!incoming.name && !incoming.email && !incoming.phone) continue;
 
-    const inLinkedin = normalizeLinkedinKey(incoming.linkedin);
-    const inEmail = incoming.email.toLowerCase();
-    const inName = incoming.name.toLowerCase();
-
-    const matchIdx = mergedList.findIndex((ex) => {
-      if (inLinkedin && normalizeLinkedinKey(ex.linkedin) === inLinkedin) return true;
-      if (inEmail && (ex.email.toLowerCase() === inEmail || ex.secondaryEmail?.toLowerCase() === inEmail)) return true;
-      if (contactKey(ex) && contactKey(ex) === contactKey(incoming)) return true;
-      if (
-        inName &&
-        ex.name.toLowerCase() === inName &&
-        ((!ex.email && !incoming.email) || !ex.email || !incoming.email) &&
-        ((!ex.phone && !incoming.phone) || !ex.phone || !incoming.phone)
-      ) {
-        return true;
-      }
-      return false;
-    });
+    const matchIdx = findContactMatchIndex(mergedList, incoming);
 
     if (matchIdx === -1) {
       mergedList.push(incoming);

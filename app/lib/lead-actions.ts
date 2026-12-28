@@ -3,7 +3,7 @@ import { normalizeLead } from './normalize-lead'
 import { validatePatchPayload } from '../../lib/validate-lead'
 import { isMongoConfigured } from '../../lib/mongodb'
 import { tenantFilter as buildTenantFilter } from '../../lib/tenant'
-import { dedupeContacts, deriveContactEmails, normalizeContact, normalizePhone, contactKey, verifiableFieldsDiffer } from '../../lib/contacts'
+import { dedupeContacts, deriveContactEmails, normalizeContact, normalizePhone, contactKey, verifiableFieldsDiffer, findContactMatchIndex } from '../../lib/contacts'
 import { scanTechStack } from '../../lib/tech-stack-scan'
 import { computeTicketSizeForLead } from './ticket-size-store'
 import { createManualTicketSizeOverride } from '../../lib/ticket-size'
@@ -401,12 +401,32 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
       const now = new Date()
       const existingByKey = new Map<string, ReturnType<typeof normalizeContact>>()
       dedupeContacts(existing.contacts).forEach((c) => existingByKey.set(contactKey(c), c))
+      const existingList = dedupeContacts(existing.contacts)
       const stamped = normalizedBody.contacts.map((raw: Record<string, any>) => {
         const normalized = normalizeContact(raw)
         const key = contactKey(normalized)
         const match = key ? existingByKey.get(key) : undefined
         const changed = verifiableFieldsDiffer(match, normalized)
-        return { ...raw, lastVerifiedAt: changed ? now.toISOString() : match?.lastVerifiedAt }
+        // Issue #413: a person signed in and changed these fields, so each changed field is recorded as
+        // set by a user. Only the session path has an actorId; the x-api-key path records nothing here.
+        let fieldVerifications = raw.fieldVerifications
+        if (actorId) {
+          const priorAt = findContactMatchIndex(existingList, normalized)
+          const prior = priorAt === -1 ? undefined : existingList[priorAt]
+          const edited = (['email', 'phone', 'linkedin', 'title', 'role'] as const)
+            .filter((f) => normalized[f] && normalized[f] !== (prior?.[f] ?? ''))
+          if (edited.length > 0) {
+            fieldVerifications = [
+              ...(Array.isArray(raw.fieldVerifications) ? raw.fieldVerifications : []),
+              ...edited.map((field) => ({ field, method: 'user', verifiedAt: now.toISOString() })),
+            ]
+          }
+        }
+        return {
+          ...raw,
+          ...(fieldVerifications !== undefined ? { fieldVerifications } : {}),
+          lastVerifiedAt: changed ? now.toISOString() : match?.lastVerifiedAt,
+        }
       })
       updateData.contacts = dedupeContacts(stamped)
       // Issue #142 — kept in sync alongside contacts[] on every write path.

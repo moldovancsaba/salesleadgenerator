@@ -1,5 +1,17 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.456
+
+### Feature: People Sharing Between Hub Clients (Issue 413)
+
+- **What:** a person one hub client found or confirmed reaches the other clients' leads for the same organisation, under the clients' data-sharing agreement. A later confirmation spreads too. The Hubs page's **Shares people** switch, stored but unused until now, controls it: the home client and members with it on give and get.
+- **How (`lib/hub-people.ts`, in the hourly `hub-link-tick`):** each organisation has one people list (`hub_organisations.people`). Changed people are collected from linked leads by cursor and fingerprint (`hubPeopleHash`), and changed lists are merged into every sharing client's lead. Collecting stops at 190 s and sharing at 250 s.
+- **Which value wins:** a client's own value stays; blanks fill and missing people are added. A different value replaces it only after a later confirmation by a person (phone, email, rep edit, admin).
+- **Privacy:** consents, buying role, CRM status, owner, custom fields, notes, stages and deals are never shared. Who confirmed a value is never shown; non-public sources show as the new source **Shared by a hub member** (`hub`). People on any member's do-not-contact list are not shared. A person a client deleted is not added back.
+- **Rep edits as confirmations (`app/lib/lead-actions.ts`):** saving a contact while signed in records each changed email, phone, LinkedIn, title or role as set by a user.
+- **Shared matcher:** `findContactMatchIndex` (`lib/contacts.ts`), extracted from the enrichment merge with no behaviour change.
+- **Tests:** `tests/lib/hub-people.test.ts` (10), plus a rep-edit integration test.
+
 ## 2.4.455
 
 ### Fix: A Scheduled Run Stopped By The Time Limit Now Reads As Failed (Issue 412)

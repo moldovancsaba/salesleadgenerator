@@ -12,7 +12,8 @@ not a member; a client never sees another member's stages, notes, messages or de
 | Do-not-contact entries: bounce, complaint, unsubscribe, WhatsApp STOP, manual (live, issue #408) | Stage, notes, messages, deal value, lead owner |
 | Industry words (`sharedTerms`) free for every member's lead text (live, issue #408) | The client's own scores and outreach |
 | One organisation id per organisation across members (issue #409) | Consent answers given to that client's forms |
-| Organisation facts and people with their sources, confirmations (later issues) | |
+| People of the same organisation, their confirmation dates and public sources, between clients with Shares people on (live, issue #413) | Who confirmed a value; buying role, CRM status, contact owner, custom fields |
+| Organisation facts (later issue) | |
 
 ## Settings, not code
 
@@ -97,6 +98,36 @@ an id the website already holds is recorded as `alreadyKnown`. A refused key, a 
 
 Not built yet: a fact a venue itself confirmed to a salesperson (website, phone) going back to its listing.
 
+## People sharing (issue #413)
+
+Under the clients' data-sharing agreement (owner, 2026-12-28), people move between the clients of a hub.
+Sharing clients are the home client (always) and members with **Shares people** on; they give and get.
+
+- **One list per organisation.** `hub_organisations.people[]` is the golden record. It holds name, first and
+  last name, title, role, email, secondary email, phone, LinkedIn, country, `lastVerifiedAt` and per-field
+  sources, plus `addedAt` and `sentTo` (`<brand>:<leadId>` of every lead that has had the person).
+- **Every hour, after linking** (`lib/hub-people.ts`, inside `hub-link-tick`):
+  1. *Collect:* reads linked leads that have contacts, client by client, from a cursor
+     (`integration_cursors` `hub-people:<hub>:<brand>`). It skips a lead whose people fingerprint
+     (`hubPeopleHash.<hub>`) is unchanged and merges changed people into the organisation's list. It stops at 190 s.
+  2. *Distribute:* merges each changed list (`peoplePending`) into every sharing client's linked lead, and
+     stops at 250 s. The next run continues both.
+- **Which value wins.** A value a client already has stays. The hub fills blanks and adds missing people. A
+  different value replaces the client's only when a person confirmed it (phone call, email exchange, edit
+  by a signed-in rep, admin) later than the client's own date for that field. The confirmation date spreads
+  only when the values agree.
+- **What the receiving lead shows.** Public evidence (organisation's website, social account, public page,
+  register) keeps its source and link. Anything else shows as **Shared by a hub member** (method `hub`)
+  with the original date. It never names the other client or the person who confirmed it.
+- **Never shared:** consents (given to one client), buying role, decision-maker flag, CRM status, contact
+  owner, custom fields, department override, notes, stages, deals.
+- **Not shared:** a person whose email, email domain or phone is on any hub member's do-not-contact list.
+- **Deleted stays deleted.** A person a client removed from its lead is not added back to that lead.
+- **Rep edits count as confirmations.** Saving a contact while signed in records each changed email, phone,
+  LinkedIn, title or role as set by a user (`user`). Machine writes with the API key record none.
+- **Limit of this version.** A collect cycle re-reads the linked leads that have contacts, so on a large
+  client a change can take a few hours to reach the others.
+
 ## Plan
 
 The full plan (two-way Racket Land sync, hub up and down, access grants, upkeep, legal points and the
@@ -105,4 +136,5 @@ standards behind it) is tracked in issues #408 and #409 and the issues that foll
 ## Rollback
 
 Revert the change. The `hubs` collection can be dropped; no suppression entry is changed by hubs, only
-how entries are read.
+how entries are read. To stop people sharing without a release, turn Shares people off for every member;
+people already shared stay on the leads and carry the `hub` source.

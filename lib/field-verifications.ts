@@ -183,6 +183,7 @@ export const VERIFICATION_METHOD_LABELS: Record<VerificationMethod, string> = {
   user: 'Set by a user',
   list_import: 'Imported from a contact list',
   ai_generated: 'Composed, not sourced',
+  hub: 'Shared by a hub member',
 };
 
 const CONTACT_FIELD_ORDER = ['name', 'title', 'email', 'phone', 'linkedin'];

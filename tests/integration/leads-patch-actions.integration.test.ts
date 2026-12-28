@@ -498,3 +498,31 @@ describe('PATCH /api/leads — MODIFY: qualityStatus is preserved when not being
     expect((await res2.json()).lead.qualityStatus).toBe('CHECKED');
   });
 });
+
+describe('MODIFY: a signed-in rep editing a contact records a user confirmation (issue 413)', () => {
+  it('stamps method "user" on each changed field only when a person made the edit; the x-api-key path stamps none', async () => {
+    const { executeLeadAction } = await import('../../app/lib/lead-actions');
+    const id = await seedLead('Rep Edit Co', {
+      contacts: [{ name: 'Ann Court', email: 'ann@court.example', phone: '+3611111111', title: 'Manager' }],
+    });
+    const viaRep = await executeLeadAction({
+      brand: 'cogmap', tenantId: 'default', leadId: id, action: 'MODIFY', actorId: 'user-1',
+      payload: { contacts: [{ name: 'Ann Court', email: 'ann@court.example', phone: '+3622222222', title: 'Manager' }] },
+    } as any);
+    expect((viaRep as any).error).toBeUndefined();
+    const clientPromise = (await import('../../lib/mongodb')).default;
+    const db = (await clientPromise).db();
+    const { ObjectId } = await import('mongodb');
+    const after = await db.collection('leads').findOne({ _id: new ObjectId(id) });
+    const fv = after!.contacts[0].fieldVerifications || [];
+    expect(fv).toEqual([expect.objectContaining({ field: 'phone', method: 'user' })]);
+
+    const viaKey = await PATCH(patchReq(id, {
+      action: 'MODIFY',
+      contacts: [{ ...after!.contacts[0], title: 'Director' }],
+    }));
+    expect(viaKey.status).toBe(200);
+    const again = await db.collection('leads').findOne({ _id: new ObjectId(id) });
+    expect((again!.contacts[0].fieldVerifications || []).filter((e: any) => e.field === 'title')).toEqual([]);
+  });
+});

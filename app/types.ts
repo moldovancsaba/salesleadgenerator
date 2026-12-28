@@ -79,6 +79,9 @@ export type Lead = {
   // Issue #409: one organisation id per industry hub, keyed by hub slug
   // (lib/hub-organisations.ts). Set only by the hourly hub-link-tick.
   hubOrgIds?: Record<string, string>;
+  // Issue #413: per hub, the fingerprint of this lead's shareable people when the hub last read or wrote them
+  // (lib/hub-people.ts). Server-written; a lead whose fingerprint is unchanged is skipped by the collect step.
+  hubPeopleHash?: Record<string, string>;
   parentOrgName?: string;
   relationshipToParent?: string;
   // Rulebook naming convention (§13): `entity_name` above is the

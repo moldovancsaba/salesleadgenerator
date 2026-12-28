@@ -174,6 +174,7 @@ Entry:
 | `admin` | Set by hand by an application admin |
 | `user` | Set through the application by an end user — a rep updating contact details, or an organisation claiming its listing |
 | `ai_generated` | **Composed rather than sourced.** The one value that says no evidence exists for this data point, which is exactly why it must be recordable rather than quietly omitted |
+| `hub` | Shared by another client of the same industry hub (issue #413). **Written only by the hub people job; never send it.** It never names the client or person who confirmed the value |
 
 **Never address a contact from the lead-level array.** A path like `contacts[0].phone` is rejected outright, in every spelling (`contacts.0.phone`, `contacts[email=…].phone`, bare `contacts`). The reason is concrete, not stylistic: `dedupeContacts()` (`lib/contacts.ts`) reindexes `contacts[]` on every write — it drops contacts with no name/email/phone and collapses duplicates — so a positional entry silently comes to describe a *different person's* phone while still carrying a confident timestamp. That is strictly worse than storing no provenance at all. Put the entry on the contact object instead, where it cannot be separated from the data it describes.
 

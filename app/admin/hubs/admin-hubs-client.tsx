@@ -92,8 +92,9 @@ export function AdminHubsClient() {
             <CountBadge value={hubs.length} size="md" srLabel="Hubs count" />
           </Group>
           <Text size="xs" c="dimmed" mt={2}>
-            Clients in one hub share do-not-contact entries and industry words, and later organisations and contacts.
-            Stages, notes and deals are never shared.
+            Clients in one hub share do-not-contact entries, industry words and one id per organisation. Clients with
+            Shares people on give their people to the hub and get the hub&apos;s people for the same organisations, every
+            hour; the home client always shares. Consents, stages, notes and deals are never shared.
           </Text>
         </div>
 
