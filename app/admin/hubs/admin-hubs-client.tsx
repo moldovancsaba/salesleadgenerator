@@ -18,7 +18,7 @@ type Hub = {
   updatedBy?: string
 }
 type ClientOption = { slug: string; label: string }
-type Pauses = { people: string | null; venues: string | null }
+type Pauses = { people: boolean; venues: boolean; reason: string }
 type SiteStatus = {
   site: string
   name: string
@@ -69,7 +69,7 @@ export function AdminHubsClient() {
   const [error, setError] = useState<string | null>(null)
   const [savedSlug, setSavedSlug] = useState<string | null>(null)
   const [savingSlug, setSavingSlug] = useState<string | null>(null)
-  const [pauses, setPauses] = useState<Pauses>({ people: null, venues: null })
+  const [pauses, setPauses] = useState<Pauses>({ people: false, venues: false, reason: '' })
   const [sites, setSites] = useState<SiteStatus[]>([])
   const [canConnect, setCanConnect] = useState(true)
   const [outcome, setOutcome] = useState<string | null>(null)
@@ -271,6 +271,7 @@ export function AdminHubsClient() {
               ...hub.members.map((m) => ({ brand: m.brand, home: false, member: m })),
             ]
             const hasRacketLand = inHub.has(RACKET_LAND)
+            const paused = [pauses.people ? 'people sharing' : '', hasRacketLand && pauses.venues ? 'new venues for racket.land' : ''].filter(Boolean)
             const toggle = (row: ShareRow, key: keyof Omit<HubMember, 'brand'>, text: string) => (
               <Switch
                 checked={Boolean(row.member?.[key])}
@@ -299,12 +300,10 @@ export function AdminHubsClient() {
                     />
                   </Group>
 
-                  {(pauses.people || (hasRacketLand && pauses.venues)) && (
-                    <AdminFormStatus
-                      state="readonly"
-                      title="Some sharing is paused"
-                      description={[pauses.people ? `People: ${pauses.people}` : '', hasRacketLand && pauses.venues ? `New venues: ${pauses.venues}` : ''].filter(Boolean).join(' ')}
-                    />
+                  {paused.length > 0 && (
+                    <Text size="sm" c="dimmed">
+                      Paused: {paused.join(' and ')}, {pauses.reason}
+                    </Text>
                   )}
 
                   <AdminDataTable<ShareRow>
@@ -330,16 +329,16 @@ export function AdminHubsClient() {
                         accessor: (row) => (row.home ? always() : toggle(row, 'getPeople', 'gets people')),
                       },
                       ...(hasRacketLand ? [{
-                        key: 'venues', header: pauses.venues ? 'New venues for racket.land (paused)' : 'New venues for racket.land', width: 190,
+                        key: 'venues', header: pauses.venues ? 'Venues to racket.land (paused)' : 'Venues to racket.land', width: 140,
                         accessor: (row: ShareRow) => (row.brand === RACKET_LAND
-                          ? <Group gap={6} wrap="nowrap">{toggle(row, 'receiveLeads', 'takes new venues')}<Text size="xs" c="dimmed">takes them</Text></Group>
+                          ? <Stack gap={2}>{toggle(row, 'receiveLeads', 'takes new venues')}<Text size="xs" c="dimmed">takes them</Text></Stack>
                           : row.home
-                            ? always('Always offers its clubs')
-                            : <Group gap={6} wrap="nowrap">{toggle(row, 'sendLeads', 'offers its clubs')}<Text size="xs" c="dimmed">offers its clubs</Text></Group>),
+                            ? always()
+                            : toggle(row, 'sendLeads', 'offers its clubs to racket.land')),
                       }] : []),
                       {
-                        key: 'doNotContact', header: 'Do-not-contact list', width: 150,
-                        accessor: () => always('Always shared'),
+                        key: 'doNotContact', header: 'Do-not-contact list', width: 120,
+                        accessor: () => always(),
                       },
                       {
                         key: 'remove',
@@ -360,7 +359,8 @@ export function AdminHubsClient() {
                   />
                   <Text size="xs" c="dimmed">
                     Gives people: its contacts go to the hub. Gets people: it receives the hub&apos;s contacts for the same
-                    clubs, marked as shared by a hub member. A person who said stop to one client is never contacted by another.
+                    clubs, marked as shared by a hub member.{hasRacketLand ? ' Venues to racket.land: clubs racket.land does not list yet are offered to it as cards for its checks.' : ''}
+                    {' '}Do-not-contact list: a person who said stop to one client is never contacted by another.
                   </Text>
 
                   <Select

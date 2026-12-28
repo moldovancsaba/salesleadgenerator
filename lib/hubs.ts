@@ -52,12 +52,14 @@ export const DEFAULT_HUBS: Hub[] = [
 ];
 
 /**
- * Hub features switched off in code, with the words the Hubs page shows (issue #414, #416). One place, read by the
- * hourly jobs and by the page, so a switch never suggests something that does not run. null = running.
+ * Hub features switched off in code, and the one reason the Hubs page shows (issue #414, #416). One place, read by
+ * the hourly jobs and by the page, so a switch never suggests something that does not run. The switches are still
+ * saved while a feature is paused.
  */
-export const HUB_PAUSES: { people: string | null; venues: string | null } = {
-  people: 'Paused since 28 December 2026 (issue #414). It starts again once the clean-up is checked; the switches are kept.',
-  venues: 'Paused since 28 December 2026 (issue #414). It starts again once the clean-up is checked; the switches are kept.',
+export const HUB_PAUSES: { people: boolean; venues: boolean; reason: string } = {
+  people: true,
+  venues: true,
+  reason: 'since 28 December 2026 (issue #414). They start again once the clean-up is checked. The switches are kept.',
 };
 
 const SLUG_RE = /^[a-z][a-z0-9-]{1,31}$/;

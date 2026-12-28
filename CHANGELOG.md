@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.464
+
+### Hubs Page Reads Well on a Phone (Issue 416)
+
+- **One short pause line:** the paused features are named once in one sentence, instead of the same reason twice in a large box.
+- **Venue column:** the heading says **Venues to racket.land**; member rows show only the switch, and Racket Land's row says "takes them" under its switch. The note under the table explains every column.
+- **`HUB_PAUSES`** now holds two on/off values and one reason.
+
 ## 2.4.463
 
 ### Connect racket.land From Admin → Hubs, and One Sharing Table (Issues 415, 416)
