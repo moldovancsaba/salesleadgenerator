@@ -11,7 +11,7 @@ import { mapListingToPadelLead, type PadelListing } from './padel-listings-sync'
 export const CURSORS_COLLECTION = 'integration_cursors';
 export const RACKET_LAND_CURSOR_ID = 'racket-land-listing-changes';
 const DEFAULT_BASE_URL = 'https://racket.land';
-const MAX_PAGES = 20; // 20 × 200 = 4,000 changes per run; the next run continues from the cursor.
+const MAX_PAGES = 50; // up to 10,000 changes per run (two round trips per page); the next run continues from the cursor.
 
 type FeedRow = PadelListing & { visible?: boolean; ownerManaged?: boolean };
 type FeedPage = { listings?: FeedRow[]; cursor?: string | null; more?: boolean; error?: string };
@@ -35,6 +35,8 @@ export interface RacketLandPullOptions {
   apiKey?: string;
   fetchFn?: typeof fetch;
   maxPages?: number;
+  /** Stop between pages once this time is reached (ms since epoch); the cursor keeps the place. */
+  deadline?: number;
 }
 
 /** Listing-owned fields; stage, notes, owner, contacts added by sales and scores stay as they are. */
@@ -99,42 +101,50 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
     result.pages += 1;
     const nowIso = new Date().toISOString();
     const errorsBefore = result.errors.length;
-    for (const row of body.listings ?? []) {
-      if (!row || typeof row.id !== 'string') continue;
-      result.totalFound += 1;
-      try {
-        const existing = await leads.findOne({ 'externalSource.listingId': row.id }, { projection: { _id: 1 } });
-        if (row.visible === false) {
-          if (existing) {
-            await leads.updateOne({ _id: existing._id }, {
-              $set: { 'externalSource.listingVisible': false, 'externalSource.listingChangedAt': row.updatedAt ?? null, updatedAt: nowIso },
-            });
-            result.hidden += 1;
-          }
-          continue;
+    const seen = new Set<string>();
+    const rows = (body.listings ?? []).filter((row): row is FeedRow =>
+      Boolean(row) && typeof row.id === 'string' && !seen.has(row.id) && Boolean(seen.add(row.id)));
+    result.totalFound += rows.length;
+    // One read for the page's known leads and one bulk write: two round trips per page of 200.
+    const known = rows.length > 0
+      ? await leads.find({ 'externalSource.listingId': { $in: rows.map((r) => r.id) } }, { projection: { _id: 1, 'externalSource.listingId': 1 } }).toArray()
+      : [];
+    const byListing = new Map(known.map((d: any) => [String(d.externalSource?.listingId), d._id]));
+    const ops: any[] = [];
+    let inserted = 0, updated = 0, hidden = 0;
+    for (const row of rows) {
+      const existingId = byListing.get(row.id);
+      if (row.visible === false) {
+        if (existingId !== undefined) {
+          ops.push({ updateOne: { filter: { _id: existingId }, update: {
+            $set: { 'externalSource.listingVisible': false, 'externalSource.listingChangedAt': row.updatedAt ?? null, updatedAt: nowIso },
+          } } });
+          hidden += 1;
         }
-        const { lead, set } = listingFields(row, nowIso);
-        if (existing) {
-          await leads.updateOne({ _id: existing._id }, { $set: set });
-          result.updated += 1;
-        } else {
-          await leads.insertOne({
-            ...lead,
-            id: nextId++,
-            externalSource: {
-              ...lead.externalSource,
-              listingVisible: true,
-              listingChangedAt: row.updatedAt ?? null,
-              ownerManaged: Boolean(row.ownerManaged),
-            },
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          });
-          result.inserted += 1;
-        }
-      } catch (err: any) {
-        result.errors.push(`Listing ${row.id}: ${err?.message || String(err)}`);
+        continue;
       }
+      const { lead, set } = listingFields(row, nowIso);
+      if (existingId !== undefined) {
+        ops.push({ updateOne: { filter: { _id: existingId }, update: { $set: set } } });
+        updated += 1;
+      } else {
+        ops.push({ insertOne: { document: {
+          ...lead,
+          id: nextId++,
+          externalSource: { ...lead.externalSource, listingVisible: true, listingChangedAt: row.updatedAt ?? null, ownerManaged: Boolean(row.ownerManaged) },
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        } } });
+        inserted += 1;
+      }
+    }
+    try {
+      if (ops.length > 0) await leads.bulkWrite(ops, { ordered: false });
+      result.inserted += inserted;
+      result.updated += updated;
+      result.hidden += hidden;
+    } catch (err: any) {
+      result.errors.push(`page after ${result.cursor ?? 'start'}: ${err?.message || String(err)}`);
     }
     // The cursor moves only after the whole page is stored, so a failed write repeats the page next run, never skips it.
     if (result.errors.length > errorsBefore) {
@@ -149,6 +159,7 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
       { upsert: true }
     );
     if (!result.more) break;
+    if (options.deadline && Date.now() > options.deadline) break;
   }
   return result;
 }

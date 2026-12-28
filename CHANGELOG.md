@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.454
+
+### Fix: Hourly Hub Runs Finish Inside The 5-Minute Limit (Issue 412)
+
+- **Cause:** the first two hourly `hub-link-tick` runs (2026-12-28 10:55 and 11:55 UTC) hit the 300 s platform limit and recorded no heartbeat, because every lead cost three database round trips made one at a time.
+- **`lib/hub-organisations.ts`:** new `linkLeadsToHub` links a batch with one read of the matching organisations and one bulk write; leads in one batch that share a key share the new organisation. `runHubLinkTick` works in batches of 200, up to 2,000 per client, and stops between batches after 200 s (`stoppedEarly`).
+- **`lib/racket-land-change-feed.ts`:** one read and one bulk write per page of 200; repeated rows in a page are deduplicated; a `deadline` stops between pages and the cursor keeps the place. 50 pages per run.
+- **`lib/racket-land-candidates.ts`:** organisations read 500 at a time instead of one per lead; a `deadline`; one offer per organisation.
+- **`racket-land-sync-tick`:** pull stops by 150 s, candidates by 240 s.
+- **Tests:** batch cost (one read, one write), time budget and deadline stops.
+
 ## 2.4.453
 
 ### Feature: Sales Finds Offered To racket.land As New Venue Candidates (Issue 411)

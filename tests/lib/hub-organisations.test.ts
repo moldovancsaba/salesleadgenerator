@@ -29,11 +29,18 @@ function makeDb(seed: Record<string, any[]> = {}) {
         limit: (n: number) => cursor(rows.slice(0, n)),
         toArray: async () => rows,
       });
-      return {
+      const self: any = {
         createIndex: async () => 'ok',
         find: (filter: any = {}) => cursor(docs.filter((d) => matches(d, filter))),
         findOne: async (filter: any) => docs.find((d) => matches(d, filter)) || null,
         insertOne: async (doc: any) => { docs.push(doc); return { acknowledged: true }; },
+        bulkWrite: async (ops: any[]) => {
+          for (const op of ops) {
+            if (op.insertOne) docs.push(op.insertOne.document);
+            if (op.updateOne) await (self as any).updateOne(op.updateOne.filter, op.updateOne.update);
+          }
+          return { ok: 1 };
+        },
         updateOne: async (filter: any, update: any) => {
           const doc = docs.find((d) => matches(d, filter));
           if (!doc) return { acknowledged: true };
@@ -53,6 +60,7 @@ function makeDb(seed: Record<string, any[]> = {}) {
           return { acknowledged: true };
         },
       };
+      return self;
     },
   } as any;
 }
@@ -110,6 +118,37 @@ describe('linking leads to one organisation (issue #409)', () => {
       _id: 'r1', url: 'https://club.example', externalSource: { source: 'padel-africa-directory', listingId: 'l-1' },
     });
     expect(res).toEqual({ hubOrgId: 'org_old', created: false, possibleSame: ['org_new'] });
+  });
+
+  it('a batch costs one read and one write, and leads in the same batch share a new organisation', async () => {
+    const db = makeDb();
+    const calls = { find: 0, bulk: 0 };
+    const coll = db.collection(HUB_ORGS_COLLECTION);
+    const find = coll.find; const bulk = coll.bulkWrite;
+    db.collection = ((orig: any) => (name: string) => {
+      const c = orig.call(db, name);
+      if (name !== HUB_ORGS_COLLECTION) return c;
+      return { ...c, find: (...a: any[]) => { calls.find += 1; return c.find(...a); }, bulkWrite: (...a: any[]) => { calls.bulk += 1; return c.bulkWrite(...a); } };
+    })(db.collection);
+    void find; void bulk;
+    const { linkLeadsToHub } = await import('../../lib/hub-organisations');
+    const res = await linkLeadsToHub(db, sport, 'seyu', [
+      { _id: 's1', url: 'https://club.example' },
+      { _id: 's2', url: 'https://www.club.example/x' },
+      { _id: 's3', entity_name: 'No site' },
+    ]);
+    expect(calls).toEqual({ find: 1, bulk: 1 });
+    expect(res[0].created).toBe(true);
+    expect(res[1]).toEqual({ hubOrgId: res[0].hubOrgId, created: false, possibleSame: [] });
+    expect(res[2].hubOrgId).not.toBe(res[0].hubOrgId);
+    expect(db.store[HUB_ORGS_COLLECTION]).toHaveLength(2);
+    expect(db.store[HUB_ORGS_COLLECTION][0].members).toEqual([{ brand: 'seyu', leadId: 's1' }, { brand: 'seyu', leadId: 's2' }]);
+  });
+
+  it('the tick stops between chunks once its time budget is spent', async () => {
+    const db = makeDb({ seyu_leads: [{ _id: 's1', url: 'https://a.example' }] });
+    const summary = await runHubLinkTick(db, async (b) => (b === 'seyu' ? 'seyu_leads' : null), 2000, -1);
+    expect(summary).toMatchObject({ linked: 0, stoppedEarly: true });
   });
 
   it('the hourly tick links unlinked leads of every hub client and skips clients outside the hub', async () => {

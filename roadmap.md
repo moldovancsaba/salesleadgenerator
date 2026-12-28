@@ -20,8 +20,9 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 |---|---|---|---|
 | [#408](https://github.com/moldovancsaba/salesleadgenerator/issues/408) | feat(hubs): industry hubs with member switches, shared do-not-contact and shared industry words | priority: p1 | Shipped in 2.4.450 (`docs/HUBS.md`); closes once the live admin page and a shared block are seen in production. |
 | [#409](https://github.com/moldovancsaba/salesleadgenerator/issues/409) | feat(hubs): one organisation id per hub and automatic lead linking | priority: p1 | Shipped in 2.4.451; closes once the hourly job has linked the member clients' leads in production. |
-| [#410](https://github.com/moldovancsaba/salesleadgenerator/issues/410) | feat(hubs): Racket Land leads follow racket.land through its change feed | priority: p1 | Shipped in 2.4.452; runs once racket.land releases its change feed and `RACKET_LAND_API_KEY` is set in production settings. |
-| [#411](https://github.com/moldovancsaba/salesleadgenerator/issues/411) | feat(hubs): sales finds offered to racket.land as new venue candidates | priority: p1 | Shipped in 2.4.453 in the same hourly job; runs once `RACKET_LAND_API_KEY` is set. Venue-confirmed corrections still open. |
+| [#410](https://github.com/moldovancsaba/salesleadgenerator/issues/410) | feat(hubs): Racket Land leads follow racket.land through its change feed | priority: p1 | Shipped in 2.4.452; racket.land's change feed is live (management 0.189.0) and `RACKET_LAND_API_KEY` is set in production (2026-12-28); closes after the first full read. |
+| [#411](https://github.com/moldovancsaba/salesleadgenerator/issues/411) | feat(hubs): sales finds offered to racket.land as new venue candidates | priority: p1 | Shipped in 2.4.453 in the same hourly job; `RACKET_LAND_API_KEY` set 2026-12-28. Venue-confirmed corrections still open. |
+| [#412](https://github.com/moldovancsaba/salesleadgenerator/issues/412) | fix(hubs): hourly hub runs finish inside the 5-minute limit (batched writes, time budget) | priority: p1 | Shipped in 2.4.454; closes once the next hourly runs end inside the limit with a heartbeat. |
 
 ## Ready (unblocked, unstarted)
 

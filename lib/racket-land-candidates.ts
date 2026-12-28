@@ -55,7 +55,7 @@ function senders(hub: Hub): string[] {
 export async function offerCandidatesToRacketLand(
   db: Db,
   collectionFor: (brand: string) => Promise<string | null>,
-  options: { baseUrl?: string; apiKey?: string; fetchFn?: typeof fetch; limit?: number } = {}
+  options: { baseUrl?: string; apiKey?: string; fetchFn?: typeof fetch; limit?: number; deadline?: number } = {}
 ): Promise<CandidateRunResult> {
   const apiKey = (options.apiKey ?? process.env.RACKET_LAND_API_KEY ?? process.env.MANAGEMENT_INGEST_KEY ?? '').trim();
   const baseUrl = (options.baseUrl ?? process.env.RACKET_LAND_API_URL ?? process.env.MANAGEMENT_API_URL ?? 'https://racket.land').replace(/\/+$/, '');
@@ -82,14 +82,22 @@ export async function offerCandidatesToRacketLand(
         },
         { projection: { _id: 1, entity_name: 1, url: 1, address: 1, country: 1, sportCode: 1, classificationTags: 1, hubOrgIds: 1 } }
       ).toArray();
-      for (const lead of rows) {
-        if (result.sent >= limit) return result;
-        const sport = sportOf(lead);
-        // A website of its own is required: the website's pipeline reads it, and a shared page (social, directory) is no venue.
-        if (!sport || !orgKeysForLead(lead).some((k) => k.startsWith('domain:'))) continue;
+      // Leads that qualify on their own fields, then their organisations in one read per 500, not one read per lead.
+      const eligible = rows
+        .map((lead) => ({ lead, sport: sportOf(lead) }))
+        .filter((x): x is { lead: any; sport: string } => Boolean(x.sport) && orgKeysForLead(x.lead).some((k) => k.startsWith('domain:')));
+      const open = new Map<string, any>();
+      const ids = [...new Set(eligible.map((x) => String(x.lead.hubOrgIds[hub.slug])))];
+      for (let i = 0; i < ids.length; i += 500) {
+        const found = await orgs.find({ hubOrgId: { $in: ids.slice(i, i + 500) }, racketLand: { $exists: false } }).toArray();
+        for (const org of found) open.set(String(org.hubOrgId), org);
+      }
+      for (const { lead, sport } of eligible) {
+        if (result.sent >= limit || (options.deadline && Date.now() > options.deadline)) return result;
         const hubOrgId = String(lead.hubOrgIds[hub.slug]);
-        const org = await orgs.findOne({ hubOrgId });
-        if (!org || org.racketLand || (org.keys || []).some((k: string) => k.startsWith('listing:'))) continue;
+        const org = open.get(hubOrgId);
+        if (!org || (org.keys || []).some((k: string) => k.startsWith('listing:'))) continue;
+        open.delete(hubOrgId); // two leads of one organisation offer it once
         result.considered += 1;
         const cardId = `slg-${hubOrgId}`;
         let status = 0;

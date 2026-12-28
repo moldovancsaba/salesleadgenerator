@@ -57,63 +57,136 @@ export function orgKeysForLead(lead: Record<string, any>): string[] {
 
 export type LinkResult = { hubOrgId: string; created: boolean; possibleSame: string[] };
 
+type Pending = {
+  createdAt: string; order: number; isNew: boolean; touched: boolean;
+  keys: Set<string>; members: { brand: string; leadId: string }[]; names: Set<string>; countries: Set<string>; possibleSame: Set<string>;
+};
+
 /**
- * Links one lead to its hub organisation, creating it when no key matches.
- * When keys point at two existing organisations, the oldest wins and the
- * others are recorded as `possibleSame` for review; nothing is merged.
+ * Links many leads of one client at once: one read of the matching
+ * organisations and one bulk write, so a batch costs two round trips however
+ * large it is. Each lead joins the oldest organisation any of its keys points
+ * at (one created earlier in the same batch counts); the others are recorded as
+ * `possibleSame` for review; nothing is merged. A lead with no key gets its own
+ * organisation (`lead:<brand>:<id>`).
  */
-export async function linkLeadToHub(
+export async function linkLeadsToHub(
   db: Db,
   hub: Hub,
   brand: string,
-  lead: Record<string, any>,
+  leads: Record<string, any>[],
   now = new Date()
-): Promise<LinkResult> {
+): Promise<LinkResult[]> {
   const coll = db.collection(HUB_ORGS_COLLECTION);
-  const leadId = String(lead._id);
-  const keys = orgKeysForLead(lead);
-  const ownKey = `lead:${brand}:${leadId}`;
-  const allKeys = keys.length > 0 ? keys : [ownKey];
   const nowIso = now.toISOString();
-  const name = typeof lead.entity_name === 'string' ? lead.entity_name.trim() : '';
-  const country = typeof lead.country === 'string' ? lead.country.trim().toUpperCase() : '';
+  const prepared = leads.map((lead) => {
+    const leadId = String(lead._id);
+    const keys = orgKeysForLead(lead);
+    return {
+      leadId,
+      keys: keys.length > 0 ? keys : [`lead:${brand}:${leadId}`],
+      name: typeof lead.entity_name === 'string' ? lead.entity_name.trim() : '',
+      country: typeof lead.country === 'string' ? lead.country.trim().toUpperCase() : '',
+    };
+  });
+  const allKeys = [...new Set(prepared.flatMap((p) => p.keys))];
+  const existing = allKeys.length > 0 ? await coll.find({ hub: hub.slug, keys: { $in: allKeys } }).toArray() : [];
 
-  const found = await coll.find({ hub: hub.slug, keys: { $in: allKeys } }).sort({ createdAt: 1 }).toArray();
-  if (found.length === 0) {
-    const hubOrgId = `org_${randomUUID()}`;
-    await coll.insertOne({
-      hubOrgId, hub: hub.slug, keys: allKeys,
-      names: name ? [name] : [], countries: country ? [country] : [],
-      members: [{ brand, leadId }], possibleSame: [], createdAt: nowIso, updatedAt: nowIso,
-    });
-    return { hubOrgId, created: true, possibleSame: [] };
+  const orgs = new Map<string, Pending>();
+  const byKey = new Map<string, string[]>();
+  const register = (id: string, keys: Iterable<string>) => {
+    for (const key of keys) {
+      const list = byKey.get(key) || [];
+      if (!list.includes(id)) list.push(id);
+      byKey.set(key, list);
+    }
+  };
+  const fresh = (createdAt: string, order: number, isNew: boolean): Pending => ({
+    createdAt, order, isNew, touched: false, keys: new Set(), members: [], names: new Set(), countries: new Set(), possibleSame: new Set(),
+  });
+  for (const doc of existing) {
+    const id = String(doc.hubOrgId);
+    orgs.set(id, fresh(String(doc.createdAt || ''), -1, false));
+    register(id, Array.isArray(doc.keys) ? doc.keys : []);
   }
 
-  const target = found[0];
-  const possibleSame = found.slice(1).map((d) => String(d.hubOrgId));
-  const addToSet: Record<string, any> = {
-    keys: { $each: allKeys },
-    members: { brand, leadId },
-  };
-  if (name) addToSet.names = name;
-  if (country) addToSet.countries = country;
-  if (possibleSame.length > 0) addToSet.possibleSame = { $each: possibleSame };
-  await coll.updateOne({ hubOrgId: target.hubOrgId }, { $addToSet: addToSet, $set: { updatedAt: nowIso } });
-  return { hubOrgId: String(target.hubOrgId), created: false, possibleSame };
+  let order = 0;
+  const results: LinkResult[] = [];
+  for (const p of prepared) {
+    const ids = [...new Set(p.keys.flatMap((k) => byKey.get(k) || []))];
+    let target: string;
+    let created = false;
+    if (ids.length === 0) {
+      target = `org_${randomUUID()}`;
+      orgs.set(target, fresh(nowIso, order++, true));
+      created = true;
+    } else {
+      ids.sort((a, b) => {
+        const x = orgs.get(a)!;
+        const y = orgs.get(b)!;
+        return x.createdAt === y.createdAt ? x.order - y.order : x.createdAt < y.createdAt ? -1 : 1;
+      });
+      target = ids[0];
+    }
+    const possibleSame = ids.filter((id) => id !== target);
+    const org = orgs.get(target)!;
+    org.touched = true;
+    p.keys.forEach((k) => org.keys.add(k));
+    org.members.push({ brand, leadId: p.leadId });
+    if (p.name) org.names.add(p.name);
+    if (p.country) org.countries.add(p.country);
+    possibleSame.forEach((id) => org.possibleSame.add(id));
+    register(target, p.keys);
+    results.push({ hubOrgId: target, created, possibleSame });
+  }
+
+  const ops: any[] = [];
+  for (const [hubOrgId, org] of orgs) {
+    if (!org.touched) continue;
+    if (org.isNew) {
+      ops.push({ insertOne: { document: {
+        hubOrgId, hub: hub.slug, keys: [...org.keys], names: [...org.names], countries: [...org.countries],
+        members: org.members, possibleSame: [...org.possibleSame], createdAt: nowIso, updatedAt: nowIso,
+      } } });
+    } else {
+      ops.push({ updateOne: { filter: { hubOrgId }, update: {
+        $addToSet: {
+          keys: { $each: [...org.keys] }, members: { $each: org.members }, names: { $each: [...org.names] },
+          countries: { $each: [...org.countries] }, possibleSame: { $each: [...org.possibleSame] },
+        },
+        $set: { updatedAt: nowIso },
+      } } });
+    }
+  }
+  if (ops.length > 0) await coll.bulkWrite(ops, { ordered: false });
+  return results;
 }
 
-export type HubLinkSummary = { linked: number; created: number; possibleSame: number; byBrand: Record<string, number> };
+/** One lead; see `linkLeadsToHub`. */
+export async function linkLeadToHub(db: Db, hub: Hub, brand: string, lead: Record<string, any>, now = new Date()): Promise<LinkResult> {
+  return (await linkLeadsToHub(db, hub, brand, [lead], now))[0];
+}
+
+export type HubLinkSummary = {
+  linked: number; created: number; possibleSame: number; byBrand: Record<string, number>; stoppedEarly: boolean;
+};
+
+const CHUNK = 200;
 
 /**
- * Links up to `limit` unlinked leads per hub client. `collectionFor` maps a
- * client to its lead collection (brand registry `dbCollection`).
+ * Links up to `limit` unlinked leads per hub client, in chunks of 200 (two
+ * round trips for the organisations, one bulk write for the leads). Stops
+ * between chunks once `budgetMs` is spent, so the run ends and records its
+ * heartbeat well inside the platform's time limit; the next run continues.
  */
 export async function runHubLinkTick(
   db: Db,
   collectionFor: (brand: string) => Promise<string | null>,
-  limit = 300
+  limit = 2000,
+  budgetMs = 200_000
 ): Promise<HubLinkSummary> {
-  const summary: HubLinkSummary = { linked: 0, created: 0, possibleSame: 0, byBrand: {} };
+  const deadline = Date.now() + budgetMs;
+  const summary: HubLinkSummary = { linked: 0, created: 0, possibleSame: 0, byBrand: {}, stoppedEarly: false };
   const { hubs } = await loadHubs(db);
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hubOrgId: 1 }, { unique: true });
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hub: 1, keys: 1 });
@@ -122,17 +195,30 @@ export async function runHubLinkTick(
       const collName = await collectionFor(brand);
       if (!collName) continue;
       const leads = db.collection(collName);
-      const batch = await leads
-        .find({ [`hubOrgIds.${hub.slug}`]: { $exists: false } }, { projection: { _id: 1, url: 1, entity_name: 1, country: 1, externalSource: 1 } })
-        .limit(limit)
-        .toArray();
-      for (const lead of batch) {
-        const res = await linkLeadToHub(db, hub, brand, lead);
-        await leads.updateOne({ _id: lead._id }, { $set: { [`hubOrgIds.${hub.slug}`]: res.hubOrgId } });
-        summary.linked += 1;
-        if (res.created) summary.created += 1;
-        if (res.possibleSame.length > 0) summary.possibleSame += 1;
-        summary.byBrand[brand] = (summary.byBrand[brand] || 0) + 1;
+      let done = 0;
+      while (done < limit) {
+        if (Date.now() > deadline) {
+          summary.stoppedEarly = true;
+          return summary;
+        }
+        const batch = await leads
+          .find({ [`hubOrgIds.${hub.slug}`]: { $exists: false } }, { projection: { _id: 1, url: 1, entity_name: 1, country: 1, externalSource: 1 } })
+          .limit(Math.min(CHUNK, limit - done))
+          .toArray();
+        if (batch.length === 0) break;
+        const results = await linkLeadsToHub(db, hub, brand, batch);
+        await leads.bulkWrite(
+          batch.map((lead, i) => ({ updateOne: { filter: { _id: lead._id }, update: { $set: { [`hubOrgIds.${hub.slug}`]: results[i].hubOrgId } } } })),
+          { ordered: false }
+        );
+        for (const res of results) {
+          summary.linked += 1;
+          if (res.created) summary.created += 1;
+          if (res.possibleSame.length > 0) summary.possibleSame += 1;
+        }
+        summary.byBrand[brand] = (summary.byBrand[brand] || 0) + batch.length;
+        done += batch.length;
+        if (batch.length < CHUNK) break;
       }
     }
   }

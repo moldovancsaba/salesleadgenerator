@@ -7,7 +7,8 @@ function get(doc: any, path: string) {
 
 function makeDb(seed: Record<string, any[]> = {}) {
   const store: Record<string, any[]> = { ...seed };
-  const matches = (doc: any, filter: any) => Object.entries(filter).every(([k, v]) => get(doc, k) === v);
+  const matches = (doc: any, filter: any) => Object.entries(filter).every(([k, v]: [string, any]) =>
+    v && typeof v === 'object' && '$in' in v ? v.$in.includes(get(doc, k)) : get(doc, k) === v);
   return {
     store,
     collection(name: string) {
@@ -16,9 +17,9 @@ function makeDb(seed: Record<string, any[]> = {}) {
       return {
         createIndex: async () => 'ok',
         findOne: async (filter: any) => docs.find((d) => matches(d, filter)) || null,
-        find: () => {
+        find: (filter: any = {}) => {
           const cursor: any = {
-            rows: [...docs],
+            rows: docs.filter((d) => matches(d, filter)),
             sort: () => { cursor.rows.sort((a: any, b: any) => (b.id || 0) - (a.id || 0)); return cursor; },
             limit: (n: number) => { cursor.rows = cursor.rows.slice(0, n); return cursor; },
             toArray: async () => cursor.rows,
@@ -26,6 +27,21 @@ function makeDb(seed: Record<string, any[]> = {}) {
           return cursor;
         },
         insertOne: async (doc: any) => { docs.push(doc); return { acknowledged: true }; },
+        bulkWrite: async (ops: any[]) => {
+          for (const op of ops) {
+            if (op.insertOne) docs.push(op.insertOne.document);
+            if (op.updateOne) {
+              const doc = docs.find((d) => matches(d, op.updateOne.filter));
+              for (const [k, v] of Object.entries(op.updateOne.update.$set || {})) {
+                const parts = k.split('.');
+                let o = doc;
+                for (const p of parts.slice(0, -1)) o = o[p] = o[p] || {};
+                o[parts[parts.length - 1]] = v;
+              }
+            }
+          }
+          return { ok: 1 };
+        },
         updateOne: async (filter: any, update: any, options?: any) => {
           let doc = docs.find((d) => matches(d, filter));
           if (!doc && options?.upsert) { doc = { ...filter }; docs.push(doc); }
@@ -98,6 +114,17 @@ describe('racket.land change feed → Racket Land leads', () => {
     expect(res).toMatchObject({ hidden: 1, inserted: 0 });
     expect(db.store.padel_africa_leads).toHaveLength(1);
     expect(db.store.padel_africa_leads[0]).toMatchObject({ entity_name: 'Club', externalSource: { listingVisible: false } });
+  });
+
+  it('stops between pages at its deadline and keeps the place for the next run', async () => {
+    const db = makeDb();
+    const { fetchFn, urls } = feed([
+      { listings: [visible('l-1')], cursor: 't1|l-1', more: true },
+      { listings: [visible('l-2')], cursor: 't2|l-2', more: false },
+    ]);
+    const res = await pullRacketLandChanges(db, { collection: 'padel_africa_leads', apiKey: 'k', fetchFn, deadline: Date.now() - 1 });
+    expect(urls).toHaveLength(1);
+    expect(res).toMatchObject({ ok: true, pages: 1, more: true, cursor: 't1|l-1', inserted: 1 });
   });
 
   it('follows more pages from the stored cursor and stops when the feed fails, keeping the last good cursor', async () => {

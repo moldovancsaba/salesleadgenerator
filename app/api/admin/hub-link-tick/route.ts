@@ -8,7 +8,8 @@ import { getBrandConfig } from '../../../lib/brand'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
-// Issue #409: links new leads of every hub client to their hub organisation.
+// Issues #409, #412: links new leads of every hub client to their hub organisation, in batches of 200, and stops
+// after 200 s so the run ends (and records its heartbeat) inside the 300 s platform limit; the next run continues.
 export async function GET(request: Request) {
   const authError = requireCronOrApiKey(request)
   if (authError) return authError

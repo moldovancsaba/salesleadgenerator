@@ -52,14 +52,17 @@ then removes the hub's `sharedTerms` when `brand` is in that hub. Brand names (`
 `externalSource.listingId`; `domain:<host>` without `www.`; a shared host or a chain's branch page gives
 `page:<host><path>` instead. A lead with no key gets its own record (`lead:<brand>:<id>`): a name alone
 never matches. When keys point at two records, the lead joins the oldest and the others are listed in
-`possibleSame` for review; nothing is merged. The hourly `hub-link-tick` (`:50`) links up to 300 unlinked
-leads per hub client per run. Registration numbers will join the keys when leads carry them.
+`possibleSame` for review; nothing is merged. The hourly `hub-link-tick` (`:50`) links up to 2,000 unlinked
+leads per hub client per run, in batches of 200 (one read of the matching records and one bulk write per batch,
+issue #412), and stops between batches after 200 s so the run always ends inside the 300 s platform limit; the
+next run continues. Registration numbers will join the keys when leads carry them.
 
 ## Racket Land sync: website → leads (issue #410)
 
 Every hour at :40, `racket-land-sync-tick` (`lib/racket-land-change-feed.ts`) reads racket.land's change feed,
 `GET /api/machine/catalog?view=changes&after=<cursor>` (management `docs/operations.md`), and stores the cursor in
-`integration_cursors` (`_id: racket-land-listing-changes`). Up to 20 pages of 200 per run; the next run continues.
+`integration_cursors` (`_id: racket-land-listing-changes`). Up to 50 pages of 200 per run, two database round trips per page (one read, one bulk write); the pull stops
+between pages at 150 s and the candidate offer at 240 s, and the next run continues from the cursor (#412).
 
 - A new visible listing becomes a Racket Land lead (`padel_africa_leads`, stage DISCOVERED), like the old sync.
 - A changed listing updates only the listing's own fields (name, website, address, country, region, phone when
