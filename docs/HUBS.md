@@ -79,6 +79,12 @@ between pages at 150 s and the candidate offer at 240 s, and the next run contin
 - A hidden listing (quarantined, retired, out of region) only sets `externalSource.listingVisible: false` on its
   lead; it never creates one, and the feed never sends its content.
 - The feed carries public fields only: no email, no owner or staff fields.
+- Key: SLG sends `RACKET_LAND_API_KEY` as `x-api-key`; racket.land (management `src/lib/requireIngestKey.ts`)
+  compares it with its own `INGEST_API_KEY` (Vercel project `racket.land`). The two must hold the same value.
+  `racket.land answered 401: unauthorized` in the job's `lastError` means they differ; `503 ingest disabled`
+  means racket.land has no key. Since 2026-12-28 13:40 UTC the job fails with 401: the key added to SLG at
+  12:00 UTC does not match racket.land's, which has not changed since October. Only someone with Vercel access
+  can copy the value across; it is never read or printed by a session.
 - The cursor moves only after a whole page is stored, so a failed run repeats a page and never skips one.
 
 This replaces the old direct read of management's database (`PADEL_AFRICA_MONGODB_URI`, removed with
