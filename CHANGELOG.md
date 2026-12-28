@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.467
+
+### Venue Offers to racket.land On Again (Issues 411, 414)
+
+- **On:** `HUB_PAUSES.venues` is false, on the owner's word. From the next `racket-land-sync-tick` (:40), hub clubs that racket.land does not list yet are offered again, at most 50 per run, as cards for racket.land's own checks. Only business facts are sent (name, website, address, country, sport).
+- **Key:** offers use the connected racket.land key (issue #415).
+- **Hubs page:** nothing is paused now, so the pause line and the "(paused)" headings no longer show.
+
 ## 2.4.466
 
 ### People Sharing On Again (Issues 413, 414)

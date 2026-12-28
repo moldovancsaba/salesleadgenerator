@@ -57,9 +57,10 @@ export const DEFAULT_HUBS: Hub[] = [
  * saved while a feature is paused.
  */
 export const HUB_PAUSES: { people: boolean; venues: boolean; reason: string } = {
-  // People sharing back on 2026-12-28 after the #414 clean-up was checked (owner's word).
+  // Both back on 2026-12-28 after the #414 clean-up was checked (owner's word): people sharing first, venue offers
+  // once racket.land was connected (issue #415).
   people: false,
-  venues: true,
+  venues: false,
   reason: 'since 28 December 2026 (issue #414). The switches are kept.',
 };
 
