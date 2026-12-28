@@ -51,9 +51,13 @@ then removes the hub's `sharedTerms` when `brand` is in that hub. Brand names (`
 `countries`, `members[{brand, leadId}]`, `possibleSame`. A lead carries its id as `hubOrgIds.<hub slug>`
 (a client may be in several hubs). Keys, strongest first: `listing:<source>:<id>` from
 `externalSource.listingId`; `domain:<host>` without `www.`; a shared host or a chain's branch page gives
-`page:<host><path>` instead. A lead with no key gets its own record (`lead:<brand>:<id>`): a name alone
-never matches. When keys point at two records, the lead joins the oldest and the others are listed in
-`possibleSame` for review; nothing is merged. The hourly `hub-link-tick` (`:50`) links up to 2,000 unlinked
+`page:<host><path>` instead. A host on which one client has two or more leads names many organisations (an
+EU programme page, a register, a map), so it is treated like a shared host (`sharedHostsOfHub`, read at the start
+of each run; issue #414). A lead with no key gets its own record (`lead:<brand>:<id>`): a name alone never
+matches. One client has at most one lead per organisation: a record that already holds another lead of the same
+client is never joined, only listed in `possibleSame`, and a record made for that reason takes no key another
+record holds (issue #414). When keys point at two records the lead may join, it joins the oldest and the others
+are listed in `possibleSame` for review; nothing is merged. The hourly `hub-link-tick` (`:50`) links up to 2,000 unlinked
 leads per hub client per run, in batches of 200 (one read of the matching records and one bulk write per batch,
 issue #412), and stops between batches after 200 s so the run always ends inside the 300 s platform limit; the
 next run continues. Registration numbers will join the keys when leads carry them.

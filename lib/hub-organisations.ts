@@ -31,12 +31,20 @@ function hostOf(raw: string): { host: string; path: string } | null {
   }
 }
 
+/** The website host of a lead (no www), or '' when it has none. */
+export function leadHost(lead: Record<string, any>): string {
+  return typeof lead.url === 'string' ? hostOf(lead.url.trim())?.host || '' : '';
+}
+
 function isShared(host: string): boolean {
   return SHARED_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
-/** Identity keys of a lead, strongest first. Name alone is never a key. */
-export function orgKeysForLead(lead: Record<string, any>): string[] {
+/**
+ * Identity keys of a lead, strongest first. Name alone is never a key. A host in `sharedHosts` (one client has
+ * several leads on it, so it names many organisations; issue #414) gives a page key like a shared host.
+ */
+export function orgKeysForLead(lead: Record<string, any>, sharedHosts: ReadonlySet<string> = new Set()): string[] {
   const keys: string[] = [];
   const ext = lead.externalSource;
   if (ext && typeof ext === 'object' && ext.listingId) {
@@ -44,7 +52,7 @@ export function orgKeysForLead(lead: Record<string, any>): string[] {
   }
   const site = typeof lead.url === 'string' ? hostOf(lead.url.trim()) : null;
   if (site) {
-    if (isShared(site.host)) {
+    if (isShared(site.host) || sharedHosts.has(site.host)) {
       if (site.path) keys.push(`page:${site.host}${site.path}`);
     } else if (BRANCH_PATH.test(`${site.path}/`)) {
       keys.push(`page:${site.host}${site.path}`);
@@ -75,13 +83,14 @@ export async function linkLeadsToHub(
   hub: Hub,
   brand: string,
   leads: Record<string, any>[],
-  now = new Date()
+  now = new Date(),
+  sharedHosts: ReadonlySet<string> = new Set()
 ): Promise<LinkResult[]> {
   const coll = db.collection(HUB_ORGS_COLLECTION);
   const nowIso = now.toISOString();
   const prepared = leads.map((lead) => {
     const leadId = String(lead._id);
-    const keys = orgKeysForLead(lead);
+    const keys = orgKeysForLead(lead, sharedHosts);
     return {
       leadId,
       keys: keys.length > 0 ? keys : [`lead:${brand}:${leadId}`],
@@ -104,39 +113,50 @@ export async function linkLeadsToHub(
   const fresh = (createdAt: string, order: number, isNew: boolean): Pending => ({
     createdAt, order, isNew, touched: false, keys: new Set(), members: [], names: new Set(), countries: new Set(), possibleSame: new Set(),
   });
+  // Clients already in each organisation: one client has at most one lead per organisation (issue #414).
+  const clientsIn = new Map<string, Set<string>>();
   for (const doc of existing) {
     const id = String(doc.hubOrgId);
     orgs.set(id, fresh(String(doc.createdAt || ''), -1, false));
     register(id, Array.isArray(doc.keys) ? doc.keys : []);
+    clientsIn.set(id, new Set((Array.isArray(doc.members) ? doc.members : []).map((m: any) => String(m.brand))));
   }
 
   let order = 0;
   const results: LinkResult[] = [];
   for (const p of prepared) {
     const ids = [...new Set(p.keys.flatMap((k) => byKey.get(k) || []))];
+    // An organisation that already has another lead of this client is a different organisation (or a duplicate
+    // lead): never joined, only recorded for review. This also stops chains of keys from growing one organisation.
+    const open = ids.filter((id) => !(clientsIn.get(id) || new Set()).has(brand));
     let target: string;
     let created = false;
-    if (ids.length === 0) {
+    if (open.length === 0) {
       target = `org_${randomUUID()}`;
       orgs.set(target, fresh(nowIso, order++, true));
       created = true;
     } else {
-      ids.sort((a, b) => {
+      open.sort((a, b) => {
         const x = orgs.get(a)!;
         const y = orgs.get(b)!;
         return x.createdAt === y.createdAt ? x.order - y.order : x.createdAt < y.createdAt ? -1 : 1;
       });
-      target = ids[0];
+      target = open[0];
     }
     const possibleSame = ids.filter((id) => id !== target);
     const org = orgs.get(target)!;
     org.touched = true;
-    p.keys.forEach((k) => org.keys.add(k));
+    const clients = clientsIn.get(target) || new Set<string>();
+    clients.add(brand);
+    clientsIn.set(target, clients);
+    // A new organisation made because the matching ones already have this client takes only keys nobody holds.
+    const keysToAdd = created && ids.length > 0 ? p.keys.filter((k) => !(byKey.get(k) || []).length) : p.keys;
+    keysToAdd.forEach((k) => org.keys.add(k));
     org.members.push({ brand, leadId: p.leadId });
     if (p.name) org.names.add(p.name);
     if (p.country) org.countries.add(p.country);
     possibleSame.forEach((id) => org.possibleSame.add(id));
-    register(target, p.keys);
+    register(target, keysToAdd);
     results.push({ hubOrgId: target, created, possibleSame });
   }
 
@@ -163,8 +183,29 @@ export async function linkLeadsToHub(
 }
 
 /** One lead; see `linkLeadsToHub`. */
-export async function linkLeadToHub(db: Db, hub: Hub, brand: string, lead: Record<string, any>, now = new Date()): Promise<LinkResult> {
-  return (await linkLeadsToHub(db, hub, brand, [lead], now))[0];
+export async function linkLeadToHub(db: Db, hub: Hub, brand: string, lead: Record<string, any>, now = new Date(), sharedHosts: ReadonlySet<string> = new Set()): Promise<LinkResult> {
+  return (await linkLeadsToHub(db, hub, brand, [lead], now, sharedHosts))[0];
+}
+
+/**
+ * Website hosts that name many organisations for this hub: any host on which one client has two or more leads
+ * (issue #414). Such a host is never a whole-site key; a lead on it is linked by its page, if it has one.
+ */
+export async function sharedHostsOfHub(db: Db, hub: Hub, collectionFor: (brand: string) => Promise<string | null>): Promise<Set<string>> {
+  const shared = new Set<string>();
+  for (const brand of hubBrands(hub)) {
+    const collName = await collectionFor(brand);
+    if (!collName) continue;
+    const seen = new Set<string>();
+    const rows = await db.collection(collName).find({ url: { $exists: true } }, { projection: { _id: 0, url: 1 } }).toArray();
+    for (const row of rows) {
+      const host = leadHost(row);
+      if (!host) continue;
+      if (seen.has(host)) shared.add(host);
+      else seen.add(host);
+    }
+  }
+  return shared;
 }
 
 export type HubLinkSummary = {
@@ -191,6 +232,7 @@ export async function runHubLinkTick(
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hubOrgId: 1 }, { unique: true });
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hub: 1, keys: 1 });
   for (const hub of hubs) {
+    const sharedHosts = await sharedHostsOfHub(db, hub, collectionFor);
     for (const brand of hubBrands(hub)) {
       const collName = await collectionFor(brand);
       if (!collName) continue;
@@ -206,7 +248,7 @@ export async function runHubLinkTick(
           .limit(Math.min(CHUNK, limit - done))
           .toArray();
         if (batch.length === 0) break;
-        const results = await linkLeadsToHub(db, hub, brand, batch);
+        const results = await linkLeadsToHub(db, hub, brand, batch, new Date(), sharedHosts);
         await leads.bulkWrite(
           batch.map((lead, i) => ({ updateOne: { filter: { _id: lead._id }, update: { $set: { [`hubOrgIds.${hub.slug}`]: results[i].hubOrgId } } } })),
           { ordered: false }

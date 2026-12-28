@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.461
+
+### Linking Can No Longer Join Unrelated Organisations (Issue 414)
+
+- **Shared hosts found from the data:** `sharedHostsOfHub` (`lib/hub-organisations.ts`) treats any website host on which one client has two or more leads as a host that names many organisations. A lead on it is linked by its page, never by the whole site.
+- **One lead per client per organisation:** a hub organisation that already holds another lead of the same client is never joined; it is listed in `possibleSame`. A record made for that reason takes no key another record holds, so a chain of keys cannot grow one organisation.
+- **Still paused:** linking and people sharing stay off until the repair (2.4.460) has run for real. These rules apply when they are switched back on.
+
 ## 2.4.460
 
 ### Repair After The First People-Sharing Run, Count-Only First (Issue 414)

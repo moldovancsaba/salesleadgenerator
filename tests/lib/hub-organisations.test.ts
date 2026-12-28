@@ -120,7 +120,7 @@ describe('linking leads to one organisation (issue #409)', () => {
     expect(res).toEqual({ hubOrgId: 'org_old', created: false, possibleSame: ['org_new'] });
   });
 
-  it('a batch costs one read and one write, and leads in the same batch share a new organisation', async () => {
+  it('a batch costs one read and one write; a second lead of the same client never joins the first', async () => {
     const db = makeDb();
     const calls = { find: 0, bulk: 0 };
     const coll = db.collection(HUB_ORGS_COLLECTION);
@@ -139,10 +139,45 @@ describe('linking leads to one organisation (issue #409)', () => {
     ]);
     expect(calls).toEqual({ find: 1, bulk: 1 });
     expect(res[0].created).toBe(true);
-    expect(res[1]).toEqual({ hubOrgId: res[0].hubOrgId, created: false, possibleSame: [] });
+    // Issue 414: one client has one lead per organisation, so s2 gets its own, recorded as possibly the same.
+    expect(res[1]).toEqual({ hubOrgId: expect.not.stringMatching(res[0].hubOrgId), created: true, possibleSame: [res[0].hubOrgId] });
     expect(res[2].hubOrgId).not.toBe(res[0].hubOrgId);
-    expect(db.store[HUB_ORGS_COLLECTION]).toHaveLength(2);
-    expect(db.store[HUB_ORGS_COLLECTION][0].members).toEqual([{ brand: 'seyu', leadId: 's1' }, { brand: 'seyu', leadId: 's2' }]);
+    expect(db.store[HUB_ORGS_COLLECTION]).toHaveLength(3);
+    expect(db.store[HUB_ORGS_COLLECTION][0].members).toEqual([{ brand: 'seyu', leadId: 's1' }]);
+    // The new organisation takes no key the first one holds, so later leads are not split between them.
+    expect(db.store[HUB_ORGS_COLLECTION][1].keys).toEqual([]);
+  });
+
+  it('a lead of another client with the same key joins (issue 414)', async () => {
+    const db = makeDb();
+    const a = await linkLeadToHub(db, sport, 'seyu', { _id: 's1', url: 'https://club.example' });
+    const b = await linkLeadToHub(db, sport, 'bozsik', { _id: 'b1', url: 'https://club.example/kapcsolat' });
+    expect(b).toEqual({ hubOrgId: a.hubOrgId, created: false, possibleSame: [] });
+    const c = await linkLeadToHub(db, sport, 'bozsik', { _id: 'b2', url: 'https://club.example' });
+    expect(c.hubOrgId).not.toBe(a.hubOrgId);
+    expect(c.possibleSame).toEqual([a.hubOrgId]);
+  });
+
+  it('a host on which one client has several leads is never a whole-site key (issue 414)', async () => {
+    const { sharedHostsOfHub } = await import('../../lib/hub-organisations');
+    const db = makeDb({
+      seyu_leads: [
+        { _id: 's1', url: 'https://programmes.example/org/111' },
+        { _id: 's2', url: 'https://www.programmes.example/org/222' },
+        { _id: 's3', url: 'https://ownclub.example' },
+      ],
+      bozsik_leads: [{ _id: 'b1', url: 'https://programmes.example/org/333' }, { _id: 'b2', url: 'https://ownclub.example/about' }],
+    });
+    const collectionFor = async (b: string) => (({ seyu: 'seyu_leads', bozsik: 'bozsik_leads' } as Record<string, string>)[b] ?? null);
+    const shared = await sharedHostsOfHub(db, sport, collectionFor);
+    expect([...shared]).toEqual(['programmes.example']);
+    expect(orgKeysForLead({ url: 'https://programmes.example/org/333' }, shared)).toEqual(['page:programmes.example/org/333']);
+    const summary = await runHubLinkTick(db, collectionFor);
+    expect(summary.linked).toBe(5);
+    const orgOf = (coll: string, id: string) => db.store[coll].find((l: any) => l._id === id).hubOrgIds.sport;
+    // Different organisations on the shared host stay apart; the club with its own site is one organisation.
+    expect(new Set([orgOf('seyu_leads', 's1'), orgOf('seyu_leads', 's2'), orgOf('bozsik_leads', 'b1')]).size).toBe(3);
+    expect(orgOf('bozsik_leads', 'b2')).toBe(orgOf('seyu_leads', 's3'));
   });
 
   it('the tick stops between chunks once its time budget is spent', async () => {
