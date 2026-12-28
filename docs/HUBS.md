@@ -175,8 +175,13 @@ removed; the log and the backup keep what is needed to restore it.
 Automatic emails: `cadence-tick` picks the recipient with `automaticRecipientContact` (`lib/contacts.ts`): own
 contacts only, never a contact with a "Shared by a hub member" source.
 
+**Result (2026-12-28 14:50 UTC run):** repair done; 148,927 copied entries removed from 2,217 leads, 275 fields and
+5,138 links cleared, the same numbers as the count-only run. The first linking run under the fixed rules made 4,587
+organisations; none has more than 5 members (the largest has 3).
+
 Under the clients' data-sharing agreement (owner, 2026-12-28), people move between the clients of a hub.
-Sharing clients are the home client (always) and members with **Shares people** on; they give and get.
+The home client always gives and gets. A member gives with **Gives people** (`sharePeople`) and gets with
+**Gets people** (`getPeople`, issue #416).
 
 - **One list per organisation.** `hub_organisations.people[]` is the golden record. It holds name, first and
   last name, title, role, email, secondary email, phone, LinkedIn, country, `lastVerifiedAt` and per-field
@@ -185,8 +190,9 @@ Sharing clients are the home client (always) and members with **Shares people** 
   1. *Collect:* reads linked leads that have contacts, client by client, from a cursor
      (`integration_cursors` `hub-people:<hub>:<brand>`). It skips a lead whose people fingerprint
      (`hubPeopleHash.<hub>`) is unchanged and merges changed people into the organisation's list. It stops at 190 s.
-  2. *Distribute:* merges each changed list (`peoplePending`) into every sharing client's linked lead, and
-     stops at 250 s. The next run continues both.
+  2. *Distribute:* merges each changed list (`peoplePending`) into the linked lead of every client that gets
+     people, and stops at 250 s. The next run continues both. Linking stops at 110 s while sharing runs, at
+     240 s while it is paused.
 - **Which value wins.** A value a client already has stays. The hub fills blanks and adds missing people. A
   different value replaces the client's only when a person confirmed it (phone call, email exchange, edit
   by a signed-in rep, admin) later than the client's own date for that field. The confirmation date spreads

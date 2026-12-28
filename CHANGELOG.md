@@ -1,5 +1,12 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.465
+
+### Cleanup Result Recorded; Sharing Keeps Its Time Share (Issue 414)
+
+- **Repair done (14:50 UTC run):** 148,927 copied contact entries removed from 2,217 leads, 275 fields and 5,138 links cleared, the same as the count-only run. The first linking run under the fixed rules made 4,587 organisations; none has more than 5 members.
+- **Time share:** when people sharing is on again, `hub-link-tick` links until 110 s and leaves people sharing its old marks (collect by 190 s, share by 250 s). While it is paused, linking may run until 240 s.
+
 ## 2.4.464
 
 ### Hubs Page Reads Well on a Phone (Issue 416)

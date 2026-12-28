@@ -35,12 +35,14 @@ export async function GET(request: Request) {
     const collectionFor = async (brand: string) => (await getBrandConfig(brand))?.dbCollection || null
     const summary = await runWithCronHeartbeat(db, 'hub-link-tick', async () => {
       const repair = await runHubRepair414(db, collectionFor, { until: startedAt + 150_000, apply: REPAIR_APPLY })
+      // Time marks inside the 300 s limit. With people sharing on (lib/hubs.ts HUB_PAUSES.people false): linking by
+      // 110 s, collecting changed people by 190 s, sharing changed lists by 250 s, as before #414. Paused: linking by 240 s.
+      const sharing = !HUB_PAUSES.people && repair.phase === 'done'
       const link = repair.phase === 'done'
-        ? await runHubLinkTick(db, collectionFor, 2000, Math.max(0, startedAt + 240_000 - Date.now()))
+        ? await runHubLinkTick(db, collectionFor, 2000, Math.max(0, startedAt + (sharing ? 110_000 : 240_000) - Date.now()))
         : null
-      // People sharing runs only when lib/hubs.ts HUB_PAUSES.people is false, after linking, inside the same budget.
-      const peopleSharing = !HUB_PAUSES.people && repair.phase === 'done'
-        ? await runHubPeopleTick(db, collectionFor, { collectUntil: startedAt + 255_000, distributeUntil: startedAt + 270_000 })
+      const peopleSharing = sharing
+        ? await runHubPeopleTick(db, collectionFor, { collectUntil: startedAt + 190_000, distributeUntil: startedAt + 250_000 })
         : 'paused'
       const largest = await largestHubOrganisations(db)
       return { peopleSharing, repair, link, largest }
