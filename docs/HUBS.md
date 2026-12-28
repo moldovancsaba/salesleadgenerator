@@ -53,7 +53,9 @@ then removes the hub's `sharedTerms` when `brand` is in that hub. Brand names (`
 `externalSource.listingId`; `domain:<host>` without `www.`; a shared host or a chain's branch page gives
 `page:<host><path>` instead. A host on which one client has two or more leads names many organisations (an
 EU programme page, a register, a map), so it is treated like a shared host (`sharedHostsOfHub`, read at the start
-of each run; issue #414). A lead with no key gets its own record (`lead:<brand>:<id>`): a name alone never
+of each run; issue #414). A page on which one client has two or more leads is no key at all. Search engines,
+search tools and placeholder hosts (Google, Bing, DuckDuckGo, Exa, example.com) are never keys. Page keys keep
+the query without tracking parameters. A lead with no key gets its own record (`lead:<brand>:<id>`): a name alone never
 matches. One client has at most one lead per organisation: a record that already holds another lead of the same
 client is never joined, only listed in `possibleSame`, and a record made for that reason takes no key another
 record holds (issue #414). When keys point at two records the lead may join, it joins the oldest and the others
@@ -107,7 +109,9 @@ Not built yet: a fact a venue itself confirmed to a salesperson (website, phone)
 > **Paused since 2026-12-28 (issue #414).** The first run copied people between unrelated organisations that
 > had been joined through a shared website host. Linking, people sharing and Racket Land candidate offers are
 > off until the repair lands; `hub-link-tick` logs a count-only report of the largest organisations and runs the
-> repair below.
+> repair below. Since 2.4.462 the repair runs for real; once it reports `done`, linking runs again under the
+> fixed rules, while people sharing and Racket Land candidate offers stay off until the new organisations are
+> checked.
 
 ### Repair after issue #414
 

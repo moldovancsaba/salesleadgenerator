@@ -148,6 +148,15 @@ describe('linking leads to one organisation (issue #409)', () => {
     expect(db.store[HUB_ORGS_COLLECTION][1].keys).toEqual([]);
   });
 
+  it('search, search-tool and placeholder links are never keys; page keys keep the query (issue 414)', () => {
+    expect(orgKeysForLead({ url: 'https://www.google.com/search?q=tennis+club+budapest' })).toEqual([]);
+    expect(orgKeysForLead({ url: 'https://google.hu/maps/place/x' })).toEqual([]);
+    expect(orgKeysForLead({ url: 'https://exa.ai/search?q=padel' })).toEqual([]);
+    expect(orgKeysForLead({ url: 'https://example.com' })).toEqual([]);
+    expect(orgKeysForLead({ url: 'https://facebook.com/profile.php?id=123&utm_source=x' })).toEqual(['page:facebook.com/profile.php?id=123']);
+    expect(orgKeysForLead({ url: 'https://facebook.com/profile.php?id=456' })).toEqual(['page:facebook.com/profile.php?id=456']);
+  });
+
   it('a lead of another client with the same key joins (issue 414)', async () => {
     const db = makeDb();
     const a = await linkLeadToHub(db, sport, 'seyu', { _id: 's1', url: 'https://club.example' });
@@ -171,6 +180,8 @@ describe('linking leads to one organisation (issue #409)', () => {
     const collectionFor = async (b: string) => (({ seyu: 'seyu_leads', bozsik: 'bozsik_leads' } as Record<string, string>)[b] ?? null);
     const shared = await sharedHostsOfHub(db, sport, collectionFor);
     expect([...shared]).toEqual(['programmes.example']);
+    // A page several leads of one client share is no key at all.
+    expect(orgKeysForLead({ url: 'https://directory.example/clubs' }, new Set(['directory.example', 'page:directory.example/clubs']))).toEqual([]);
     expect(orgKeysForLead({ url: 'https://programmes.example/org/333' }, shared)).toEqual(['page:programmes.example/org/333']);
     const summary = await runHubLinkTick(db, collectionFor);
     expect(summary.linked).toBe(5);

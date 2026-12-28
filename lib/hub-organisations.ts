@@ -20,20 +20,33 @@ const SHARED_HOSTS = [
 // Branch pages of a chain share one host (docs/HUBS.md): match those on the page, not the host.
 const BRANCH_PATH = /\/(locations?|clubs?|branch(es)?|venues?|studios?|gyms?|centers?|centres?)\//i;
 
-function hostOf(raw: string): { host: string; path: string } | null {
+// Search engines, search tools and placeholder hosts: a link there never names an organisation (issue #414: 1,041
+// leads whose website was a Google search link had become one organisation).
+const NO_KEY_HOSTS = /(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.yahoo\.com|yandex\.[a-z.]+|baidu\.com|exa\.ai|example\.(com|org|net))$/;
+const TRACKING_PARAM = /^(utm_.*|fbclid|gclid|mc_cid|mc_eid|ref|ref_src)$/i;
+
+function hostOf(raw: string): { host: string; path: string; query: string } | null {
   try {
     const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
     const host = url.hostname.toLowerCase().replace(/^www\./, '');
     if (!host.includes('.')) return null;
-    return { host, path: url.pathname.replace(/\/+$/, '').toLowerCase() };
+    const params = [...url.searchParams.entries()].filter(([k]) => !TRACKING_PARAM.test(k)).sort(([a], [b]) => a.localeCompare(b));
+    const query = params.length > 0 ? `?${params.map(([k, v]) => `${k}=${v}`).join('&')}` : '';
+    return { host, path: url.pathname.replace(/\/+$/, '').toLowerCase(), query };
   } catch {
     return null;
   }
 }
 
-/** The website host of a lead (no www), or '' when it has none. */
-export function leadHost(lead: Record<string, any>): string {
-  return typeof lead.url === 'string' ? hostOf(lead.url.trim())?.host || '' : '';
+/** The page key of a lead's website (host, path and query without tracking parameters), or '' when it has no page. */
+function pageKey(site: { host: string; path: string; query: string }): string {
+  return site.path || site.query ? `page:${site.host}${site.path}${site.query}` : '';
+}
+
+/** The website host and page key of a lead, or null when it has no usable website. */
+function leadSite(lead: Record<string, any>): { host: string; page: string } | null {
+  const site = typeof lead.url === 'string' ? hostOf(lead.url.trim()) : null;
+  return site ? { host: site.host, page: pageKey(site) } : null;
 }
 
 function isShared(host: string): boolean {
@@ -41,21 +54,21 @@ function isShared(host: string): boolean {
 }
 
 /**
- * Identity keys of a lead, strongest first. Name alone is never a key. A host in `sharedHosts` (one client has
- * several leads on it, so it names many organisations; issue #414) gives a page key like a shared host.
+ * Identity keys of a lead, strongest first. Name alone is never a key. `ambiguous` (issue #414, from
+ * `sharedHostsOfHub`) holds hosts and page keys on which one client has several leads: such a host gives a page
+ * key like a shared host, and such a page gives no key at all.
  */
-export function orgKeysForLead(lead: Record<string, any>, sharedHosts: ReadonlySet<string> = new Set()): string[] {
+export function orgKeysForLead(lead: Record<string, any>, ambiguous: ReadonlySet<string> = new Set()): string[] {
   const keys: string[] = [];
   const ext = lead.externalSource;
   if (ext && typeof ext === 'object' && ext.listingId) {
     keys.push(`listing:${String(ext.source || 'listing').toLowerCase()}:${String(ext.listingId)}`);
   }
   const site = typeof lead.url === 'string' ? hostOf(lead.url.trim()) : null;
-  if (site) {
-    if (isShared(site.host) || sharedHosts.has(site.host)) {
-      if (site.path) keys.push(`page:${site.host}${site.path}`);
-    } else if (BRANCH_PATH.test(`${site.path}/`)) {
-      keys.push(`page:${site.host}${site.path}`);
+  if (site && !NO_KEY_HOSTS.test(site.host)) {
+    const page = pageKey(site);
+    if (isShared(site.host) || ambiguous.has(site.host) || BRANCH_PATH.test(`${site.path}/`)) {
+      if (page && !ambiguous.has(page)) keys.push(page);
     } else {
       keys.push(`domain:${site.host}`);
     }
@@ -84,13 +97,13 @@ export async function linkLeadsToHub(
   brand: string,
   leads: Record<string, any>[],
   now = new Date(),
-  sharedHosts: ReadonlySet<string> = new Set()
+  ambiguous: ReadonlySet<string> = new Set()
 ): Promise<LinkResult[]> {
   const coll = db.collection(HUB_ORGS_COLLECTION);
   const nowIso = now.toISOString();
   const prepared = leads.map((lead) => {
     const leadId = String(lead._id);
-    const keys = orgKeysForLead(lead, sharedHosts);
+    const keys = orgKeysForLead(lead, ambiguous);
     return {
       leadId,
       keys: keys.length > 0 ? keys : [`lead:${brand}:${leadId}`],
@@ -183,13 +196,13 @@ export async function linkLeadsToHub(
 }
 
 /** One lead; see `linkLeadsToHub`. */
-export async function linkLeadToHub(db: Db, hub: Hub, brand: string, lead: Record<string, any>, now = new Date(), sharedHosts: ReadonlySet<string> = new Set()): Promise<LinkResult> {
-  return (await linkLeadsToHub(db, hub, brand, [lead], now, sharedHosts))[0];
+export async function linkLeadToHub(db: Db, hub: Hub, brand: string, lead: Record<string, any>, now = new Date(), ambiguous: ReadonlySet<string> = new Set()): Promise<LinkResult> {
+  return (await linkLeadsToHub(db, hub, brand, [lead], now, ambiguous))[0];
 }
 
 /**
- * Website hosts that name many organisations for this hub: any host on which one client has two or more leads
- * (issue #414). Such a host is never a whole-site key; a lead on it is linked by its page, if it has one.
+ * Hosts and pages that name many organisations for this hub (issue #414): any host or page on which one client
+ * has two or more leads. Such a host is never a whole-site key, and such a page is no key at all.
  */
 export async function sharedHostsOfHub(db: Db, hub: Hub, collectionFor: (brand: string) => Promise<string | null>): Promise<Set<string>> {
   const shared = new Set<string>();
@@ -199,10 +212,13 @@ export async function sharedHostsOfHub(db: Db, hub: Hub, collectionFor: (brand: 
     const seen = new Set<string>();
     const rows = await db.collection(collName).find({ url: { $exists: true } }, { projection: { _id: 0, url: 1 } }).toArray();
     for (const row of rows) {
-      const host = leadHost(row);
-      if (!host) continue;
-      if (seen.has(host)) shared.add(host);
-      else seen.add(host);
+      const site = leadSite(row);
+      if (!site) continue;
+      for (const k of [site.host, site.page]) {
+        if (!k) continue;
+        if (seen.has(k)) shared.add(k);
+        else seen.add(k);
+      }
     }
   }
   return shared;
@@ -232,7 +248,7 @@ export async function runHubLinkTick(
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hubOrgId: 1 }, { unique: true });
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hub: 1, keys: 1 });
   for (const hub of hubs) {
-    const sharedHosts = await sharedHostsOfHub(db, hub, collectionFor);
+    const ambiguous = await sharedHostsOfHub(db, hub, collectionFor);
     for (const brand of hubBrands(hub)) {
       const collName = await collectionFor(brand);
       if (!collName) continue;
@@ -248,7 +264,7 @@ export async function runHubLinkTick(
           .limit(Math.min(CHUNK, limit - done))
           .toArray();
         if (batch.length === 0) break;
-        const results = await linkLeadsToHub(db, hub, brand, batch, new Date(), sharedHosts);
+        const results = await linkLeadsToHub(db, hub, brand, batch, new Date(), ambiguous);
         await leads.bulkWrite(
           batch.map((lead, i) => ({ updateOne: { filter: { _id: lead._id }, update: { $set: { [`hubOrgIds.${hub.slug}`]: results[i].hubOrgId } } } })),
           { ordered: false }
@@ -275,7 +291,7 @@ export type OrgSizeReport = {
   top: { hubOrgId: string; members: number; people: number; keys: string[]; brands: Record<string, number> }[];
 };
 
-/** Count-only report of hub organisation sizes (issue #414): totals and the 20 largest by member count. */
+/** Count-only report of hub organisation sizes (issue #414): totals and the 10 largest by member count. */
 export async function largestHubOrganisations(db: Db): Promise<OrgSizeReport> {
   const coll = db.collection(HUB_ORGS_COLLECTION);
   const sized = [
@@ -291,7 +307,7 @@ export async function largestHubOrganisations(db: Db): Promise<OrgSizeReport> {
       peopleInOver5: { $sum: { $cond: [{ $gt: ['$members', 5] }, '$people', 0] } },
     } },
   ]).toArray();
-  const top = await coll.aggregate([...sized, { $sort: { members: -1 } }, { $limit: 20 }]).toArray();
+  const top = await coll.aggregate([...sized, { $sort: { members: -1 } }, { $limit: 10 }]).toArray();
   return {
     organisations: totals?.organisations ?? 0,
     over5Members: totals?.over5Members ?? 0,

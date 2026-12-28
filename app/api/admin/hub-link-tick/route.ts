@@ -3,14 +3,14 @@ import clientPromise from '../../../../lib/mongodb'
 import { requireCronOrApiKey } from '../../../../lib/api-auth'
 import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 import { getBrandConfig } from '../../../lib/brand'
-import { largestHubOrganisations } from '../../../../lib/hub-organisations'
+import { largestHubOrganisations, runHubLinkTick } from '../../../../lib/hub-organisations'
 import { runHubRepair414 } from '../../../../lib/hub-repair-414'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
 // Issue #414: false = the repair only counts what it would do; true = it backs up, repairs and resets.
-const REPAIR_APPLY = false
+const REPAIR_APPLY = true
 
 // Issues #409, #412, #413: links new leads of every hub client to their hub organisation, then shares people
 // between clients that share people (docs/HUBS.md).
@@ -25,16 +25,19 @@ export async function GET(request: Request) {
   try {
     const client = await clientPromise
     const db = client.db()
-    // Paused 2026-12-28 (issue #414): the first run joined unrelated organisations that share one website host and
-    // copied their people into each other's leads. Linking and sharing stay off. The job reports the largest
-    // organisations (count-only) and runs the repair (lib/hub-repair-414.ts): count-only while REPAIR_APPLY is
-    // false, then for real.
+    // Issue #414: the first people-sharing run joined unrelated organisations and copied their people into each
+    // other's leads. Each run first carries the repair forward (lib/hub-repair-414.ts). Once it is done, linking
+    // runs again under the fixed rules. People sharing stays off until the new organisations are checked in the
+    // count-only size report (largest organisations, read after linking).
     const startedAt = Date.now()
     const collectionFor = async (brand: string) => (await getBrandConfig(brand))?.dbCollection || null
     const summary = await runWithCronHeartbeat(db, 'hub-link-tick', async () => {
+      const repair = await runHubRepair414(db, collectionFor, { until: startedAt + 150_000, apply: REPAIR_APPLY })
+      const link = repair.phase === 'done'
+        ? await runHubLinkTick(db, collectionFor, 2000, Math.max(0, startedAt + 240_000 - Date.now()))
+        : null
       const largest = await largestHubOrganisations(db)
-      const repair = await runHubRepair414(db, collectionFor, { until: startedAt + 240_000, apply: REPAIR_APPLY })
-      return { paused: true, largest, repair }
+      return { peopleSharing: 'paused', repair, link, largest }
     })
     console.log(`[hub-link-tick] ${JSON.stringify(summary)}`)
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })

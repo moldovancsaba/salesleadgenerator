@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.462
+
+### Repair Switched On, Linking Back Under Fixed Rules (Issue 414)
+
+- **Count-only result (13:50 UTC run):** the repair would remove 148,927 of the 148,935 copied contact entries, in 2,217 leads across 2,030 organisations. It would clear 275 filled fields and 5,138 links, with 48 public-evidence fields left unchanged (upper bound). Nothing would be kept as shared, and no confirmations would be taken back.
+- **Cause confirmed:** the largest organisation held 1,041 Sport listings leads whose website was a Google search link (`page:google.com/search`). Others were joined through directory, news, search-tool or placeholder hosts (`padellands.com`, `actu-padel.com`, `exa.ai`, `example.com`).
+- **Repair on:** `REPAIR_APPLY = true`. The next run backs up, repairs and resets.
+- **Linking back:** once the repair reports `done`, `hub-link-tick` links again under the fixed rules. People sharing and Racket Land candidate offers stay off until the new organisations are checked in the size report, which is now read after linking.
+- **Key rules:** search engines, search tools and placeholder hosts are never keys. Page keys keep the query without tracking parameters (`profile.php?id=…`). A page on which one client has two or more leads is no key at all.
+
 ## 2.4.461
 
 ### Linking Can No Longer Join Unrelated Organisations (Issue 414)
