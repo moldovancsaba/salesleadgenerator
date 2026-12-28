@@ -2,9 +2,7 @@ import { NextResponse } from 'next/server'
 import clientPromise from '../../../../lib/mongodb'
 import { requireCronOrApiKey } from '../../../../lib/api-auth'
 import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
-import { runHubLinkTick } from '../../../../lib/hub-organisations'
-import { runHubPeopleTick } from '../../../../lib/hub-people'
-import { getBrandConfig } from '../../../lib/brand'
+import { largestHubOrganisations } from '../../../../lib/hub-organisations'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -22,20 +20,11 @@ export async function GET(request: Request) {
   try {
     const client = await clientPromise
     const db = client.db()
-    const collectionFor = async (brand: string) => (await getBrandConfig(brand))?.dbCollection || null
-    // One hourly job, three stages with their own time marks inside the 300 s limit: linking by 110 s, then people
-    // sharing (#413): collecting changed people by 190 s, sharing changed lists by 250 s. Each continues next hour.
-    const startedAt = Date.now()
-    const summary = await runWithCronHeartbeat(db, 'hub-link-tick', async () => {
-      const link = await runHubLinkTick(db, collectionFor, 2000, 110_000)
-      const people = await runHubPeopleTick(db, collectionFor, {
-        collectUntil: startedAt + 190_000,
-        distributeUntil: startedAt + 250_000,
-      })
-      return { ...link, people }
-    })
-    // One count-only line per run (no names, no contact data), so each hourly result can be read in the logs.
-    console.log(`[hub-link-tick] ${JSON.stringify({ linked: summary.linked, created: summary.created, possibleSame: summary.possibleSame, stoppedEarly: summary.stoppedEarly, people: summary.people })}`)
+    // Paused 2026-12-28 (issue #414): the first run joined unrelated organisations that share one website host and
+    // copied their people into each other's leads. Until the repair lands, the job only reports the largest
+    // organisations (count-only: member and people counts, their first keys) and changes nothing.
+    const summary = await runWithCronHeartbeat(db, 'hub-link-tick', async () => ({ paused: true, largest: await largestHubOrganisations(db) }))
+    console.log(`[hub-link-tick] ${JSON.stringify(summary)}`)
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/hub-link-tick] GET error:', error)

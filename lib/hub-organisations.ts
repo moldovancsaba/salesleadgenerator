@@ -224,3 +224,40 @@ export async function runHubLinkTick(
   }
   return summary;
 }
+
+export type OrgSizeReport = {
+  organisations: number;
+  over5Members: number;
+  leadsInOver5: number;
+  peopleInOver5: number;
+  top: { hubOrgId: string; members: number; people: number; keys: string[]; brands: Record<string, number> }[];
+};
+
+/** Count-only report of hub organisation sizes (issue #414): totals and the 20 largest by member count. */
+export async function largestHubOrganisations(db: Db): Promise<OrgSizeReport> {
+  const coll = db.collection(HUB_ORGS_COLLECTION);
+  const sized = [
+    { $project: { hubOrgId: 1, keys: { $slice: ['$keys', 3] }, members: { $size: { $ifNull: ['$members', []] } }, people: { $size: { $ifNull: ['$people', []] } }, memberBrands: '$members.brand' } },
+  ];
+  const [totals] = await coll.aggregate([
+    ...sized,
+    { $group: {
+      _id: null,
+      organisations: { $sum: 1 },
+      over5Members: { $sum: { $cond: [{ $gt: ['$members', 5] }, 1, 0] } },
+      leadsInOver5: { $sum: { $cond: [{ $gt: ['$members', 5] }, '$members', 0] } },
+      peopleInOver5: { $sum: { $cond: [{ $gt: ['$members', 5] }, '$people', 0] } },
+    } },
+  ]).toArray();
+  const top = await coll.aggregate([...sized, { $sort: { members: -1 } }, { $limit: 20 }]).toArray();
+  return {
+    organisations: totals?.organisations ?? 0,
+    over5Members: totals?.over5Members ?? 0,
+    leadsInOver5: totals?.leadsInOver5 ?? 0,
+    peopleInOver5: totals?.peopleInOver5 ?? 0,
+    top: top.map((o: any) => ({
+      hubOrgId: String(o.hubOrgId), members: o.members, people: o.people, keys: o.keys || [],
+      brands: (o.memberBrands || []).reduce((acc: Record<string, number>, b: string) => ({ ...acc, [b]: (acc[b] || 0) + 1 }), {}),
+    })),
+  };
+}

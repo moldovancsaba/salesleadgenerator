@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.458
+
+### Incident Containment: Hub Jobs Paused (Issue 414)
+
+- **What happened:** the first people-sharing run (12:50 UTC) copied 148,935 contact entries into 2,598 leads from 7,403 collected people. Hub organisations had joined unrelated organisations whose lead URLs share one website host, so each lead received the others' people.
+- **Paused:** `hub-link-tick` no longer links or shares; it logs a count-only report of the largest hub organisations (`largestHubOrganisations`). `racket-land-sync-tick` no longer offers candidates (they read hub organisations); the listing pull continues.
+- **Fix:** the Racket Land pull's `createIndex` on `externalSource.listingId` is best-effort. Production already has a unique sparse index with the same name, and the clash failed the 12:40 UTC run.
+- **Next:** remove the copied contacts, fix linking, re-enable with a size guard (issue 414).
+
 ## 2.4.457
 
 ### Operations: Hourly Hub Runs Log Their Counts (Issues 412, 413)

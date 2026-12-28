@@ -81,7 +81,9 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
   }
 
   const leads = db.collection(options.collection);
-  await leads.createIndex({ 'externalSource.listingId': 1 });
+  // Production already has a unique sparse index on this field (named externalSource.listingId_1); creating a plain
+  // one with the same name fails, so this is best-effort and only matters where no index exists yet.
+  await leads.createIndex({ 'externalSource.listingId': 1 }).catch(() => undefined);
   const maxDoc = await leads.find({}, { projection: { id: 1 } }).sort({ id: -1 }).limit(1).toArray();
   let nextId = (Number(maxDoc[0]?.id) || 0) + 1;
 

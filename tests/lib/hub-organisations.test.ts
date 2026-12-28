@@ -169,3 +169,25 @@ describe('linking leads to one organisation (issue #409)', () => {
     expect(db.store.dvsc_leads[0].hubOrgIds).toBeUndefined();
   });
 });
+
+describe('largestHubOrganisations (issue 414)', () => {
+  it('reports totals and the largest organisations with member counts per client, count-only', async () => {
+    const { largestHubOrganisations } = await import('../../lib/hub-organisations');
+    const calls: any[] = [];
+    const db: any = {
+      collection: () => ({
+        aggregate: (pipeline: any[]) => {
+          calls.push(pipeline);
+          const grouped = pipeline.some((st) => st.$group);
+          return { toArray: async () => grouped
+            ? [{ organisations: 10, over5Members: 1, leadsInOver5: 40, peopleInOver5: 300 }]
+            : [{ hubOrgId: 'org_big', members: 40, people: 300, keys: ['domain:erasmus-plus.ec.europa.eu'], memberBrands: ['bozsik', 'bozsik', 'seyu'] }] };
+        },
+      }),
+    };
+    const r = await largestHubOrganisations(db);
+    expect(r).toMatchObject({ organisations: 10, over5Members: 1, leadsInOver5: 40, peopleInOver5: 300 });
+    expect(r.top[0]).toEqual({ hubOrgId: 'org_big', members: 40, people: 300, keys: ['domain:erasmus-plus.ec.europa.eu'], brands: { bozsik: 2, seyu: 1 } });
+    expect(calls).toHaveLength(2);
+  });
+});

@@ -6,6 +6,8 @@ import { pullRacketLandChanges } from '../../../../lib/racket-land-change-feed'
 import { offerCandidatesToRacketLand } from '../../../../lib/racket-land-candidates'
 import { getBrandConfig } from '../../../lib/brand'
 
+const HUB_CANDIDATES_PAUSED = true
+
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
 
@@ -31,9 +33,13 @@ export async function GET(request: Request) {
       // A missing key is a known setup step (docs/HUBS.md), reported in the answer as `configured: false`, not an
       // hourly alert. Once a key is set, any feed or write failure fails the run so the health alert names it.
       if (pulled.configured && !pulled.ok) throw new Error(pulled.errors.slice(0, 3).join('; ') || 'racket.land pull failed')
-      const offered = await offerCandidatesToRacketLand(db, async (brand) => (await getBrandConfig(brand))?.dbCollection || null, {
-        deadline: startedAt + 240_000,
-      })
+      // Paused 2026-12-28 (issue #414): candidates come from hub organisations, and some of those joined unrelated
+      // organisations that share one website host. Back on once the organisations are repaired.
+      const offered = HUB_CANDIDATES_PAUSED
+        ? { ok: true, configured: pulled.configured, considered: 0, sent: 0, known: 0, errors: [] as string[], paused: true }
+        : await offerCandidatesToRacketLand(db, async (brand) => (await getBrandConfig(brand))?.dbCollection || null, {
+          deadline: startedAt + 240_000,
+        })
       if (offered.configured && !offered.ok) throw new Error(offered.errors.slice(0, 3).join('; ') || 'racket.land candidates failed')
       return { ...pulled, candidates: offered }
     })

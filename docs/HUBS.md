@@ -100,6 +100,10 @@ Not built yet: a fact a venue itself confirmed to a salesperson (website, phone)
 
 ## People sharing (issue #413)
 
+> **Paused since 2026-12-28 (issue #414).** The first run copied people between unrelated organisations that
+> had been joined through a shared website host. Linking, people sharing and Racket Land candidate offers are
+> off until the repair lands; `hub-link-tick` only logs a count-only report of the largest organisations.
+
 Under the clients' data-sharing agreement (owner, 2026-12-28), people move between the clients of a hub.
 Sharing clients are the home client (always) and members with **Shares people** on; they give and get.
 
