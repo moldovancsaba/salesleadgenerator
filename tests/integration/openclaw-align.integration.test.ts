@@ -95,6 +95,21 @@ describe('POST /api/admin/openclaw-align (issue 374)', () => {
         updatedAt: '2026-12-01T00:00:00.000Z',
       },
       {
+        slug: 'dvsc',
+        label: 'DVSC',
+        dbCollection: 'dvsc_leads',
+        apiPrefix: '/api/leads',
+        currency: 'EUR',
+        aliases: ['dvsc'],
+        ownNameTerms: ['dvsc'],
+        forecastModel: 'dealSizeBand',
+        createdAt: '2026-10-29T00:00:00.000Z',
+        createdBy: 'owner@example.com',
+        updatedAt: '2026-10-29T00:00:00.000Z',
+        needsLeadGeneration: true,
+        needsEnrichment: true,
+      },
+      {
         slug: 'bozsik',
         label: 'bozsik',
         dbCollection: 'bozsik_leads',
@@ -152,6 +167,8 @@ describe('POST /api/admin/openclaw-align (issue 374)', () => {
     expect(bySlug['racket-land'].needsEnrichment).toBe(true);
     expect(bySlug.vegas.needsLeadGeneration).toBe(false);
     expect(bySlug.vegas.needsEnrichment).toBe(false);
+    expect(bySlug.dvsc.needsLeadGeneration).toBe(false);
+    expect(bySlug.dvsc.needsEnrichment).toBe(false);
 
     // Verify minted bozsik key accesses bozsik leads (200) and is rejected on vegas (403)
     const bozsikLeadsRes = await leadsGET(

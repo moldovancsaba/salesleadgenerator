@@ -20,7 +20,7 @@ export interface OpenClawBrandPolicy {
 export const DEFAULT_OPENCLAW_BRAND_POLICIES: Record<string, OpenClawBrandPolicy> = {
   'sport-listing': { needsLeadGeneration: true, needsEnrichment: true },
   seyu: { needsLeadGeneration: true, needsEnrichment: true },
-  dvsc: { needsLeadGeneration: true, needsEnrichment: true },
+  dvsc: { needsLeadGeneration: false, needsEnrichment: false },
   bozsik: {
     needsLeadGeneration: true,
     needsEnrichment: true,
@@ -141,7 +141,7 @@ export async function alignOpenClawWorkspaces(
   }
 
   const readiness: Record<string, ClientSettingsReadiness> = {};
-  const activeSlugs = ['sport-listing', 'seyu', 'dvsc', 'bozsik', 'racket-land'];
+  const activeSlugs = ['sport-listing', 'seyu', 'bozsik', 'racket-land'];
   for (const slug of activeSlugs) {
     const settingsDoc = await db
       .collection('company_settings')

@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.469
+
+### DVSC: Lead Finding and Enrichment Off (Issue 374)
+
+- **Off:** the DVSC project is finished. Its client settings now say no lead generation and no enrichment (Admin → Clients → DVSC, 2026-12-28), so the OpenClaw job sync switches its five jobs off, like Vegas.
+- **Built-in policy:** `DEFAULT_OPENCLAW_BRAND_POLICIES.dvsc` in `lib/openclaw-align.ts` is now off as well, so running `/api/admin/openclaw-align` cannot turn DVSC back on. DVSC also leaves the align route's readiness list.
+- **Not changed:** DVSC's board, leads, contacts and settings stay as they are.
+
 ## 2.4.468
 
 ### Venue Offers: Only Places to Play (Issue 411)

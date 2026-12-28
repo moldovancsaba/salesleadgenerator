@@ -1,6 +1,6 @@
 {
   "name": "slg-leads",
-  "version": "2.4.468",
+  "version": "2.4.469",
   "private": true,
   "bin": {
     "slg-mcp": "./bin/slg-mcp.js"
