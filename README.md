@@ -1,6 +1,6 @@
 # Sales Lead Generator
 
-**Version:** 2.4.449  
+**Version:** 2.4.451  
 **Production:** https://sales.haho.ai (Legacy alias: salesleadgenerator.vercel.app)
 
 Sales Lead Generator is a Next.js sales intelligence app for managing sports organization leads across multiple brands on a kanban board. It supports lead discovery, enrichment, ICE scoring, outreach, and operator feedback learning.
@@ -9,6 +9,7 @@ Sales Lead Generator is a Next.js sales intelligence app for managing sports org
 
 ## What This Repo Contains
 
+- Industry hubs (`/admin/hubs`, `lib/hubs.ts`, `lib/hub-organisations.ts`, `docs/HUBS.md`): clients of one industry share one do-not-contact list, industry words and one organisation id per organisation (Sport hub: Sport Listing, Seyu, Racket Land, Bozsik); stages, notes and deals stay private
 - Next.js 16 app with App Router and API routes
 - Native What's New & Release Notes Blog (`/whats-new`, `app/components/AppNav.tsx`, `app/components/AppHeader.tsx`) presenting chronological release notes like a blog from newest to oldest with exact commit dates, categorized highlights distinguishing new features (What's New) from bug fixes (What's Fixed) and security/privacy protections, real-time search filtering, deep-linking version anchors, and 1-click header/sidebar navigation
 - Redesigned Modern Kanban Cards (`app/card.tsx`) with full-width wrapping organization titles, human-readable Title Case taxonomy formatting, prominent key decision-maker contact row with 1-click Quick Outreach (`IconMail`), stage-aware semantic decision buttons (Accept, Decline, Quick Email), high-visibility follow-up urgency status badges, untruncated owner avatar initials, commercial badges, de-duplicated staleness indicators, and quiet subtle action affordances (`Open ↗`)

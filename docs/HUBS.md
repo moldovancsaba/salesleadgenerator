@@ -44,6 +44,17 @@ behaviour it had before. Every send path already calls these two functions
 then removes the hub's `sharedTerms` when `brand` is in that hub. Brand names (`racket.land`,
 `padel africa`, …) stay forbidden; generic words (`tennis`, `padel`, `squash`, …) are free for members.
 
+## One organisation id per hub (issue #409)
+
+`hub_organisations` holds one record per organisation per hub: `hubOrgId`, `hub`, `keys`, `names`,
+`countries`, `members[{brand, leadId}]`, `possibleSame`. A lead carries its id as `hubOrgIds.<hub slug>`
+(a client may be in several hubs). Keys, strongest first: `listing:<source>:<id>` from
+`externalSource.listingId`; `domain:<host>` without `www.`; a shared host or a chain's branch page gives
+`page:<host><path>` instead. A lead with no key gets its own record (`lead:<brand>:<id>`): a name alone
+never matches. When keys point at two records, the lead joins the oldest and the others are listed in
+`possibleSame` for review; nothing is merged. The hourly `hub-link-tick` (`:50`) links up to 300 unlinked
+leads per hub client per run. Registration numbers will join the keys when leads carry them.
+
 ## Plan
 
 The full plan (two-way Racket Land sync, hub up and down, access grants, upkeep, legal points and the

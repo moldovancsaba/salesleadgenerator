@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.451
+
+### Feature: One Organisation Id Per Hub (Issue 409)
+
+- **Registry (`lib/hub-organisations.ts`):** collection `hub_organisations` holds one record per organisation per hub, with its identity keys, names, countries and member leads. A lead carries the id as `hubOrgIds.<hub slug>`; no lead is merged and no other lead field changes.
+- **Keys, strongest first:** `listing:<source>:<id>` from `externalSource.listingId`, then `domain:<host>` (without `www.`). A shared host (Facebook, Instagram, Wikipedia, Playtomic, …) or a chain's branch page (`/locations/…`, `/clubs/…`) gives a page key instead, so branches of one chain stay apart. A name alone never matches. When a lead's keys point at two organisations, it joins the oldest and the other is recorded as `possibleSame`.
+- **Hourly job (`GET /api/admin/hub-link-tick`, `vercel.json` `50 * * * *`, `lib/cron-heartbeats.ts`, `/admin/operations`):** links up to 300 unlinked leads per hub client per run.
+- **Fix:** `README.md` version line updated; 2.4.450 bumped `package.json` without it, which failed `tests/lib/docs-ui-consistency.test.ts` on `main`.
+- **Tests:** `tests/lib/hub-organisations.test.ts`; `tests/lib/wave2-autonomous-ops.test.ts` now expects 9 crons (7 hourly).
+
 ## 2.4.450
 
 ### Feature: Industry Hubs — Shared Do-Not-Contact And Shared Industry Words (Issue 408)

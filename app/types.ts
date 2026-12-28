@@ -76,6 +76,9 @@ export type Lead = {
   // in this app (tracked separately, not part of this initial rollout);
   // `parentOrgName` is a denormalized display value usable immediately.
   parentOrgId?: string;
+  // Issue #409: one organisation id per industry hub, keyed by hub slug
+  // (lib/hub-organisations.ts). Set only by the hourly hub-link-tick.
+  hubOrgIds?: Record<string, string>;
   parentOrgName?: string;
   relationshipToParent?: string;
   // Rulebook naming convention (§13): `entity_name` above is the

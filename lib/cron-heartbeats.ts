@@ -12,7 +12,8 @@ export type CronJobId =
   | 'reports-tick'
   | 'health-alert-tick'
   | 'forecast-snapshot'
-  | 'ticket-size-recalc';
+  | 'ticket-size-recalc'
+  | 'hub-link-tick';
 
 const TWO_POINT_FIVE_HOURS_MS = Math.round(2.5 * 60 * 60 * 1000);
 const NINE_DAYS_MS = 9 * 24 * 60 * 60 * 1000;
@@ -45,6 +46,11 @@ export const CRON_JOB_SPECS: Record<
     schedule: '45 * * * *',
     maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
     description: 'Hourly scheduled analytics report delivery',
+  },
+  'hub-link-tick': {
+    schedule: '50 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly hub organisation linking of new leads (issue #409)',
   },
   'health-alert-tick': {
     schedule: '55 * * * *',

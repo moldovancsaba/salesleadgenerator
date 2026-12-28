@@ -19,12 +19,13 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | # | Title | Priority | Notes |
 |---|---|---|---|
 | [#408](https://github.com/moldovancsaba/salesleadgenerator/issues/408) | feat(hubs): industry hubs with member switches, shared do-not-contact and shared industry words | priority: p1 | Shipped in 2.4.450 (`docs/HUBS.md`); closes once the live admin page and a shared block are seen in production. |
+| [#409](https://github.com/moldovancsaba/salesleadgenerator/issues/409) | feat(hubs): one organisation id per hub and automatic lead linking | priority: p1 | Shipped in 2.4.451; closes once the hourly job has linked the member clients' leads in production. |
 
 ## Ready (unblocked, unstarted)
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-| [#409](https://github.com/moldovancsaba/salesleadgenerator/issues/409) | feat(hubs): one organisation id per hub and automatic lead linking | priority: p1 | Next after #408. |
+*(None currently open)*
 
 ## Blocked
 
