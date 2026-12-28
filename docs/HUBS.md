@@ -102,7 +102,32 @@ Not built yet: a fact a venue itself confirmed to a salesperson (website, phone)
 
 > **Paused since 2026-12-28 (issue #414).** The first run copied people between unrelated organisations that
 > had been joined through a shared website host. Linking, people sharing and Racket Land candidate offers are
-> off until the repair lands; `hub-link-tick` only logs a count-only report of the largest organisations.
+> off until the repair lands; `hub-link-tick` logs a count-only report of the largest organisations and runs the
+> repair below.
+
+### Repair after issue #414
+
+`lib/hub-repair-414.ts`, run by `hub-link-tick` (count-only while `REPAIR_APPLY` is false in the route):
+
+| What it finds on a lead | What it does |
+|---|---|
+| A contact made only of data the lead received (values, sources and date all from received people, no consents, buying role, CRM status, owner or custom fields) | Removes it |
+| A field with sources of the client's own plus a "Shared by a hub member" confirmation | Removes the hub's confirmation |
+| A field with only hub sources, its value equal to a received person's, no person confirmed it | Clears the value (the hub filled a blank) |
+| A field with only hub sources where a person confirmed the shared value | Keeps it, still marked shared (it may be the client's own value re-confirmed) |
+| A field whose only sources are public evidence | Never changed; counted as `possiblePublicFills` (upper bound) |
+
+Then it clears `hubOrgIds.<hub>` and `hubPeopleHash.<hub>` on every hub client's leads, deletes the hub's
+organisations and the people-sharing cursors. Before any write it copies `hub_organisations` to
+`hub_organisations_before_repair_414`. Every changed lead gets a row in `hub_repair_414_log` (removed contacts by
+email or name, cleared fields with their values). Progress is kept in `integration_cursors` `hub-repair-414`.
+
+Known limits: a value the hub replaced after a person's confirmation cannot be put back, and a raised confirmation
+date stays raised. A client's own contact that is identical to a copy, sources and dates included, would be
+removed; the log and the backup keep what is needed to restore it.
+
+Automatic emails: `cadence-tick` picks the recipient with `automaticRecipientContact` (`lib/contacts.ts`): own
+contacts only, never a contact with a "Shared by a hub member" source.
 
 Under the clients' data-sharing agreement (owner, 2026-12-28), people move between the clients of a hub.
 Sharing clients are the home client (always) and members with **Shares people** on; they give and get.

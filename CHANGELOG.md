@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.460
+
+### Repair After The First People-Sharing Run, Count-Only First (Issue 414)
+
+- **Repair:** `lib/hub-repair-414.ts` undoes the 12:50 UTC run, organisation by organisation. It removes contacts made only of data the lead received from the hub. It takes back blanks the hub filled where no person had confirmed the shared value, and takes back later confirmations the hub added to a client's own values. Then it clears the hub's organisations and links, so linking can start again under fixed rules. A value the hub may have filled or replaced after a person's confirmation is kept and stays marked "Shared by a hub member". Fields whose only sources are public evidence are never changed; they are counted.
+- **Safety:** before any write, `hub_organisations` is copied to `hub_organisations_before_repair_414`, and every changed lead gets a row in `hub_repair_414_log` with what was removed and cleared. The repair keeps its place between runs and is safe to rerun.
+- **Count-only first:** `hub-link-tick` runs the repair with `REPAIR_APPLY = false`. It writes nothing and logs what it would change, so the numbers can be checked against the incident before any write.
+- **Tests:** a replay of the faulty run puts every lead back exactly as it was before. Count-only reports the same numbers and writes nothing. A rerun changes nothing, and the repair resumes after its time mark.
+
 ## 2.4.459
 
 ### Automatic Emails Skip Hub-Copied Contacts (Issue 414)

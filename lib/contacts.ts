@@ -420,7 +420,7 @@ export function dedupeContacts(
   return deduped;
 }
 
-function normalizeLinkedinKey(url: string | undefined): string {
+export function normalizeLinkedinKey(url: string | undefined): string {
   if (!url || typeof url !== 'string') return '';
   return url
     .trim()

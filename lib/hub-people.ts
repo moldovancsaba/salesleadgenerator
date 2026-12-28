@@ -84,7 +84,7 @@ export function toHubPerson(contact: unknown): HubPerson | null {
   return p;
 }
 
-function stable(value: unknown): string {
+export function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
   if (value && typeof value === 'object') {
     return `{${Object.keys(value as object).sort().filter((k) => (value as any)[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable((value as any)[k])}`).join(',')}}`;
@@ -101,14 +101,14 @@ export function peopleHash(contacts: unknown): string {
 
 const contentOf = (people: HubPerson[]) => stable(people.map(({ sentTo: _sentTo, ...rest }) => rest));
 
-function entriesFor(p: HubPerson, f: string): FieldVerification[] {
+export function entriesFor(p: HubPerson, f: string): FieldVerification[] {
   return (p.fieldVerifications || []).filter((e) => e.field === f);
 }
 function newest(entries: FieldVerification[], pick: (e: FieldVerification) => boolean = () => true): number {
   return entries.filter(pick).reduce((max, e) => Math.max(max, ms(e.verifiedAt)), 0);
 }
-const human = (e: FieldVerification) => HUMAN_METHODS.has(e.method);
-const asPerson = (p: HubPerson) => normalizeContact(p as Record<string, any>);
+export const human = (e: FieldVerification) => HUMAN_METHODS.has(e.method);
+export const asPerson = (p: HubPerson) => normalizeContact(p as Record<string, any>);
 
 /**
  * Merges one client's person into the list's person. The list's value stays unless the incoming
@@ -144,10 +144,20 @@ export function mergeIntoListPerson(base: HubPerson, incoming: HubPerson): HubPe
 }
 
 /** The list's entries for one field, as a client sees them: public evidence as is, anything else "Shared by a hub member". */
-function sharedEntries(p: HubPerson, f: string): FieldVerification[] {
+export function sharedEntries(p: HubPerson, f: string): FieldVerification[] {
   const own = entriesFor(p, f).map((e) =>
     PUBLIC_METHODS.has(e.method) ? e : { field: f, method: 'hub' as const, verifiedAt: e.verifiedAt });
   return own.length > 0 ? own : [{ field: f, method: 'hub', verifiedAt: p.lastVerifiedAt || p.addedAt || new Date(0).toISOString() }];
+}
+
+/** The contact distribution writes for a person a lead did not have; the repair (issue #414) recognises it by this shape. */
+export function sharedCopyOf(p: HubPerson): NormalizedContact {
+  const fresh: Record<string, any> = {};
+  for (const f of SHARED_FIELDS) if (p[f]) fresh[f] = p[f];
+  fresh.fieldVerifications = SHARED_FIELDS.filter((f) => p[f]).flatMap((f) => sharedEntries(p, f));
+  if (p.lastVerifiedAt) fresh.lastVerifiedAt = p.lastVerifiedAt;
+  if (p.emailVerificationStatus) fresh.emailVerificationStatus = p.emailVerificationStatus;
+  return normalizeContact(fresh);
 }
 
 /** The time a client's own value for a field was last set or confirmed (its own entries, else the contact's confirmation date). */
@@ -176,12 +186,7 @@ export function shareIntoContacts(
     if (at === -1) {
       // Removed by this client after it had the person: do not add again.
       if ((p.sentTo || []).includes(leadKey)) return;
-      const fresh: Record<string, any> = {};
-      for (const f of SHARED_FIELDS) if (p[f]) fresh[f] = p[f];
-      fresh.fieldVerifications = SHARED_FIELDS.filter((f) => p[f]).flatMap((f) => sharedEntries(p, f));
-      if (p.lastVerifiedAt) fresh.lastVerifiedAt = p.lastVerifiedAt;
-      if (p.emailVerificationStatus) fresh.emailVerificationStatus = p.emailVerificationStatus;
-      list.push(normalizeContact(fresh));
+      list.push(sharedCopyOf(p));
       received.push(index);
       added += 1;
       return;
