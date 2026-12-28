@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.455
+
+### Fix: A Scheduled Run Stopped By The Time Limit Now Reads As Failed (Issue 412)
+
+- **Cause:** a run the platform stops at its 300 s limit writes its start but neither outcome, and `/api/health` read that as `healthy`; the two timed-out `hub-link-tick` runs on 2026-12-28 never reached the health alert.
+- **`lib/cron-heartbeats.ts`:** `runDidNotFinish` — the latest start has no outcome after more than 10 minutes (`UNFINISHED_RUN_AFTER_MS`; every scheduled route's `maxDuration` is at most 300 s) → `failed`, `lastError` "run started … did not finish", listed in `staleOrFailedJobs`.
+- **Tests:** `tests/lib/wave2-autonomous-ops.test.ts` (killed first run, killed run after a success, a run still inside its limit, a finished run).
+
 ## 2.4.454
 
 ### Fix: Hourly Hub Runs Finish Inside The 5-Minute Limit (Issue 412)

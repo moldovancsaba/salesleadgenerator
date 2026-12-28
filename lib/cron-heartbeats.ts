@@ -202,6 +202,20 @@ export async function runWithCronHeartbeat<T>(
  * Evaluates all 7 scheduled cron heartbeats plus active Gmail sync cursors so `/api/health`
  * and `/api/admin/cron-status` surface stuck or failing background jobs immediately.
  */
+/** Every scheduled route's `maxDuration` is at most 300 s; a run with no outcome after twice that never finished. */
+export const UNFINISHED_RUN_AFTER_MS = 10 * 60_000;
+
+/**
+ * True when the latest start wrote no outcome: a finished run (success or failure) always moves `updatedAt` past
+ * `lastStartedAt`, and a success also sets `lastSuccessAt` to or after it.
+ */
+export function runDidNotFinish(rec: Pick<CronHeartbeatDoc, 'lastStartedAt' | 'lastSuccessAt' | 'updatedAt'>, nowMs: number): boolean {
+  const startedMs = new Date(rec.lastStartedAt).getTime();
+  if (!Number.isFinite(startedMs) || nowMs - startedMs <= UNFINISHED_RUN_AFTER_MS) return false;
+  if (rec.lastSuccessAt && rec.lastSuccessAt >= rec.lastStartedAt) return false;
+  return !rec.updatedAt || rec.updatedAt <= rec.lastStartedAt;
+}
+
 export async function evaluateCronHeartbeatsHealth(
   db: Db,
   now: Date = new Date()
@@ -238,8 +252,13 @@ export async function evaluateCronHeartbeatsHealth(
     }
 
     let state: CronJobHealthEntry['state'] = 'healthy';
+    let lastError = rec.lastError || null;
     if (rec.lastError) {
       state = 'failed';
+    } else if (runDidNotFinish(rec, nowMs)) {
+      // The platform stopped the run (time limit) or it crashed before either outcome was written (issue #412).
+      state = 'failed';
+      lastError = `run started ${rec.lastStartedAt} did not finish (stopped at the platform time limit or crashed)`;
     } else if (!rec.lastSuccessAt) {
       const startedAge = nowMs - new Date(rec.lastStartedAt).getTime();
       state = startedAge > spec.maxStaleMs ? 'stale' : 'healthy';
@@ -259,7 +278,7 @@ export async function evaluateCronHeartbeatsHealth(
       schedule: spec.schedule,
       lastStartedAt: rec.lastStartedAt || null,
       lastSuccessAt: rec.lastSuccessAt || null,
-      lastError: rec.lastError || null,
+      lastError,
       lastDurationMs: typeof rec.lastDurationMs === 'number' ? rec.lastDurationMs : null,
     };
   }

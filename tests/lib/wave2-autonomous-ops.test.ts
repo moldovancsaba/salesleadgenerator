@@ -68,6 +68,29 @@ describe('Wave 2 autonomous operations — crons, heartbeats & schedules (issue 
     expect(Object.keys(CRON_JOB_SPECS)).toHaveLength(10);
   });
 
+  it('a run the platform stopped (start written, no outcome) reads as failed once it is older than the time limit', async () => {
+    const mockDb = createHeartbeatMockDb();
+    const now = new Date('2026-12-28T12:05:00.000Z');
+    mockDb.store[CRON_HEARTBEATS_COLLECTION].push(
+      // Killed at 300 s: only the start was written.
+      { jobId: 'hub-link-tick', lastStartedAt: '2026-12-28T11:50:41.632Z', lastSuccessAt: null, lastError: null, lastDurationMs: 0, updatedAt: '2026-12-28T11:50:41.632Z' },
+      // Earlier success, then a killed run.
+      { jobId: 'cadence-tick', lastStartedAt: '2026-12-28T11:45:00.000Z', lastSuccessAt: '2026-12-28T10:45:03.000Z', lastError: null, lastDurationMs: 3000, updatedAt: '2026-12-28T11:45:00.000Z' },
+      // Still inside its time limit: not judged yet.
+      { jobId: 'racket-land-sync-tick', lastStartedAt: '2026-12-28T11:57:00.000Z', lastSuccessAt: '2026-12-28T10:57:01.000Z', lastError: null, lastDurationMs: 1000, updatedAt: '2026-12-28T11:57:00.000Z' },
+      // Finished normally.
+      { jobId: 'reports-tick', lastStartedAt: '2026-12-28T11:00:00.000Z', lastSuccessAt: '2026-12-28T11:00:02.000Z', lastError: null, lastDurationMs: 2000, updatedAt: '2026-12-28T11:00:02.000Z' },
+    );
+    const health = await evaluateCronHeartbeatsHealth(mockDb as any, now);
+    expect(health.jobs['hub-link-tick'].state).toBe('failed');
+    expect(health.jobs['hub-link-tick'].lastError).toMatch(/did not finish/);
+    expect(health.jobs['cadence-tick'].state).toBe('failed');
+    expect(health.jobs['racket-land-sync-tick'].state).toBe('healthy');
+    expect(health.jobs['reports-tick'].state).toBe('healthy');
+    expect(health.staleOrFailedJobs).toEqual(expect.arrayContaining(['hub-link-tick', 'cadence-tick']));
+    expect(health.overall).toBe('degraded');
+  });
+
   it('runWithCronHeartbeat records success and failure states and evaluateCronHeartbeatsHealth detects stale jobs & Gmail cursors', async () => {
     const mockDb = createHeartbeatMockDb();
 
