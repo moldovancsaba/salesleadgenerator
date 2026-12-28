@@ -178,7 +178,9 @@ contacts only, never a contact with a "Shared by a hub member" source.
 **Result (2026-12-28 14:50 UTC run):** repair done; 148,927 copied entries removed from 2,217 leads, 275 fields and
 5,138 links cleared, the same numbers as the count-only run. The first linking run under the fixed rules made 4,587
 organisations; none has more than 5 members (the largest has 3). People sharing is on again since 2.4.466 (owner,
-2026-12-28); venue offers to racket.land stay paused.
+2026-12-28). First sharing run (15:50 UTC): 346 people added, 1,442 leads updated, 6,984 organisations, none
+over 5 members. Venue offers to racket.land stay paused. racket.land was connected the same day (issue #415):
+the 15:40 UTC sync used the connected key and read all 8,586 listings.
 
 Under the clients' data-sharing agreement (owner, 2026-12-28), people move between the clients of a hub.
 The home client always gives and gets. A member gives with **Gives people** (`sharePeople`) and gets with
