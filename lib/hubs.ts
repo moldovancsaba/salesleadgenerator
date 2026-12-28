@@ -9,9 +9,14 @@ export const HUBS_COLLECTION = 'hubs';
 
 export interface HubMember {
   brand: string;
+  /** Offers its clubs to racket.land as new venues (lib/racket-land-candidates.ts). */
   sendLeads: boolean;
+  /** On Racket Land's row: racket.land takes those offers. No effect on other rows. */
   receiveLeads: boolean;
+  /** Gives its people to the hub (lib/hub-people.ts). */
   sharePeople: boolean;
+  /** Gets the hub's people (issue #416). Older saved hubs have none: it then follows sharePeople. */
+  getPeople: boolean;
 }
 
 export interface Hub {
@@ -40,11 +45,20 @@ export const DEFAULT_HUBS: Hub[] = [
     industry: 'sport',
     homeBrand: 'sport-listing',
     members: ['seyu', 'racket-land', 'bozsik'].map((brand) => ({
-      brand, sendLeads: true, receiveLeads: true, sharePeople: true,
+      brand, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true,
     })),
     sharedTerms: SPORT_SHARED_TERMS,
   },
 ];
+
+/**
+ * Hub features switched off in code, with the words the Hubs page shows (issue #414, #416). One place, read by the
+ * hourly jobs and by the page, so a switch never suggests something that does not run. null = running.
+ */
+export const HUB_PAUSES: { people: string | null; venues: string | null } = {
+  people: 'Paused since 28 December 2026 (issue #414). It starts again once the clean-up is checked; the switches are kept.',
+  venues: 'Paused since 28 December 2026 (issue #414). It starts again once the clean-up is checked; the switches are kept.',
+};
 
 const SLUG_RE = /^[a-z][a-z0-9-]{1,31}$/;
 
@@ -81,6 +95,7 @@ export function normalizeHub(input: unknown): { hub: Hub } | { error: string } {
       sendLeads: rec.sendLeads !== false,
       receiveLeads: rec.receiveLeads !== false,
       sharePeople: rec.sharePeople !== false,
+      getPeople: rec.getPeople === undefined ? rec.sharePeople !== false : rec.getPeople !== false,
     });
   }
   return { hub: { slug, name, industry, homeBrand, members, sharedTerms: cleanList(raw.sharedTerms, 200) } };

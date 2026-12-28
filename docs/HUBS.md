@@ -12,13 +12,24 @@ not a member; a client never sees another member's stages, notes, messages or de
 | Do-not-contact entries: bounce, complaint, unsubscribe, WhatsApp STOP, manual (live, issue #408) | Stage, notes, messages, deal value, lead owner |
 | Industry words (`sharedTerms`) free for every member's lead text (live, issue #408) | The client's own scores and outreach |
 | One organisation id per organisation across members (issue #409) | Consent answers given to that client's forms |
-| People of the same organisation, their confirmation dates and public sources, between clients with Shares people on (live, issue #413) | Who confirmed a value; buying role, CRM status, contact owner, custom fields |
+| People of the same organisation, their confirmation dates and public sources, from clients that give people to clients that get people (issue #413, #416; paused by #414) | Who confirmed a value; buying role, CRM status, contact owner, custom fields |
 | Organisation facts (later issue) | |
 
 ## Settings, not code
 
-Hubs are edited at `/admin/hubs` (super admin): home client, members, three switches per member
-(sends leads, receives leads, shares people) and the shared industry words. Stored in the `hubs`
+Hubs are edited at `/admin/hubs` (super admin). Each hub has one **sharing table** (issue #416): the clients
+down the side, the home client first, and what they share across the top.
+
+| Column | Member row | Home client row | Stored as |
+|---|---|---|---|
+| Gives people | switch: its contacts go to the hub | Always | `sharePeople` |
+| Gets people | switch: it receives the hub's contacts for the same clubs | Always | `getPeople` (older saved hubs have none and follow `sharePeople`) |
+| New venues for racket.land (shown when Racket Land is in the hub) | switch: offers its clubs; on Racket Land's row: takes them | Always offers its clubs | `sendLeads`; `receiveLeads` on Racket Land's row only |
+| Do-not-contact list | Always shared | Always shared | not switchable: a person who said stop to one client stays stopped across the hub |
+
+The hub's industry words sit below the table. A feature paused in code (`HUB_PAUSES` in `lib/hubs.ts`, read by
+the hourly jobs and by the page) shows "(paused)" in its column heading and the reason above the table, so a
+switch never suggests something that does not run; the switches are still saved. Stored in the `hubs`
 collection (`lib/hubs.ts`, `GET/PUT /api/admin/hubs`), with `updatedAt` and `updatedBy` on every save.
 While the collection is empty the built-in Sport hub (`DEFAULT_HUBS`) is used; the first save
 persists it. If the collection cannot be read, the built-in hubs are used so blocking still holds.
@@ -64,6 +75,27 @@ leads per hub client per run, in batches of 200 (one read of the matching record
 issue #412), and stops between batches after 200 s so the run always ends inside the 300 s platform limit; the
 next run continues. Registration numbers will join the keys when leads carry them.
 
+## Connected sites (issue #415)
+
+The same page has a **Connected sites** card. **Connect racket.land** sends the super admin to Racket Land's
+Allow page on the central admin (`https://management.doneisbetter.com/console/connect`, management issue 617).
+It lists what the app may do. **Allow** sends the browser back to `/api/admin/site-connections/callback` with a
+one-time code. The app trades the code at `https://racket.land/api/machine/connect/token` with its PKCE verifier
+(OAuth 2.0 authorization code, RFC 6749 §4.1 and RFC 7636) and keeps the key it gets in `site_connections`,
+encrypted with `lib/integration-crypto.ts` (`INTEGRATION_CREDENTIALS_ENCRYPTION_KEY`). Nobody copies a key into
+Vercel.
+
+- `lib/site-connections.ts` holds the site list (addresses, scopes, what it is used for), the 10-minute one-use
+  state with the PKCE verifier (`site_connection_states`) and the stored connection. The return address
+  `https://sales.haho.ai/api/admin/site-connections/callback` must equal the one on the site's list.
+- The jobs prove who is calling with `racketLandAuth(db)`: the connected key as `Authorization: Bearer`, and the
+  old `RACKET_LAND_API_KEY` only while nothing is connected. Each run records whether racket.land accepted the
+  key; a refusal shows the site as **Not working** with the reason.
+- **Disconnect** hands the key back (`/api/machine/connect/revoke`, RFC 7009) and forgets it here, even when the
+  site cannot be reached. A new Connect replaces the old key on both sides.
+- Who may: a super admin of this app, and on the site a staff member with settings admin rights on Racket Land.
+  The same admin must click Connect and Allow.
+
 ## Racket Land sync: website → leads (issue #410)
 
 Every hour at :40, `racket-land-sync-tick` (`lib/racket-land-change-feed.ts`) reads racket.land's change feed,
@@ -79,7 +111,7 @@ between pages at 150 s and the candidate offer at 240 s, and the next run contin
 - A hidden listing (quarantined, retired, out of region) only sets `externalSource.listingVisible: false` on its
   lead; it never creates one, and the feed never sends its content.
 - The feed carries public fields only: no email, no owner or staff fields.
-- Key: SLG sends `RACKET_LAND_API_KEY` as `x-api-key`; racket.land (management `src/lib/requireIngestKey.ts`)
+- Key (before issue #415; now only the fallback while nothing is connected): SLG sends `RACKET_LAND_API_KEY` as `x-api-key`; racket.land (management `src/lib/requireIngestKey.ts`)
   compares it with its own `INGEST_API_KEY` (Vercel project `racket.land`). The two must hold the same value.
   `racket.land answered 401: unauthorized` in the job's `lastError` means they differ; `503 ingest disabled`
   means racket.land has no key. Since 2026-12-28 13:40 UTC the job fails with 401: the key added to SLG at

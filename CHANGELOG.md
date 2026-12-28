@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.463
+
+### Connect racket.land From Admin → Hubs, and One Sharing Table (Issues 415, 416)
+
+- **Connected sites:** **Connect racket.land** on Admin → Hubs leads to the Allow page on Racket Land's admin (management issue 617). After Allow, the app keeps its own key in the database, encrypted. Nobody copies a key into Vercel. **Disconnect** hands it back.
+- **Jobs use the stored key:** `racket-land-sync-tick` sends the connected key as `Authorization: Bearer` and falls back to `RACKET_LAND_API_KEY` only while nothing is connected. Each run records whether racket.land accepted it, and the card shows **Not working** with the reason when it did not.
+- **One sharing table:** one row per client, the home client first. The columns are **Gives people**, **Gets people**, **New venues for racket.land** (offers its clubs; on Racket Land's row, takes them) and **Do-not-contact list** (always shared, not switchable). The old **Receives leads** switch on rows other than Racket Land's did nothing and is gone.
+- **Gives and gets are separate:** `getPeople` is new. A client can receive the hub's people without giving its own, or the other way round. Older saved hubs follow `sharePeople`, so nothing changes until a hub is edited.
+- **Pauses in one place:** `HUB_PAUSES` in `lib/hubs.ts` holds the #414 pauses for people sharing and venue offers. The hourly jobs and the page read it, and the page shows "(paused)" with the reason.
+
 ## 2.4.462
 
 ### Repair Switched On, Linking Back Under Fixed Rules (Issue 414)

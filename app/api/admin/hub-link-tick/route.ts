@@ -5,6 +5,8 @@ import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
 import { getBrandConfig } from '../../../lib/brand'
 import { largestHubOrganisations, runHubLinkTick } from '../../../../lib/hub-organisations'
 import { runHubRepair414 } from '../../../../lib/hub-repair-414'
+import { runHubPeopleTick } from '../../../../lib/hub-people'
+import { HUB_PAUSES } from '../../../../lib/hubs'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 300
@@ -36,8 +38,12 @@ export async function GET(request: Request) {
       const link = repair.phase === 'done'
         ? await runHubLinkTick(db, collectionFor, 2000, Math.max(0, startedAt + 240_000 - Date.now()))
         : null
+      // People sharing runs only when lib/hubs.ts HUB_PAUSES.people is null, after linking, inside the same budget.
+      const peopleSharing = !HUB_PAUSES.people && repair.phase === 'done'
+        ? await runHubPeopleTick(db, collectionFor, { collectUntil: startedAt + 255_000, distributeUntil: startedAt + 270_000 })
+        : 'paused'
       const largest = await largestHubOrganisations(db)
-      return { peopleSharing: 'paused', repair, link, largest }
+      return { peopleSharing, repair, link, largest }
     })
     console.log(`[hub-link-tick] ${JSON.stringify(summary)}`)
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })

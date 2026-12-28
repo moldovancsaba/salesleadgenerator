@@ -1,12 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Box, Title, Text, Stack, Group, Button, Select, Switch, TagsInput, Paper, ActionIcon } from '@mantine/core'
+import { Box, Title, Text, Stack, Group, Button, Select, Switch, TagsInput, Paper, ActionIcon, Badge, List } from '@mantine/core'
 import { CountBadge } from '@sovereignsquad/gds-core/client'
 import { AdminDataTable, AdminFormStatus, AdminResourceEmptyState } from '@sovereignsquad/gds-admin/client'
-import { IconTrash, IconDeviceFloppy } from '@tabler/icons-react'
+import { IconTrash, IconDeviceFloppy, IconPlugConnected, IconPlugConnectedX } from '@tabler/icons-react'
 
-type HubMember = { brand: string; sendLeads: boolean; receiveLeads: boolean; sharePeople: boolean }
+type HubMember = { brand: string; sendLeads: boolean; receiveLeads: boolean; sharePeople: boolean; getPeople: boolean }
 type Hub = {
   slug: string
   name: string
@@ -18,12 +18,46 @@ type Hub = {
   updatedBy?: string
 }
 type ClientOption = { slug: string; label: string }
+type Pauses = { people: string | null; venues: string | null }
+type SiteStatus = {
+  site: string
+  name: string
+  state: 'connected' | 'not_working' | 'not_connected'
+  uses: string[]
+  connectedBy: string | null
+  connectedAt: string | null
+  lastUse: { at: string; ok: boolean; error: string | null } | null
+  environmentKey: boolean
+}
+// One row per client of the hub: the home client first, then the members (issue #416).
+type ShareRow = { brand: string; home: boolean; member: HubMember | null }
 
-const SWITCHES: { key: keyof Omit<HubMember, 'brand'>; label: string }[] = [
-  { key: 'sendLeads', label: 'Sends leads' },
-  { key: 'receiveLeads', label: 'Receives leads' },
-  { key: 'sharePeople', label: 'Shares people' },
-]
+const RACKET_LAND = 'racket-land'
+
+// What ?connection= says after Connect or the way back from the site's Allow page (issue #415).
+const CONNECTION_OUTCOMES: Record<string, { ok: boolean; text: string }> = {
+  connected: { ok: true, text: 'Connected. The next hourly run uses the new key.' },
+  cancelled: { ok: false, text: 'Not connected: Allow was not clicked on the site.' },
+  expired: { ok: false, text: 'Not connected: the request was too old or already used. Click Connect again.' },
+  other_admin: { ok: false, text: 'Not connected: the same admin must click Connect and Allow.' },
+  refused: { ok: false, text: 'Not connected: the site refused the request. Click Connect again.' },
+  unreachable: { ok: false, text: 'Not connected: the site could not be reached. Try again in a few minutes.' },
+  no_encryption: { ok: false, text: 'Not connected: this app has no encryption key set, so it cannot keep a key safely.' },
+  no_database: { ok: false, text: 'Not connected: the database is not reachable.' },
+  unknown_site: { ok: false, text: 'Not connected: unknown site.' },
+}
+
+const STATE_BADGE: Record<SiteStatus['state'], { label: string; color: string }> = {
+  connected: { label: 'Connected', color: 'green' },
+  not_working: { label: 'Not working', color: 'red' },
+  not_connected: { label: 'Not connected', color: 'gray' },
+}
+
+function when(iso: string | null | undefined): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString()
+}
 
 // Industry hubs (issue #408, docs/HUBS.md). Each hub is edited as a draft and
 // saved as a whole; nothing changes until Save succeeds.
@@ -35,6 +69,11 @@ export function AdminHubsClient() {
   const [error, setError] = useState<string | null>(null)
   const [savedSlug, setSavedSlug] = useState<string | null>(null)
   const [savingSlug, setSavingSlug] = useState<string | null>(null)
+  const [pauses, setPauses] = useState<Pauses>({ people: null, venues: null })
+  const [sites, setSites] = useState<SiteStatus[]>([])
+  const [canConnect, setCanConnect] = useState(true)
+  const [outcome, setOutcome] = useState<string | null>(null)
+  const [disconnecting, setDisconnecting] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -46,6 +85,13 @@ export function AdminHubsClient() {
       setHubs(data.hubs || [])
       setClients(data.clients || [])
       setPersisted(Boolean(data.persisted))
+      if (data.pauses) setPauses(data.pauses)
+      const sitesRes = await fetch('/api/admin/site-connections')
+      const sitesData = await sitesRes.json().catch(() => ({}))
+      if (sitesRes.ok) {
+        setSites(sitesData.sites || [])
+        setCanConnect(sitesData.canConnect !== false)
+      }
     } catch (err: any) {
       setError(err?.message || 'Failed to load hubs')
     } finally {
@@ -54,6 +100,28 @@ export function AdminHubsClient() {
   }, [])
 
   useEffect(() => { load() }, [load])
+
+  useEffect(() => {
+    const value = new URLSearchParams(window.location.search).get('connection')
+    if (value) setOutcome(value)
+  }, [])
+
+  async function disconnectSite(site: SiteStatus) {
+    if (!window.confirm(`Disconnect ${site.name}? The hourly sync stops until you connect again.`)) return
+    setDisconnecting(site.site)
+    setError(null)
+    try {
+      const res = await fetch(`/api/admin/site-connections/${encodeURIComponent(site.site)}/disconnect`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || `Failed to disconnect (${res.status})`)
+      setSites(data.sites || [])
+      setOutcome(data.revokedAtSite ? null : 'disconnected_here_only')
+    } catch (err: any) {
+      setError(err?.message || 'Failed to disconnect')
+    } finally {
+      setDisconnecting(null)
+    }
+  }
 
   const label = (slug: string) => clients.find((c) => c.slug === slug)?.label || slug
 
@@ -75,6 +143,7 @@ export function AdminHubsClient() {
       if (!res.ok) throw new Error(data.error || `Failed to save hub (${res.status})`)
       setHubs(data.hubs || [])
       setPersisted(Boolean(data.persisted))
+      if (data.pauses) setPauses(data.pauses)
       setSavedSlug(hub.slug)
     } catch (err: any) {
       setError(err?.message || 'Failed to save hub')
@@ -82,6 +151,14 @@ export function AdminHubsClient() {
       setSavingSlug(null)
     }
   }
+
+  const setMember = (hubSlug: string, brand: string, key: keyof Omit<HubMember, 'brand'>, value: boolean) =>
+    update(hubSlug, (h) => ({ ...h, members: h.members.map((m) => (m.brand === brand ? { ...m, [key]: value } : m)) }))
+
+  const always = (text = 'Always') => <Text size="sm" c="dimmed">{text}</Text>
+  const note = outcome === 'disconnected_here_only'
+    ? { ok: false, text: 'Disconnected here. The site could not be told; its key stops working when the site is reached or you connect again.' }
+    : outcome ? CONNECTION_OUTCOMES[outcome] ?? null : null
 
   return (
     <Box px={{ base: 'sm', sm: 'md', md: 'lg' }} py="md" w="100%" style={{ flex: 1, minWidth: 0 }}>
@@ -92,11 +169,85 @@ export function AdminHubsClient() {
             <CountBadge value={hubs.length} size="md" srLabel="Hubs count" />
           </Group>
           <Text size="xs" c="dimmed" mt={2}>
-            Clients in one hub share do-not-contact entries, industry words and one id per organisation. Clients with
-            Shares people on give their people to the hub and get the hub&apos;s people for the same organisations, every
-            hour; the home client always shares. Consents, stages, notes and deals are never shared.
+            A hub joins clients of one industry. The table says what each client shares. Talks, stages, notes, deals and
+            consents are never shared.
           </Text>
         </div>
+
+        {note && <AdminFormStatus state={note.ok ? 'success' : 'error'} title={note.ok ? 'Connection' : 'Connection not made'} description={note.text} />}
+
+        <Paper withBorder p="md">
+          <Stack gap="sm">
+            <div>
+              <Text fw={700}>Connected sites</Text>
+              <Text size="xs" c="dimmed">
+                A site connected here gets its own key, kept in this app&apos;s database, encrypted. You click Connect, then
+                Allow on the site&apos;s admin. Nobody copies a key.
+              </Text>
+            </div>
+            {sites.map((site) => {
+              const badge = STATE_BADGE[site.state]
+              const connected = site.state !== 'not_connected'
+              return (
+                <Paper key={site.site} withBorder p="sm" radius="sm">
+                  <Stack gap={6}>
+                    <Group justify="space-between" wrap="wrap" gap="xs">
+                      <Group gap="xs">
+                        <Text fw={600}>{site.name}</Text>
+                        <Badge color={badge.color} variant="light">{badge.label}</Badge>
+                      </Group>
+                      <Group gap="xs">
+                        {canConnect ? (
+                          <Button
+                            component="a"
+                            href={`/api/admin/site-connections/${encodeURIComponent(site.site)}/connect`}
+                            size="xs"
+                            leftSection={<IconPlugConnected size={14} />}
+                            variant={connected ? 'default' : 'filled'}
+                          >
+                            {connected ? 'Connect again' : `Connect ${site.name}`}
+                          </Button>
+                        ) : (
+                          <Text size="xs" c="dimmed">Connect needs this app&apos;s encryption key, which is not set.</Text>
+                        )}
+                        {connected && (
+                          <Button
+                            size="xs"
+                            color="red"
+                            variant="subtle"
+                            leftSection={<IconPlugConnectedX size={14} />}
+                            loading={disconnecting === site.site}
+                            onClick={() => disconnectSite(site)}
+                          >
+                            Disconnect
+                          </Button>
+                        )}
+                      </Group>
+                    </Group>
+                    <List size="xs" spacing={2}>
+                      {site.uses.map((u) => <List.Item key={u}>{u}</List.Item>)}
+                    </List>
+                    {connected && (
+                      <Text size="xs" c="dimmed">
+                        Connected by {site.connectedBy || 'unknown'}{site.connectedAt ? ` on ${when(site.connectedAt)}` : ''}.
+                        {site.lastUse ? ` Last run ${when(site.lastUse.at)}: ${site.lastUse.ok ? 'accepted' : `refused (${site.lastUse.error || 'no reason given'})`}.` : ' Not used yet.'}
+                      </Text>
+                    )}
+                    {site.state === 'not_working' && (
+                      <Text size="xs" c="red">The site no longer accepts the key. Click Connect again.</Text>
+                    )}
+                    {!connected && site.environmentKey && (
+                      <Text size="xs" c="dimmed">Until you connect, the jobs use the old key from the server settings.</Text>
+                    )}
+                    {connected && site.environmentKey && (
+                      <Text size="xs" c="dimmed">The old key in the server settings is no longer used and can be removed.</Text>
+                    )}
+                  </Stack>
+                </Paper>
+              )
+            })}
+          </Stack>
+        </Paper>
 
         {!persisted && !loading && (
           <AdminFormStatus
@@ -115,6 +266,18 @@ export function AdminHubsClient() {
           hubs.map((hub) => {
             const inHub = new Set([hub.homeBrand, ...hub.members.map((m) => m.brand)])
             const addable = clients.filter((c) => !inHub.has(c.slug)).map((c) => ({ value: c.slug, label: c.label }))
+            const rows: ShareRow[] = [
+              { brand: hub.homeBrand, home: true, member: null },
+              ...hub.members.map((m) => ({ brand: m.brand, home: false, member: m })),
+            ]
+            const hasRacketLand = inHub.has(RACKET_LAND)
+            const toggle = (row: ShareRow, key: keyof Omit<HubMember, 'brand'>, text: string) => (
+              <Switch
+                checked={Boolean(row.member?.[key])}
+                onChange={(e) => setMember(hub.slug, row.brand, key, e.currentTarget.checked)}
+                aria-label={`${label(row.brand)}: ${text}`}
+              />
+            )
             return (
               <Paper key={hub.slug} withBorder p="md">
                 <Stack gap="sm">
@@ -136,35 +299,53 @@ export function AdminHubsClient() {
                     />
                   </Group>
 
-                  <AdminDataTable<HubMember>
-                    rows={hub.members}
+                  {(pauses.people || (hasRacketLand && pauses.venues)) && (
+                    <AdminFormStatus
+                      state="readonly"
+                      title="Some sharing is paused"
+                      description={[pauses.people ? `People: ${pauses.people}` : '', hasRacketLand && pauses.venues ? `New venues: ${pauses.venues}` : ''].filter(Boolean).join(' ')}
+                    />
+                  )}
+
+                  <AdminDataTable<ShareRow>
+                    rows={rows}
                     getRowKey={(row) => row.brand}
-                    caption={`Members of ${hub.name}`}
+                    caption={`What each client of ${hub.name} shares`}
                     columns={[
-                      { key: 'brand', header: 'Client', rowHeader: true, width: 200, accessor: (row) => <Text fw={600} size="sm">{label(row.brand)}</Text> },
-                      ...SWITCHES.map((s) => ({
-                        key: s.key,
-                        header: s.label,
-                        width: 140,
-                        accessor: (row: HubMember) => (
-                          <Switch
-                            checked={row[s.key]}
-                            onChange={(e) => {
-                              const checked = e.currentTarget.checked
-                              update(hub.slug, (h) => ({
-                                ...h,
-                                members: h.members.map((m) => (m.brand === row.brand ? { ...m, [s.key]: checked } : m)),
-                              }))
-                            }}
-                            aria-label={`${label(row.brand)}: ${s.label}`}
-                          />
+                      {
+                        key: 'brand', header: 'Client', rowHeader: true, width: 180,
+                        accessor: (row) => (
+                          <div>
+                            <Text fw={600} size="sm">{label(row.brand)}</Text>
+                            {row.home && <Text size="xs" c="dimmed">Home of the hub</Text>}
+                          </div>
                         ),
-                      })),
+                      },
+                      {
+                        key: 'givesPeople', header: pauses.people ? 'Gives people (paused)' : 'Gives people', width: 130,
+                        accessor: (row) => (row.home ? always() : toggle(row, 'sharePeople', 'gives people')),
+                      },
+                      {
+                        key: 'getsPeople', header: pauses.people ? 'Gets people (paused)' : 'Gets people', width: 130,
+                        accessor: (row) => (row.home ? always() : toggle(row, 'getPeople', 'gets people')),
+                      },
+                      ...(hasRacketLand ? [{
+                        key: 'venues', header: pauses.venues ? 'New venues for racket.land (paused)' : 'New venues for racket.land', width: 190,
+                        accessor: (row: ShareRow) => (row.brand === RACKET_LAND
+                          ? <Group gap={6} wrap="nowrap">{toggle(row, 'receiveLeads', 'takes new venues')}<Text size="xs" c="dimmed">takes them</Text></Group>
+                          : row.home
+                            ? always('Always offers its clubs')
+                            : <Group gap={6} wrap="nowrap">{toggle(row, 'sendLeads', 'offers its clubs')}<Text size="xs" c="dimmed">offers its clubs</Text></Group>),
+                      }] : []),
+                      {
+                        key: 'doNotContact', header: 'Do-not-contact list', width: 150,
+                        accessor: () => always('Always shared'),
+                      },
                       {
                         key: 'remove',
                         header: '',
                         width: 60,
-                        accessor: (row) => (
+                        accessor: (row) => (row.home ? null : (
                           <ActionIcon
                             variant="subtle"
                             color="red"
@@ -173,20 +354,24 @@ export function AdminHubsClient() {
                           >
                             <IconTrash size={16} />
                           </ActionIcon>
-                        ),
+                        )),
                       },
                     ]}
                   />
+                  <Text size="xs" c="dimmed">
+                    Gives people: its contacts go to the hub. Gets people: it receives the hub&apos;s contacts for the same
+                    clubs, marked as shared by a hub member. A person who said stop to one client is never contacted by another.
+                  </Text>
 
                   <Select
-                    label="Add a member"
+                    label="Add a client"
                     size="xs"
                     placeholder="Choose a client"
                     data={addable}
                     value={null}
                     onChange={(v) => v && update(hub.slug, (h) => ({
                       ...h,
-                      members: [...h.members, { brand: v, sendLeads: true, receiveLeads: true, sharePeople: true }],
+                      members: [...h.members, { brand: v, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true }],
                     }))}
                     disabled={addable.length === 0}
                     style={{ maxWidth: 320 }}
@@ -194,7 +379,7 @@ export function AdminHubsClient() {
 
                   <TagsInput
                     label="Shared industry words"
-                    description="Words every member may use in its own lead text. Brand names stay protected."
+                    description="Words every client of the hub may use in its own lead text. Brand names stay protected."
                     value={hub.sharedTerms}
                     onChange={(v) => update(hub.slug, (h) => ({ ...h, sharedTerms: v }))}
                     clearable

@@ -59,9 +59,14 @@ const ms = (iso?: string) => {
   return Number.isFinite(t) ? t : 0;
 };
 
-/** Clients whose people go into the hub and who get the hub's people: the home client and members with "Shares people" on. */
+/** Clients whose people go into the hub: the home client and members that give people. */
 export function sharingBrands(hub: Hub): string[] {
   return [hub.homeBrand, ...hub.members.filter((m) => m.sharePeople).map((m) => m.brand)];
+}
+
+/** Clients that get the hub's people: the home client and members that get people (issue #416). */
+export function receivingBrands(hub: Hub): string[] {
+  return [hub.homeBrand, ...hub.members.filter((m) => m.getPeople ?? m.sharePeople).map((m) => m.brand)];
 }
 
 /** The shareable part of one contact, or null when it names nobody. `hub` entries are echoes of the list and are dropped. */
@@ -297,11 +302,16 @@ export async function runHubPeopleTick(
   const { hubs } = await loadHubs(db);
   for (const hub of hubs) {
     const sharing = sharingBrands(hub);
+    const receiving = new Set(receivingBrands(hub));
     const brandValues = await hubBrandValues(db, hub);
+    // Collected from the clients that give; given to the clients that get (issue #416).
     const collections = new Map<string, string>();
-    for (const brand of sharing) {
+    const receivers = new Map<string, string>();
+    for (const brand of new Set([...sharing, ...receiving])) {
       const c = await collectionFor(brand);
-      if (c) collections.set(brand, c);
+      if (!c) continue;
+      if (sharing.includes(brand)) collections.set(brand, c);
+      if (receiving.has(brand)) receivers.set(brand, c);
     }
     const hashPath = `hubPeopleHash.${hub.slug}`;
 
@@ -392,14 +402,14 @@ export async function runHubPeopleTick(
       // Leads to load, per client.
       const wanted = new Map<string, Set<string>>();
       for (const o of pending) for (const m of Array.isArray(o.members) ? o.members : []) {
-        if (!collections.has(m.brand)) continue;
+        if (!receivers.has(m.brand)) continue;
         const set = wanted.get(m.brand) || new Set<string>();
         set.add(String(m.leadId));
         wanted.set(m.brand, set);
       }
       const loaded = new Map<string, any>();
       for (const [brand, ids] of wanted) {
-        const rows = await db.collection(collections.get(brand)!).find({ _id: { $in: leadIdVariants([...ids]) as any[] } }, { projection: { _id: 1, contacts: 1 } }).toArray();
+        const rows = await db.collection(receivers.get(brand)!).find({ _id: { $in: leadIdVariants([...ids]) as any[] } }, { projection: { _id: 1, contacts: 1 } }).toArray();
         for (const r of rows) loaded.set(`${brand}:${String(r._id)}`, r);
       }
       const leadOps = new Map<string, any[]>();
@@ -433,7 +443,7 @@ export async function runHubPeopleTick(
         // Done only if nothing changed the list meanwhile; otherwise it stays pending for the next round.
         orgOps.push({ updateOne: { filter: { hubOrgId: o.hubOrgId, peopleChangedAt: o.peopleChangedAt }, update: { $set: { people }, $unset: { peoplePending: '' } } } });
       }
-      for (const [brand, ops] of leadOps) await db.collection(collections.get(brand)!).bulkWrite(ops, { ordered: false });
+      for (const [brand, ops] of leadOps) await db.collection(receivers.get(brand)!).bulkWrite(ops, { ordered: false });
       const res = await orgs.bulkWrite(orgOps, { ordered: false });
       // A list changed between read and write keeps its flag; leave it to the next run rather than spin.
       if (res.modifiedCount === 0) break;

@@ -172,8 +172,8 @@ describe('hub people sharing (issue 413)', () => {
     expect(db.store.bozsik_leads[0].contacts.map((c: any) => c.email)).toEqual(['cid@club.example']);
   });
 
-  it('a member with "Shares people" off neither gives nor gets', async () => {
-    const hub = { ...DEFAULT_HUBS[0], members: DEFAULT_HUBS[0].members.map((m) => ({ ...m, sharePeople: m.brand !== 'bozsik' })) };
+  it('a member with gives and gets off neither gives nor gets', async () => {
+    const hub = { ...DEFAULT_HUBS[0], members: DEFAULT_HUBS[0].members.map((m) => ({ ...m, sharePeople: m.brand !== 'bozsik', getPeople: m.brand !== 'bozsik' })) };
     const db = makeDb({
       hubs: [hub],
       seyu_leads: [{ _id: 's1', hubOrgIds: { sport: 'org_1' }, contacts: [ann] }],
@@ -183,6 +183,32 @@ describe('hub people sharing (issue 413)', () => {
     await runHubPeopleTick(db, collectionFor, FAR);
     expect(db.store.bozsik_leads[0].contacts).toHaveLength(1);
     expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email)).toEqual(['ann@club.example']);
+  });
+
+  it('a member that gets but does not give receives the hub\'s people and gives none (issue #416)', async () => {
+    const hub = { ...DEFAULT_HUBS[0], members: DEFAULT_HUBS[0].members.map((m) => ({ ...m, sharePeople: m.brand !== 'bozsik', getPeople: true })) };
+    const db = makeDb({
+      hubs: [hub],
+      seyu_leads: [{ _id: 's1', hubOrgIds: { sport: 'org_1' }, contacts: [ann] }],
+      bozsik_leads: [{ _id: 'b1', hubOrgIds: { sport: 'org_1' }, contacts: [{ name: 'Bob Coach', email: 'bob@club.example' }] }],
+      [HUB_ORGS_COLLECTION]: [org()],
+    });
+    await runHubPeopleTick(db, collectionFor, FAR);
+    expect(db.store.bozsik_leads[0].contacts.map((c: any) => c.email).sort()).toEqual(['ann@club.example', 'bob@club.example']);
+    expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email)).toEqual(['ann@club.example']);
+  });
+
+  it('a member that gives but does not get adds its people and receives none (issue #416)', async () => {
+    const hub = { ...DEFAULT_HUBS[0], members: DEFAULT_HUBS[0].members.map((m) => ({ ...m, sharePeople: true, getPeople: m.brand !== 'bozsik' })) };
+    const db = makeDb({
+      hubs: [hub],
+      seyu_leads: [{ _id: 's1', hubOrgIds: { sport: 'org_1' }, contacts: [ann] }],
+      bozsik_leads: [{ _id: 'b1', hubOrgIds: { sport: 'org_1' }, contacts: [{ name: 'Bob Coach', email: 'bob@club.example' }] }],
+      [HUB_ORGS_COLLECTION]: [org()],
+    });
+    await runHubPeopleTick(db, collectionFor, FAR);
+    expect(db.store.bozsik_leads[0].contacts.map((c: any) => c.email)).toEqual(['bob@club.example']);
+    expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email).sort()).toEqual(['ann@club.example', 'bob@club.example']);
   });
 
   it('a person on the do-not-contact list of any hub member is not shared', async () => {

@@ -55,15 +55,17 @@ function senders(hub: Hub): string[] {
 export async function offerCandidatesToRacketLand(
   db: Db,
   collectionFor: (brand: string) => Promise<string | null>,
-  options: { baseUrl?: string; apiKey?: string; fetchFn?: typeof fetch; limit?: number; deadline?: number } = {}
+  options: { baseUrl?: string; apiKey?: string; authHeaders?: Record<string, string>; fetchFn?: typeof fetch; limit?: number; deadline?: number } = {}
 ): Promise<CandidateRunResult> {
+  // The connected key (issue #415) comes in as `authHeaders`; the old environment key is the fallback.
   const apiKey = (options.apiKey ?? process.env.RACKET_LAND_API_KEY ?? process.env.MANAGEMENT_INGEST_KEY ?? '').trim();
+  const auth: Record<string, string> = options.authHeaders ?? (apiKey ? { 'x-api-key': apiKey } : {});
   const baseUrl = (options.baseUrl ?? process.env.RACKET_LAND_API_URL ?? process.env.MANAGEMENT_API_URL ?? 'https://racket.land').replace(/\/+$/, '');
   const fetchFn = options.fetchFn ?? fetch;
   const limit = options.limit ?? MAX_PER_RUN;
-  const result: CandidateRunResult = { ok: true, configured: Boolean(apiKey), considered: 0, sent: 0, known: 0, errors: [] };
-  if (!apiKey) {
-    result.errors.push('RACKET_LAND_API_KEY is not set; nothing was sent.');
+  const result: CandidateRunResult = { ok: true, configured: Object.keys(auth).length > 0, considered: 0, sent: 0, known: 0, errors: [] };
+  if (!result.configured) {
+    result.errors.push('racket.land is not connected (Admin → Hubs) and RACKET_LAND_API_KEY is not set; nothing was sent.');
     return result;
   }
   const orgs = db.collection(HUB_ORGS_COLLECTION);
@@ -105,7 +107,7 @@ export async function offerCandidatesToRacketLand(
         try {
           const res = await fetchFn(`${baseUrl}/api/ingest`, {
             method: 'POST',
-            headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+            headers: { ...auth, 'content-type': 'application/json' },
             body: JSON.stringify({ id: cardId, sourceUrl: lead.url, sourceText: candidateText(lead, sport), sourcePool: 'ingest' }),
           });
           status = res.status;

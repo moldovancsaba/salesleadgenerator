@@ -33,6 +33,8 @@ export interface RacketLandPullOptions {
   collection: string;
   baseUrl?: string;
   apiKey?: string;
+  /** How to prove who is calling (issue #415: the connected key); overrides `apiKey`. */
+  authHeaders?: Record<string, string>;
   fetchFn?: typeof fetch;
   maxPages?: number;
   /** Stop between pages once this time is reached (ms since epoch); the cursor keeps the place. */
@@ -64,19 +66,21 @@ function listingFields(row: FeedRow, nowIso: string) {
 }
 
 export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptions): Promise<RacketLandPullResult> {
+  // The connected key (issue #415) comes in as `authHeaders`; the old environment key is the fallback.
   const apiKey = (options.apiKey ?? process.env.RACKET_LAND_API_KEY ?? process.env.MANAGEMENT_INGEST_KEY ?? '').trim();
+  const auth: Record<string, string> = options.authHeaders ?? (apiKey ? { 'x-api-key': apiKey } : {});
   const baseUrl = (options.baseUrl ?? process.env.RACKET_LAND_API_URL ?? process.env.MANAGEMENT_API_URL ?? DEFAULT_BASE_URL).replace(/\/+$/, '');
   const fetchFn = options.fetchFn ?? fetch;
   const maxPages = options.maxPages ?? MAX_PAGES;
   const cursors = db.collection<{ _id: string; cursor: string | null; updatedAt: string }>(CURSORS_COLLECTION);
   const saved = await cursors.findOne({ _id: RACKET_LAND_CURSOR_ID });
   const result: RacketLandPullResult = {
-    ok: true, configured: Boolean(apiKey), pages: 0, totalFound: 0, inserted: 0, updated: 0, hidden: 0,
+    ok: true, configured: Object.keys(auth).length > 0, pages: 0, totalFound: 0, inserted: 0, updated: 0, hidden: 0,
     cursor: saved?.cursor ?? null, more: false, errors: [],
   };
-  if (!apiKey) {
+  if (!result.configured) {
     result.ok = false;
-    result.errors.push('RACKET_LAND_API_KEY is not set; nothing was read.');
+    result.errors.push('racket.land is not connected (Admin → Hubs) and RACKET_LAND_API_KEY is not set; nothing was read.');
     return result;
   }
 
@@ -91,7 +95,7 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
     const url = `${baseUrl}/api/machine/catalog?view=changes${result.cursor ? `&after=${encodeURIComponent(result.cursor)}` : ''}`;
     let body: FeedPage;
     try {
-      const res = await fetchFn(url, { headers: { 'x-api-key': apiKey, accept: 'application/json' }, cache: 'no-store' });
+      const res = await fetchFn(url, { headers: { ...auth, accept: 'application/json' }, cache: 'no-store' });
       body = (await res.json().catch(() => ({}))) as FeedPage;
       if (!res.ok) throw new Error(`racket.land answered ${res.status}${body.error ? `: ${body.error}` : ''}`);
       if (!Array.isArray(body.listings)) throw new Error('racket.land answered without a listings array');

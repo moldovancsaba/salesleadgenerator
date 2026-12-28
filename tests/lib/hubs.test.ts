@@ -85,9 +85,12 @@ describe('hub configuration (issue #408)', () => {
     });
     expect('hub' in res && res.hub).toEqual({
       slug: 'sport', name: 'Sport hub', industry: 'sport', homeBrand: 'sport-listing',
-      members: [{ brand: 'seyu', sendLeads: true, receiveLeads: true, sharePeople: false }],
+      // An older saved member with no getPeople follows sharePeople (issue #416).
+      members: [{ brand: 'seyu', sendLeads: true, receiveLeads: true, sharePeople: false, getPeople: false }],
       sharedTerms: ['tennis', 'padel'],
     });
+    const split = normalizeHub({ slug: 'sport', name: 'n', industry: 'i', homeBrand: 'h', members: [{ brand: 'seyu', sharePeople: false, getPeople: true }] });
+    expect('hub' in split && split.hub.members[0]).toMatchObject({ sharePeople: false, getPeople: true });
     expect(normalizeHub({ slug: 'x', name: 'n', industry: 'i', homeBrand: 'h' })).toEqual({ error: expect.any(String) });
     expect(normalizeHub({ slug: 'ok', name: '', industry: 'i', homeBrand: 'h' })).toEqual({ error: 'name is required' });
   });
