@@ -125,6 +125,8 @@ Sharing clients are the home client (always) and members with **Shares people** 
 - **Deleted stays deleted.** A person a client removed from its lead is not added back to that lead.
 - **Rep edits count as confirmations.** Saving a contact while signed in records each changed email, phone,
   LinkedIn, title or role as set by a user (`user`). Machine writes with the API key record none.
+- **Reading a run.** Each hourly run writes one count-only log line, `[hub-link-tick] {...}` (and
+  `[racket-land-sync-tick] {...}` for the Racket Land job), with no names or contact data.
 - **Limit of this version.** A collect cycle re-reads the linked leads that have contacts, so on a large
   client a change can take a few hours to reach the others.
 

@@ -37,6 +37,13 @@ export async function GET(request: Request) {
       if (offered.configured && !offered.ok) throw new Error(offered.errors.slice(0, 3).join('; ') || 'racket.land candidates failed')
       return { ...pulled, candidates: offered }
     })
+    // One count-only line per run, so each hourly result can be read in the logs.
+    const c = result.candidates
+    console.log(`[racket-land-sync-tick] ${JSON.stringify({
+      configured: result.configured, pages: result.pages, found: result.totalFound, inserted: result.inserted,
+      updated: result.updated, hidden: result.hidden, more: result.more,
+      candidates: { configured: c.configured, considered: c.considered, sent: c.sent, known: c.known, errors: c.errors.length },
+    })}`)
     return NextResponse.json({ ranAt: new Date().toISOString(), ...result })
   } catch (error: any) {
     console.error('[API:admin/racket-land-sync-tick] GET error:', error?.message || error)

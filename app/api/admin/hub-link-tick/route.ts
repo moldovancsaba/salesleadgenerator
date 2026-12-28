@@ -34,6 +34,8 @@ export async function GET(request: Request) {
       })
       return { ...link, people }
     })
+    // One count-only line per run (no names, no contact data), so each hourly result can be read in the logs.
+    console.log(`[hub-link-tick] ${JSON.stringify({ linked: summary.linked, created: summary.created, possibleSame: summary.possibleSame, stoppedEarly: summary.stoppedEarly, people: summary.people })}`)
     return NextResponse.json({ ranAt: new Date().toISOString(), ...summary })
   } catch (error: any) {
     console.error('[API:admin/hub-link-tick] GET error:', error)

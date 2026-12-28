@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.457
+
+### Operations: Hourly Hub Runs Log Their Counts (Issues 412, 413)
+
+- **One log line per run:** `hub-link-tick` and `racket-land-sync-tick` each write one count-only log line per run (`[hub-link-tick] {...}`, `[racket-land-sync-tick] {...}`): linked, created, people collected/shared; listings read, inserted, updated, hidden; candidates sent. No names or contact data. Successful runs wrote no log line before, so their results could not be read.
+
 ## 2.4.456
 
 ### Feature: People Sharing Between Hub Clients (Issue 413)
