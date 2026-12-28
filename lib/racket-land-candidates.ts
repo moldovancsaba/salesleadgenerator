@@ -12,6 +12,13 @@ import { HUB_ORGS_COLLECTION, orgKeysForLead } from './hub-organisations';
 import { loadHubs, type Hub } from './hubs';
 
 const RACKET_SPORTS = ['tennis', 'padel', 'squash', 'badminton', 'pickleball', 'table-tennis'];
+// Kinds of organisation (lib/lead-taxonomy.ts, ORG_TYPE_CODES) that are a place to play. A lead of any other
+// recorded kind (a federation, a tour, a brand, a school) is no venue and is not offered. A lead whose kind is not
+// recorded is offered, and the website's own gates decide.
+const PLACE_KINDS = new Set([
+  'club', 'academy', 'training-centre', 'performance-centre', 'sports-school', 'facility-operator', 'stadium',
+  'arena', 'venue', 'sports-complex',
+]);
 const RACKET_LAND = 'racket-land';
 const MAX_PER_RUN = 50;
 
@@ -21,6 +28,8 @@ export interface CandidateRunResult {
   considered: number;
   sent: number;
   known: number;
+  /** Leads left out because their recorded kind is not a place to play. */
+  notVenues: number;
   errors: string[];
 }
 
@@ -32,6 +41,14 @@ function sportOf(lead: Record<string, any>): string | null {
     if (tag !== sport && RACKET_SPORTS.includes(sport)) return sport;
   }
   return null;
+}
+
+/** False when the lead's recorded kind (`orgTypeCode`, else a `#type:` tag) is one that is no place to play. */
+export function couldBeVenue(lead: Record<string, any>): boolean {
+  const tags: unknown[] = Array.isArray(lead.classificationTags) ? lead.classificationTags : [];
+  const tagged = tags.find((t): t is string => typeof t === 'string' && t.startsWith('#type:'));
+  const kind = String(lead.orgTypeCode || (tagged ? tagged.slice('#type:'.length) : '')).trim();
+  return !kind || kind === 'unknown' || PLACE_KINDS.has(kind);
 }
 
 /** The text the website's extraction reads. Business facts only; this is the whole payload about the lead. */
@@ -63,7 +80,7 @@ export async function offerCandidatesToRacketLand(
   const baseUrl = (options.baseUrl ?? process.env.RACKET_LAND_API_URL ?? process.env.MANAGEMENT_API_URL ?? 'https://racket.land').replace(/\/+$/, '');
   const fetchFn = options.fetchFn ?? fetch;
   const limit = options.limit ?? MAX_PER_RUN;
-  const result: CandidateRunResult = { ok: true, configured: Object.keys(auth).length > 0, considered: 0, sent: 0, known: 0, errors: [] };
+  const result: CandidateRunResult = { ok: true, configured: Object.keys(auth).length > 0, considered: 0, sent: 0, known: 0, notVenues: 0, errors: [] };
   if (!result.configured) {
     result.errors.push('racket.land is not connected (Admin → Hubs) and RACKET_LAND_API_KEY is not set; nothing was sent.');
     return result;
@@ -82,12 +99,14 @@ export async function offerCandidatesToRacketLand(
           url: { $type: 'string' },
           $or: [{ sportCode: { $in: RACKET_SPORTS } }, { classificationTags: { $in: RACKET_SPORTS.map((x) => `#sport:${x}`) } }],
         },
-        { projection: { _id: 1, entity_name: 1, url: 1, address: 1, country: 1, sportCode: 1, classificationTags: 1, hubOrgIds: 1 } }
+        { projection: { _id: 1, entity_name: 1, url: 1, address: 1, country: 1, sportCode: 1, orgTypeCode: 1, classificationTags: 1, hubOrgIds: 1 } }
       ).toArray();
       // Leads that qualify on their own fields, then their organisations in one read per 500, not one read per lead.
-      const eligible = rows
+      const racket = rows
         .map((lead) => ({ lead, sport: sportOf(lead) }))
         .filter((x): x is { lead: any; sport: string } => Boolean(x.sport) && orgKeysForLead(x.lead).some((k) => k.startsWith('domain:')));
+      const eligible = racket.filter((x) => couldBeVenue(x.lead));
+      result.notVenues += racket.length - eligible.length;
       const open = new Map<string, any>();
       const ids = [...new Set(eligible.map((x) => String(x.lead.hubOrgIds[hub.slug])))];
       for (let i = 0; i < ids.length; i += 500) {

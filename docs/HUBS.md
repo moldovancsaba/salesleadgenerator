@@ -131,7 +131,12 @@ The same hourly job then offers racket-sport organisations that hub members foun
 (`lib/racket-land-candidates.ts`). A lead qualifies when its client may send leads (the home client, or a member
 with "sends leads" on), Racket Land's "receives leads" is on, its sport is tennis, padel, squash, badminton,
 pickleball or table tennis (`sportCode` or a `#sport:` tag), it has a website of its own (not a social or directory
-page), and its hub organisation has no racket.land listing and was never offered before. Up to 50 per run.
+page), its recorded kind is a place to play or is not recorded, and its hub organisation has no racket.land listing
+and was never offered before. Up to 50 per run. The kinds that are a place to play are club, academy, training centre,
+performance centre, sports school, facility operator, stadium, arena, venue and sports complex (`orgTypeCode`, else a
+`#type:` tag); a federation, association, league, tour, event, brand, school or any other recorded kind is not
+offered (since 2.4.468). A lead with no kind is offered, and racket.land's own gates decide. The run logs how many leads
+were left out for their kind (`notVenues`).
 
 It is sent as a new card through racket.land's `POST /api/ingest`: id `slg-<hubOrgId>`, `sourceUrl` = the website,
 `sourceText` = name, website, address, country and sport. **Nothing else leaves:** no person, email, phone, notes,

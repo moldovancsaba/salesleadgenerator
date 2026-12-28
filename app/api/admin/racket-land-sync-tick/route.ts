@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       // Paused 2026-12-28 (issue #414): candidates come from hub organisations, and some of those joined unrelated
       // organisations that share one website host. Back on once the organisations are repaired.
       const offered = HUB_PAUSES.venues
-        ? { ok: true, configured: pulled.configured, considered: 0, sent: 0, known: 0, errors: [] as string[], paused: true }
+        ? { ok: true, configured: pulled.configured, considered: 0, sent: 0, known: 0, notVenues: 0, errors: [] as string[], paused: true }
         : await offerCandidatesToRacketLand(db, async (brand) => (await getBrandConfig(brand))?.dbCollection || null, {
           deadline: startedAt + 240_000, authHeaders: auth.headers,
         })

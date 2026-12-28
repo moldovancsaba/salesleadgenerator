@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.468
+
+### Venue Offers: Only Places to Play (Issue 411)
+
+- **Fixed:** the first venue offers (16:40 UTC, 2026-12-28) sent 8 hub leads, and none was a club: Tennis Australia, the ITF, the LTA, the Davis Cup, the Billie Jean King Cup, the WTA, FIP and a tennis academy. racket.land's own check held every card (`no_venue`), so nothing reached the site.
+- **Rule:** a lead whose recorded kind (`orgTypeCode`, else a `#type:` tag) is not a place to play is no longer offered (`couldBeVenue()` in `lib/racket-land-candidates.ts`). A lead with no recorded kind is still offered, and racket.land's gates decide.
+- **Log:** the sync log's `candidates` gains `notVenues`, the number of leads left out for their kind.
+- **Not changed:** the 8 cards already sent stay in racket.land's queue, held by its pipeline. FIP is recorded as a club in Seyu's leads; correcting lead data is the research jobs' work.
+
 ## 2.4.467
 
 ### Venue Offers to racket.land On Again (Issues 411, 414)

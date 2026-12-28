@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { offerCandidatesToRacketLand, candidateText } from '../../lib/racket-land-candidates';
+import { offerCandidatesToRacketLand, candidateText, couldBeVenue } from '../../lib/racket-land-candidates';
 import { HUB_ORGS_COLLECTION } from '../../lib/hub-organisations';
 
 function get(doc: any, path: string) {
@@ -89,6 +89,20 @@ describe('sales finds → racket.land candidates', () => {
     const res = await offerCandidatesToRacketLand(db, async (b) => collections[b] || null, { apiKey: 'k', fetchFn });
     expect(calls).toEqual([]);
     expect(res).toMatchObject({ ok: true, sent: 0, considered: 0 });
+  });
+
+  it('offers no lead whose recorded kind is not a place to play; a lead with no kind is offered', async () => {
+    const db = setup({
+      seyu_leads: [lead('fed', { orgTypeCode: 'federation' }), lead('tour', { orgTypeCode: 'tournament' }),
+        lead('brand', { orgTypeCode: undefined, classificationTags: ['#type:brand'] }),
+        lead('club', { orgTypeCode: 'club' }), lead('plain'), lead('unk', { orgTypeCode: 'unknown' })],
+    }, ['fed', 'tour', 'brand', 'club', 'plain', 'unk'].map((id) => ({ hubOrgId: `org_${id}`, keys: [`domain:${id}.example`] })));
+    const { fetchFn, calls } = fakeFetch([]);
+    const res = await offerCandidatesToRacketLand(db, async (b) => collections[b] || null, { apiKey: 'k', fetchFn });
+    expect(calls.map((c) => c.body.id).sort()).toEqual(['slg-org_club', 'slg-org_plain', 'slg-org_unk']);
+    expect(res).toMatchObject({ ok: true, sent: 3, notVenues: 3 });
+    expect(couldBeVenue({ orgTypeCode: 'academy' })).toBe(true);
+    expect(couldBeVenue({ classificationTags: ['#sport:tennis', '#type:league'] })).toBe(false);
   });
 
   it('a tag names the sport when the sport code does not', () => {
