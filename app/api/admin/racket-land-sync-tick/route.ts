@@ -1,0 +1,36 @@
+import { NextResponse } from 'next/server'
+import clientPromise from '../../../../lib/mongodb'
+import { requireCronOrApiKey } from '../../../../lib/api-auth'
+import { runWithCronHeartbeat } from '../../../../lib/cron-heartbeats'
+import { pullRacketLandChanges } from '../../../../lib/racket-land-change-feed'
+import { getBrandConfig } from '../../../lib/brand'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 300
+
+// Hourly: racket.land listings that changed since the stored cursor → Racket Land leads (docs/HUBS.md).
+export async function GET(request: Request) {
+  const authError = requireCronOrApiKey(request)
+  if (authError) return authError
+
+  if (!process.env.MONGODB_URI) {
+    return NextResponse.json({ error: 'Database not configured' }, { status: 503 })
+  }
+
+  try {
+    const client = await clientPromise
+    const db = client.db()
+    const collection = (await getBrandConfig('racket-land'))?.dbCollection || 'padel_africa_leads'
+    const result = await runWithCronHeartbeat(db, 'racket-land-sync-tick', async () => {
+      const pulled = await pullRacketLandChanges(db, { collection })
+      // A missing key is a known setup step (docs/HUBS.md), reported in the answer as `configured: false`, not an
+      // hourly alert. Once a key is set, any feed or write failure fails the run so the health alert names it.
+      if (pulled.configured && !pulled.ok) throw new Error(pulled.errors.slice(0, 3).join('; ') || 'racket.land pull failed')
+      return pulled
+    })
+    return NextResponse.json({ ranAt: new Date().toISOString(), ...result })
+  } catch (error: any) {
+    console.error('[API:admin/racket-land-sync-tick] GET error:', error?.message || error)
+    return NextResponse.json({ error: error?.message || 'Failed to run racket.land sync' }, { status: 500 })
+  }
+}

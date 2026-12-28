@@ -52,20 +52,20 @@ function createHeartbeatMockDb() {
 }
 
 describe('Wave 2 autonomous operations — crons, heartbeats & schedules (issue 365)', () => {
-  it('vercel.json schedules all 7 hourly crons on staggered minutes and matches CRON_JOB_SPECS (hub-link-tick added in issue #409)', () => {
+  it('vercel.json schedules all 8 hourly crons on staggered minutes and matches CRON_JOB_SPECS (hub-link-tick, racket-land-sync-tick added for hubs)', () => {
     const raw = fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8');
     const parsed = JSON.parse(raw);
-    expect(parsed.crons).toHaveLength(9);
+    expect(parsed.crons).toHaveLength(10);
 
     const schedules = parsed.crons.map((c: any) => c.schedule);
     const hourlyMinutes = schedules
       .filter((s: string) => s.endsWith(' * * * *'))
       .map((s: string) => s.split(' ')[0]);
 
-    // 7 hourly crons, each on a distinct staggered minute
-    expect(hourlyMinutes).toHaveLength(7);
-    expect(new Set(hourlyMinutes).size).toBe(7);
-    expect(Object.keys(CRON_JOB_SPECS)).toHaveLength(9);
+    // 8 hourly crons, each on a distinct staggered minute
+    expect(hourlyMinutes).toHaveLength(8);
+    expect(new Set(hourlyMinutes).size).toBe(8);
+    expect(Object.keys(CRON_JOB_SPECS)).toHaveLength(10);
   });
 
   it('runWithCronHeartbeat records success and failure states and evaluateCronHeartbeatsHealth detects stale jobs & Gmail cursors', async () => {

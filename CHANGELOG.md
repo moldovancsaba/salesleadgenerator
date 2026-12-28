@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.452
+
+### Feature: Racket Land Leads Follow racket.land Through Its Change Feed (Issue 410)
+
+- **Hourly pull (`lib/racket-land-change-feed.ts`, `GET /api/admin/racket-land-sync-tick`, `vercel.json` `40 * * * *`):** reads `GET /api/machine/catalog?view=changes` on racket.land with one stored cursor (`integration_cursors`), up to 4,000 changes per run. New visible listings become Racket Land leads; changed listings update only listing-owned fields; hidden listings only set `externalSource.listingVisible: false`. Stage, notes, owner, sales-added contacts and scores are never touched. See `docs/HUBS.md`.
+- **Replaces the direct database read:** `lib/padel-sync-service.ts` now delegates to the pull; `PADEL_AFRICA_MONGODB_URI` and the read of another repository's env file are gone; `scripts/sync-padel-listings.ts` removed.
+- **Setup:** `RACKET_LAND_API_KEY` (and optional `RACKET_LAND_API_URL`, default `https://racket.land`) in `.env.example`; without the key each run answers `configured: false`, reads nothing and raises no alert; with the key, a feed or write failure fails the run.
+- **Tests:** `tests/lib/racket-land-change-feed.test.ts`; `tests/lib/wave2-autonomous-ops.test.ts` now expects 10 crons (8 hourly).
+
 ## 2.4.451
 
 ### Feature: One Organisation Id Per Hub (Issue 409)

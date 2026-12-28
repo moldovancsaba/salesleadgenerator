@@ -29,6 +29,10 @@
       "schedule": "45 * * * *"
     },
     {
+      "path": "/api/admin/racket-land-sync-tick",
+      "schedule": "40 * * * *"
+    },
+    {
       "path": "/api/admin/hub-link-tick",
       "schedule": "50 * * * *"
     },

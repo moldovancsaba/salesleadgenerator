@@ -168,6 +168,10 @@ async function invokeCronJobInProcess(jobId: CronJobId): Promise<Response> {
       const mod = await import('@/app/api/admin/cadence-tick/route');
       return mod.GET(new Request('http://localhost/api/admin/cadence-tick', { headers }));
     }
+    case 'racket-land-sync-tick': {
+      const mod = await import('@/app/api/admin/racket-land-sync-tick/route');
+      return mod.GET(new Request('http://localhost/api/admin/racket-land-sync-tick', { headers }));
+    }
     case 'hub-link-tick': {
       const mod = await import('@/app/api/admin/hub-link-tick/route');
       return mod.GET(new Request('http://localhost/api/admin/hub-link-tick', { headers }));

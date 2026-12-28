@@ -55,6 +55,28 @@ never matches. When keys point at two records, the lead joins the oldest and the
 `possibleSame` for review; nothing is merged. The hourly `hub-link-tick` (`:50`) links up to 300 unlinked
 leads per hub client per run. Registration numbers will join the keys when leads carry them.
 
+## Racket Land sync: website → leads (issue #410)
+
+Every hour at :40, `racket-land-sync-tick` (`lib/racket-land-change-feed.ts`) reads racket.land's change feed,
+`GET /api/machine/catalog?view=changes&after=<cursor>` (management `docs/operations.md`), and stores the cursor in
+`integration_cursors` (`_id: racket-land-listing-changes`). Up to 20 pages of 200 per run; the next run continues.
+
+- A new visible listing becomes a Racket Land lead (`padel_africa_leads`, stage DISCOVERED), like the old sync.
+- A changed listing updates only the listing's own fields (name, website, address, country, region, phone when
+  the listing has one) and `externalSource.listingVisible`, `listingChangedAt`, `ownerManaged`. Stage, notes,
+  owner, contacts added by sales, scores and the pitch text are never touched; a listing with no phone never
+  erases a phone sales added.
+- A hidden listing (quarantined, retired, out of region) only sets `externalSource.listingVisible: false` on its
+  lead; it never creates one, and the feed never sends its content.
+- The feed carries public fields only: no email, no owner or staff fields.
+- The cursor moves only after a whole page is stored, so a failed run repeats a page and never skips one.
+
+This replaces the old direct read of management's database (`PADEL_AFRICA_MONGODB_URI`, removed with
+`scripts/sync-padel-listings.ts`); `POST /api/integrations/padel-africa/sync` and the `slg_pull_management_listings`
+tool now run the same pull. **Setup:** `RACKET_LAND_API_KEY` (a racket.land machine key with catalog read) must be set
+in the sales app's production settings; until then every run answers `configured: false` with "RACKET_LAND_API_KEY
+is not set", reads nothing and raises no alert. Once the key is set, a feed or write failure fails the run.
+
 ## Plan
 
 The full plan (two-way Racket Land sync, hub up and down, access grants, upkeep, legal points and the
