@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.459
+
+### Automatic Emails Skip Hub-Copied Contacts (Issue 414)
+
+- **Recipient choice:** `cadence-tick` picks the recipient with `automaticRecipientContact` (`lib/contacts.ts`): the decision maker, else the first contact, counting only the client's own contacts. A contact with any "Shared by a hub member" source was copied in or filled by the hub, so after the 12:50 UTC run it may belong to an unrelated organisation; it never receives an automatic email.
+
 ## 2.4.458
 
 ### Incident Containment: Hub Jobs Paused (Issue 414)

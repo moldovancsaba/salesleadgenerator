@@ -19,7 +19,7 @@ import { sendAutomatedEmail, isResendSendConfigured } from '../../../../lib/outr
 import type { LeadForSend } from '../../../../lib/outreach-send'
 import { buildPersonalizationContext, interpolateTemplate } from '../../../../lib/template-personalization'
 import { buildWhatsAppUrl } from '../../../../lib/messaging-urls'
-import { normalizeContact } from '../../../../lib/contacts'
+import { automaticRecipientContact, normalizeContact } from '../../../../lib/contacts'
 import { syncTaskReminderToGoogleCalendar } from '../../../../lib/gcal-sync'
 import {
   downtimeExceeded,
@@ -192,9 +192,7 @@ async function runCadenceTick(): Promise<TickSummary> {
       }
 
       // CRM Invariant 1 & 2: recheck suppression and human reply before attempting send
-      const primaryContact = Array.isArray(leadDoc.contacts)
-        ? leadDoc.contacts.find((c: any) => c.isDecisionMaker) || leadDoc.contacts[0]
-        : undefined
+      const primaryContact = automaticRecipientContact<any>(leadDoc.contacts)
       const recipientEmail = primaryContact?.email || leadDoc.email
 
       let isSuppressed = false

@@ -799,3 +799,15 @@ export function aggregateContactsAcrossLeads(
 
   return Array.from(byKey.values()).sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * The contact an automatic email goes to: the decision maker, else the first contact, counting only the
+ * client's own contacts. A contact with any "Shared by a hub member" source (method `hub`) was copied in or
+ * filled by the hub and never receives an automatic email (issue #414).
+ */
+export function automaticRecipientContact<T extends { isDecisionMaker?: boolean; fieldVerifications?: unknown }>(contacts: unknown): T | undefined {
+  if (!Array.isArray(contacts)) return undefined;
+  const own = (contacts as T[]).filter((c) => c && typeof c === 'object'
+    && !(Array.isArray(c.fieldVerifications) && c.fieldVerifications.some((e: any) => e?.method === 'hub')));
+  return own.find((c) => c.isDecisionMaker) || own[0];
+}
