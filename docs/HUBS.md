@@ -77,6 +77,23 @@ tool now run the same pull. **Setup:** `RACKET_LAND_API_KEY` (a racket.land mach
 in the sales app's production settings; until then every run answers `configured: false` with "RACKET_LAND_API_KEY
 is not set", reads nothing and raises no alert. Once the key is set, a feed or write failure fails the run.
 
+## Racket Land sync: sales finds → website (issue #411)
+
+The same hourly job then offers racket-sport organisations that hub members found to racket.land
+(`lib/racket-land-candidates.ts`). A lead qualifies when its client may send leads (the home client, or a member
+with "sends leads" on), Racket Land's "receives leads" is on, its sport is tennis, padel, squash, badminton,
+pickleball or table tennis (`sportCode` or a `#sport:` tag), it has a website of its own (not a social or directory
+page), and its hub organisation has no racket.land listing and was never offered before. Up to 50 per run.
+
+It is sent as a new card through racket.land's `POST /api/ingest`: id `slg-<hubOrgId>`, `sourceUrl` = the website,
+`sourceText` = name, website, address, country and sport. **Nothing else leaves:** no person, email, phone, notes,
+stage or sales state (`tests/lib/racket-land-candidates.test.ts` checks it). The website's own pipeline decides
+whether the card becomes a listing. The organisation records `racketLand: { cardId, sentAt, fromBrand }`; a 409 for
+an id the website already holds is recorded as `alreadyKnown`. A refused key, a fenced write path
+(`SCOPED_OPERATION_REQUIRED`) or no answer stops the run. Racket Land's own leads are not sent: they came from the site.
+
+Not built yet: a fact a venue itself confirmed to a salesperson (website, phone) going back to its listing.
+
 ## Plan
 
 The full plan (two-way Racket Land sync, hub up and down, access grants, upkeep, legal points and the

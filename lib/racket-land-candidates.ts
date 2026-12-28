@@ -1,0 +1,127 @@
+// Sales finds → racket.land (docs/HUBS.md, "Racket Land sync: leads → website").
+// Racket-sport organisations that hub members found, which are not on racket.land
+// yet, are offered to the website as new venue candidates through its ingest
+// API. The website runs its own pipeline (extraction, ownership, geocoding,
+// review and publication gates); nothing is published from here.
+//
+// Only business facts leave the sales app: name, website, address, country,
+// sport. Never a person, an email, a phone, notes, stage or any sales state.
+
+import type { Db } from 'mongodb';
+import { HUB_ORGS_COLLECTION, orgKeysForLead } from './hub-organisations';
+import { loadHubs, type Hub } from './hubs';
+
+const RACKET_SPORTS = ['tennis', 'padel', 'squash', 'badminton', 'pickleball', 'table-tennis'];
+const RACKET_LAND = 'racket-land';
+const MAX_PER_RUN = 50;
+
+export interface CandidateRunResult {
+  ok: boolean;
+  configured: boolean;
+  considered: number;
+  sent: number;
+  known: number;
+  errors: string[];
+}
+
+function sportOf(lead: Record<string, any>): string | null {
+  if (typeof lead.sportCode === 'string' && RACKET_SPORTS.includes(lead.sportCode)) return lead.sportCode;
+  const tags: unknown[] = Array.isArray(lead.classificationTags) ? lead.classificationTags : [];
+  for (const tag of tags) {
+    const sport = typeof tag === 'string' ? tag.replace(/^#sport:/, '') : '';
+    if (tag !== sport && RACKET_SPORTS.includes(sport)) return sport;
+  }
+  return null;
+}
+
+/** The text the website's extraction reads. Business facts only; this is the whole payload about the lead. */
+export function candidateText(lead: Record<string, any>, sport: string): string {
+  const line = (label: string, value: unknown) =>
+    typeof value === 'string' && value.trim() ? `${label}: ${value.trim().slice(0, 300)}` : null;
+  return [
+    line('Name', lead.entity_name),
+    line('Website', lead.url),
+    line('Address', lead.address),
+    line('Country', lead.country),
+    `Sport: ${sport}`,
+  ].filter(Boolean).join('\n');
+}
+
+/** Hub members allowed to send leads, the home client included; Racket Land's own leads already come from the site. */
+function senders(hub: Hub): string[] {
+  return [hub.homeBrand, ...hub.members.filter((m) => m.sendLeads).map((m) => m.brand)].filter((b) => b !== RACKET_LAND);
+}
+
+export async function offerCandidatesToRacketLand(
+  db: Db,
+  collectionFor: (brand: string) => Promise<string | null>,
+  options: { baseUrl?: string; apiKey?: string; fetchFn?: typeof fetch; limit?: number } = {}
+): Promise<CandidateRunResult> {
+  const apiKey = (options.apiKey ?? process.env.RACKET_LAND_API_KEY ?? process.env.MANAGEMENT_INGEST_KEY ?? '').trim();
+  const baseUrl = (options.baseUrl ?? process.env.RACKET_LAND_API_URL ?? process.env.MANAGEMENT_API_URL ?? 'https://racket.land').replace(/\/+$/, '');
+  const fetchFn = options.fetchFn ?? fetch;
+  const limit = options.limit ?? MAX_PER_RUN;
+  const result: CandidateRunResult = { ok: true, configured: Boolean(apiKey), considered: 0, sent: 0, known: 0, errors: [] };
+  if (!apiKey) {
+    result.errors.push('RACKET_LAND_API_KEY is not set; nothing was sent.');
+    return result;
+  }
+  const orgs = db.collection(HUB_ORGS_COLLECTION);
+  const { hubs } = await loadHubs(db);
+  for (const hub of hubs) {
+    const racketLand = hub.members.find((m) => m.brand === RACKET_LAND);
+    if (!racketLand?.receiveLeads) continue;
+    for (const brand of senders(hub)) {
+      const collName = await collectionFor(brand);
+      if (!collName) continue;
+      const rows = await db.collection(collName).find(
+        {
+          [`hubOrgIds.${hub.slug}`]: { $exists: true },
+          url: { $type: 'string' },
+          $or: [{ sportCode: { $in: RACKET_SPORTS } }, { classificationTags: { $in: RACKET_SPORTS.map((x) => `#sport:${x}`) } }],
+        },
+        { projection: { _id: 1, entity_name: 1, url: 1, address: 1, country: 1, sportCode: 1, classificationTags: 1, hubOrgIds: 1 } }
+      ).toArray();
+      for (const lead of rows) {
+        if (result.sent >= limit) return result;
+        const sport = sportOf(lead);
+        // A website of its own is required: the website's pipeline reads it, and a shared page (social, directory) is no venue.
+        if (!sport || !orgKeysForLead(lead).some((k) => k.startsWith('domain:'))) continue;
+        const hubOrgId = String(lead.hubOrgIds[hub.slug]);
+        const org = await orgs.findOne({ hubOrgId });
+        if (!org || org.racketLand || (org.keys || []).some((k: string) => k.startsWith('listing:'))) continue;
+        result.considered += 1;
+        const cardId = `slg-${hubOrgId}`;
+        let status = 0;
+        let error = '';
+        try {
+          const res = await fetchFn(`${baseUrl}/api/ingest`, {
+            method: 'POST',
+            headers: { 'x-api-key': apiKey, 'content-type': 'application/json' },
+            body: JSON.stringify({ id: cardId, sourceUrl: lead.url, sourceText: candidateText(lead, sport), sourcePool: 'ingest' }),
+          });
+          status = res.status;
+          if (!res.ok) {
+            const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+            error = String(body.code || body.error || '');
+          }
+        } catch (err: any) {
+          error = err?.message || String(err);
+        }
+        if (status >= 200 && status < 300) {
+          await orgs.updateOne({ hubOrgId }, { $set: { racketLand: { cardId, sentAt: new Date().toISOString(), fromBrand: brand } } });
+          result.sent += 1;
+        } else if (status === 409 && !/SCOPED_OPERATION_REQUIRED/.test(error)) {
+          await orgs.updateOne({ hubOrgId }, { $set: { racketLand: { cardId, sentAt: new Date().toISOString(), fromBrand: brand, alreadyKnown: true } } });
+          result.known += 1;
+        } else {
+          result.ok = false;
+          result.errors.push(`${cardId}: ${status || 'no answer'}${error ? ` ${error}` : ''}`);
+          // A refused key or a fenced write path refuses every candidate the same way: stop instead of repeating it.
+          if (status === 401 || status === 403 || /SCOPED_OPERATION_REQUIRED/.test(error) || !status) return result;
+        }
+      }
+    }
+  }
+  return result;
+}

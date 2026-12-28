@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.453
+
+### Feature: Sales Finds Offered To racket.land As New Venue Candidates (Issue 411)
+
+- **`lib/racket-land-candidates.ts`, in the hourly `racket-land-sync-tick`:** racket-sport organisations (tennis, padel, squash, badminton, pickleball, table tennis) that Sport hub members found, with a website of their own and no racket.land listing, go to racket.land's `POST /api/ingest` as card `slg-<hubOrgId>`; up to 50 per run. Gated by the hub switches (sender "sends leads", Racket Land "receives leads").
+- **Privacy protection:** only name, website, address, country and sport are sent; never a person, email, phone, notes, stage or sales state. The website's own pipeline decides publication.
+- **Stops cleanly:** 401/403, a fenced write path (`SCOPED_OPERATION_REQUIRED`) or no answer stops the run; a 409 for a known id is recorded as already known.
+- **Tests:** `tests/lib/racket-land-candidates.test.ts` (including the no-person-data check).
+
 ## 2.4.452
 
 ### Feature: Racket Land Leads Follow racket.land Through Its Change Feed (Issue 410)
