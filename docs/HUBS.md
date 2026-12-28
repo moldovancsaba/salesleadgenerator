@@ -12,7 +12,7 @@ not a member; a client never sees another member's stages, notes, messages or de
 | Do-not-contact entries: bounce, complaint, unsubscribe, WhatsApp STOP, manual (live, issue #408) | Stage, notes, messages, deal value, lead owner |
 | Industry words (`sharedTerms`) free for every member's lead text (live, issue #408) | The client's own scores and outreach |
 | One organisation id per organisation across members (issue #409) | Consent answers given to that client's forms |
-| People of the same organisation, their confirmation dates and public sources, from clients that give people to clients that get people (issue #413, #416; paused by #414) | Who confirmed a value; buying role, CRM status, contact owner, custom fields |
+| People of the same organisation, their confirmation dates and public sources, from clients that give people to clients that get people (live, issue #413, #416) | Who confirmed a value; buying role, CRM status, contact owner, custom fields |
 | Organisation facts (later issue) | |
 
 ## Settings, not code
@@ -177,7 +177,8 @@ contacts only, never a contact with a "Shared by a hub member" source.
 
 **Result (2026-12-28 14:50 UTC run):** repair done; 148,927 copied entries removed from 2,217 leads, 275 fields and
 5,138 links cleared, the same numbers as the count-only run. The first linking run under the fixed rules made 4,587
-organisations; none has more than 5 members (the largest has 3).
+organisations; none has more than 5 members (the largest has 3). People sharing is on again since 2.4.466 (owner,
+2026-12-28); venue offers to racket.land stay paused.
 
 Under the clients' data-sharing agreement (owner, 2026-12-28), people move between the clients of a hub.
 The home client always gives and gets. A member gives with **Gives people** (`sharePeople`) and gets with

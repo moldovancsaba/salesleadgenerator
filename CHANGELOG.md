@@ -1,5 +1,12 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.466
+
+### People Sharing On Again (Issues 413, 414)
+
+- **On:** `HUB_PAUSES.people` is false. The clean-up was checked (148,927 copied entries removed; the first relink made 4,587 organisations, none with more than 5 members), and the owner said to start sharing again. From the next `hub-link-tick` (:50) clients that give people feed the hub, and clients that get people receive them, under the fixed linking rules.
+- **Still paused:** venue offers to racket.land. They also need the racket.land connection (Admin → Hubs → Connect).
+
 ## 2.4.465
 
 ### Cleanup Result Recorded; Sharing Keeps Its Time Share (Issue 414)

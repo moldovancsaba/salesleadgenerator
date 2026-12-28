@@ -57,9 +57,10 @@ export const DEFAULT_HUBS: Hub[] = [
  * saved while a feature is paused.
  */
 export const HUB_PAUSES: { people: boolean; venues: boolean; reason: string } = {
-  people: true,
+  // People sharing back on 2026-12-28 after the #414 clean-up was checked (owner's word).
+  people: false,
   venues: true,
-  reason: 'since 28 December 2026 (issue #414). They start again once the clean-up is checked. The switches are kept.',
+  reason: 'since 28 December 2026 (issue #414). The switches are kept.',
 };
 
 const SLUG_RE = /^[a-z][a-z0-9-]{1,31}$/;
