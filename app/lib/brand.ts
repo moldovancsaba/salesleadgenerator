@@ -1,6 +1,7 @@
 import 'server-only';
 import clientPromise, { isMongoConfigured } from '../../lib/mongodb';
 import { FALLBACK_BRAND_CONFIG, type BrandConfig, type BrandRecord, type Brand } from './brand-constants';
+import { DEFAULT_HUBS, loadHubs, sharedTermsFor, type Hub } from '../../lib/hubs';
 
 export * from './brand-constants';
 
@@ -123,7 +124,20 @@ export async function getForbiddenTermsFor(brand: string): Promise<string[]> {
     if (isRacketVertical(canonical) && isRacketVertical(slug)) continue;
     for (const term of config.ownNameTerms) terms.add(term);
   }
+  // Industry words a hub shares (issue #408) are free for its members; brand
+  // names stay forbidden.
+  for (const term of sharedTermsFor(await loadHubsForTerms(), canonical)) terms.delete(term);
   return Array.from(terms);
+}
+
+async function loadHubsForTerms(): Promise<Hub[]> {
+  if (!isMongoConfigured()) return DEFAULT_HUBS;
+  try {
+    const client = await clientPromise;
+    return (await loadHubs(client.db())).hubs;
+  } catch {
+    return DEFAULT_HUBS;
+  }
 }
 
 export async function createBrand(record: BrandRecord): Promise<void> {

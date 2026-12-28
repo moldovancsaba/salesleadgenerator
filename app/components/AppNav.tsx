@@ -8,7 +8,7 @@ import { CountBadge } from '@sovereignsquad/gds-core/client';
 import {
   IconMenu2, IconLayoutKanban, IconTable, IconChartBar, IconSearch, IconTrendingUp,
   IconCards, IconMail, IconSettings, IconLogin, IconLogout, IconShieldLock, IconCopyCheck, IconEdit,
-  IconAddressBook, IconRepeat, IconBuilding, IconBuildings, IconCompass, IconUsersGroup, IconBolt, IconShoppingCart, IconReportAnalytics, IconKey,
+  IconAddressBook, IconRepeat, IconBuilding, IconBuildings, IconAffiliate, IconCompass, IconUsersGroup, IconBolt, IconShoppingCart, IconReportAnalytics, IconKey,
   IconCalendarTime, IconChevronLeft, IconFiles, IconInbox, IconSparkles, IconForms,
 } from '@tabler/icons-react';
 import type { Brand } from '@/app/lib/brand';
@@ -574,6 +574,14 @@ export function AppNavContent({ onClose }: { onClose?: () => void }) {
                   label="Clients"
                   leftSection={<IconBuilding size={18} />}
                   active={pathname === '/admin/clients'}
+                  onClick={handleLinkClick}
+                />
+                <NavLink
+                  component={Link}
+                  href="/admin/hubs"
+                  label="Hubs"
+                  leftSection={<IconAffiliate size={18} />}
+                  active={pathname === '/admin/hubs'}
                   onClick={handleLinkClick}
                 />
                 <NavLink

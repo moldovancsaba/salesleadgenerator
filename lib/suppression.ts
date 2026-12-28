@@ -1,8 +1,11 @@
 // Suppression registry (issue #236 — Ingested from CRM Invariant 1).
 // Ensures no cadence, automated email, or rep send reaches an address or domain
 // that has unsubscribed, bounced, complained, or been marked Do Not Contact.
+// Entries are written per client; a client in a hub (lib/hubs.ts, issue #408)
+// also honours every hub peer's entries, so one list covers the whole hub.
 
 import type { Db } from 'mongodb';
+import { hubPeerBrandValues } from './hubs';
 
 export type SuppressionKind = 'email' | 'domain' | 'phone';
 
@@ -80,7 +83,7 @@ export async function isPhoneSuppressed(
   tenantId: string,
   rawPhone: string | undefined | null,
   now?: Date
-): Promise<{ suppressed: boolean; reason?: SuppressionReason }> {
+): Promise<{ suppressed: boolean; reason?: SuppressionReason; sharedFrom?: string }> {
   if (!rawPhone || typeof rawPhone !== 'string') return { suppressed: false };
   const norm = normalizeSuppressionTarget(rawPhone);
   if (!norm || norm.kind !== 'phone') return { suppressed: false };
@@ -102,6 +105,35 @@ export async function isPhoneSuppressed(
   if (doc) {
     return { suppressed: true, reason: doc.reason as SuppressionReason };
   }
+  return findHubPeerSuppression(db, brand, [{ kind: 'phone', target: norm.target }], nowIso);
+}
+
+// A peer's entry is looked up only after the client's own list, in a separate
+// query, so a client outside every hub sees exactly the same behaviour as before.
+async function findHubPeerSuppression(
+  db: Db,
+  brand: string,
+  kindTargets: Array<{ kind: SuppressionKind; target: string }>,
+  nowIso: string
+): Promise<{ suppressed: boolean; reason?: SuppressionReason; sharedFrom?: string }> {
+  const peers = await hubPeerBrandValues(db, brand);
+  if (peers.length === 0) return { suppressed: false };
+  const doc = await db.collection(SUPPRESSION_COLLECTION).findOne({
+    brand: { $in: peers },
+    $or: kindTargets,
+    $and: [
+      {
+        $or: [
+          { expiresAt: null },
+          { expiresAt: { $exists: false } },
+          { expiresAt: { $gt: nowIso } },
+        ],
+      },
+    ],
+  });
+  if (doc) {
+    return { suppressed: true, reason: doc.reason as SuppressionReason, sharedFrom: String(doc.brand) };
+  }
   return { suppressed: false };
 }
 
@@ -114,7 +146,7 @@ export async function isRecipientSuppressed(
   tenantId: string,
   email: string,
   now?: Date
-): Promise<{ suppressed: boolean; reason?: SuppressionReason }> {
+): Promise<{ suppressed: boolean; reason?: SuppressionReason; sharedFrom?: string }> {
   if (!email || typeof email !== 'string') return { suppressed: false };
   const emailLower = email.trim().toLowerCase();
   if (!emailLower.includes('@')) return { suppressed: false };
@@ -147,7 +179,12 @@ export async function isRecipientSuppressed(
     return { suppressed: true, reason: doc.reason as SuppressionReason };
   }
 
-  return { suppressed: false };
+  return findHubPeerSuppression(
+    db,
+    brand,
+    [{ kind: 'email', target: emailLower }, { kind: 'domain', target: domain }],
+    nowIso
+  );
 }
 
 /**

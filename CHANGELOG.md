@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.450
+
+### Feature: Industry Hubs — Shared Do-Not-Contact And Shared Industry Words (Issue 408)
+
+- **Hubs (`lib/hubs.ts`, `docs/HUBS.md`):** a hub joins a home client and member clients of one industry. Built-in Sport hub: home `sport-listing`, members `seyu`, `racket-land`, `bozsik` (`dvsc` is not a member). Stored in the `hubs` collection; the built-in hub is used until the first save.
+- **Admin (`/admin/hubs`, `GET/PUT /api/admin/hubs`):** super admin edits the home client, members, three switches per member (sends leads, receives leads, shares people) and the shared industry words, with `updatedAt`/`updatedBy` on every save.
+- **One do-not-contact list (`lib/suppression.ts`):** `isRecipientSuppressed` and `isPhoneSuppressed` now also honour every hub peer's entries (and peer aliases such as `padel-africa`), in a second query after the client's own list; a peer match returns `sharedFrom`. Clients outside every hub behave as before.
+- **Shared industry words (`app/lib/brand.ts`):** `getForbiddenTermsFor()` removes the hub's `sharedTerms` (tennis, padel, squash, badminton, pickleball, racket, …) for members, so a Seyu or Bozsik pitch may name the sport; brand names such as `racket.land` and `padel africa` stay forbidden.
+- **Tests:** `tests/lib/hubs.test.ts`.
+
 ## 2.4.449
 
 ### Fix: Match Cookie Attributes On Logout And OAuth Callback Clear
