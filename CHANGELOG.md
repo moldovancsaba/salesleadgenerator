@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.475
+
+### Contact Count Matches What the List Shows (Issue 420)
+
+- **Fixed:** `contactCount` (2.4.473) counted every stored contact entry. The whole list shows only contacts with a name (a name, or a first or last name), so a lead whose stored contacts had no name counted as having contacts while its list entry showed none. `contactCount` now counts only contacts with a name, so `contactCount > 0` exactly when the whole list shows contacts. Duplicates are counted as stored.
+
 ## 2.4.474
 
 ### Omitted Fields Stay Out of the Answer (Issue 420)

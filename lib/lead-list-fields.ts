@@ -7,7 +7,7 @@
 // could read them back.
 //
 // Issue 420: more fields for the research agent's report and proposal readers,
-// and `contactCount`, the number of entries in `contacts`, computed by the
+// and `contactCount`, the number of contacts with a name, computed by the
 // database, so a reader that only asks "has this lead contacts?" never receives
 // contact data.
 export const LIST_FIELDS = [
@@ -52,6 +52,26 @@ export type OmitField = (typeof OMIT_FIELDS)[number];
 
 export type ListField = (typeof LIST_FIELDS)[number];
 
+// A string with something besides spaces. $cond, not $and: $trim fails on a
+// value that is not a string.
+const filled = (path: string) => ({
+  $cond: [{ $eq: [{ $type: path }, 'string'] }, { $gt: [{ $strLenCP: { $trim: { input: path } } }, 0] }, false],
+});
+
+// `contactCount`: the stored contacts that have a name (name, or first or last
+// name). The whole list shows only those (dedupeContacts() drops a contact
+// without a name), so `contactCount > 0` exactly when the whole list's
+// `contacts` is not empty. Duplicates are counted as stored.
+export const CONTACT_COUNT = {
+  $size: {
+    $filter: {
+      input: { $cond: [{ $isArray: '$contacts' }, '$contacts', []] },
+      as: 'c',
+      cond: { $or: [filled('$$c.name'), filled('$$c.firstName'), filled('$$c.lastName')] },
+    },
+  },
+};
+
 export type ParsedListFields = { fields: ListField[] } | { error: string } | null;
 
 /** null when the parameter is absent (whole leads, as before). */
@@ -70,9 +90,7 @@ export function parseLeadListFields(raw: string | null): ParsedListFields {
 export function listProjection(fields: readonly ListField[]): Record<string, unknown> {
   const projection: Record<string, unknown> = { _id: 1, fingerprint: 1, createdAt: 1 };
   for (const f of fields) {
-    projection[f] = f === 'contactCount'
-      ? { $cond: [{ $isArray: '$contacts' }, { $size: '$contacts' }, 0] }
-      : 1;
+    projection[f] = f === 'contactCount' ? CONTACT_COUNT : 1;
   }
   return projection;
 }

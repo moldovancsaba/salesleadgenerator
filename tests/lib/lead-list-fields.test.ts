@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  LIST_FIELDS, OMIT_FIELDS, parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection,
+  LIST_FIELDS, OMIT_FIELDS, CONTACT_COUNT, parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection,
 } from '@/lib/lead-list-fields';
 
 // Issue 418: the light lead list for readers that need only a few fields.
@@ -27,10 +27,7 @@ describe('light lead list fields', () => {
 
   it('never offers contact data: the only contact field is a count the database computes', () => {
     expect(LIST_FIELDS.filter((f) => /contact|email|phone/i.test(f))).toEqual(['contactCount']);
-    expect(listProjection(['contactCount'])).toEqual({
-      _id: 1, fingerprint: 1, createdAt: 1,
-      contactCount: { $cond: [{ $isArray: '$contacts' }, { $size: '$contacts' }, 0] },
-    });
+    expect(listProjection(['contactCount'])).toEqual({ _id: 1, fingerprint: 1, createdAt: 1, contactCount: CONTACT_COUNT });
   });
 
   it('projects the requested fields plus what the dedup needs', () => {

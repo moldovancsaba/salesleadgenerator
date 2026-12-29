@@ -139,6 +139,31 @@ describe('GET /api/leads with fields', () => {
     expect(countedLead.contacts).toBeUndefined();
     expect(Object.keys(countedLead).sort()).toEqual(['_id', 'contactCount', 'country', 'createdAt', 'ice', 'kanbanColumn']);
 
+    // contactCount counts what the whole list shows: contacts with a name.
+    {
+      const db = await leadsDb();
+      const { ObjectId: Id } = await import('mongodb');
+      const setContacts = async (contacts: unknown) => {
+        for (const c of await db.listCollections().toArray()) {
+          await db.collection(c.name).updateOne({ _id: new Id(lead._id) } as any, { $set: { contacts } });
+        }
+      };
+      const read = async () => {
+        const light = (await (await GET(req('/api/leads?brand=cogmap&fields=contactCount&limit=200'))).json())
+          .leads.find((l: any) => l._id === lead._id);
+        const whole = (await (await GET(req('/api/leads?brand=cogmap&limit=200'))).json())
+          .leads.find((l: any) => l._id === lead._id);
+        return { count: light.contactCount, shown: whole.contacts.length };
+      };
+      await setContacts([{ email: 'desk@light-list-fc.example.com' }, { name: '   ', phone: '+3610' }, { firstName: 7 }, 'junk', null]);
+      expect(await read()).toEqual({ count: 0, shown: 0 });
+      await setContacts([{ firstName: 'Ann' }, { lastName: ' Lee ' }, { name: 'Ops Contact', email: 'ops@light-list-fc.example.com' }, { email: 'x@light-list-fc.example.com' }]);
+      expect(await read()).toEqual({ count: 3, shown: 3 });
+      await setContacts('not a list');
+      expect(await read()).toEqual({ count: 0, shown: 0 });
+      await setContacts([{ name: 'Ops Contact', email: 'ops@light-list-fc.example.com', isDecisionMaker: true }]);
+    }
+
     // Issue 420: whole leads without application-kept fields.
     const database0 = await leadsDb();
     const { ObjectId: Oid } = await import('mongodb');
