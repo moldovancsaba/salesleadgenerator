@@ -1,4 +1,4 @@
-// Industry hubs (issue #408). A hub joins a home client and member clients of
+// Industry hubs (issue 408). A hub joins a home client and member clients of
 // one industry so they share do-not-contact entries and industry words, and
 // later organisations and contacts (docs/HUBS.md). Pipeline state (stages,
 // notes, deals) is never shared.
@@ -15,7 +15,7 @@ export interface HubMember {
   receiveLeads: boolean;
   /** Gives its people to the hub (lib/hub-people.ts). */
   sharePeople: boolean;
-  /** Gets the hub's people (issue #416). Older saved hubs have none: it then follows sharePeople. */
+  /** Gets the hub's people (issue 416). Older saved hubs have none: it then follows sharePeople. */
   getPeople: boolean;
 }
 
@@ -52,16 +52,16 @@ export const DEFAULT_HUBS: Hub[] = [
 ];
 
 /**
- * Hub features switched off in code, and the one reason the Hubs page shows (issue #414, #416). One place, read by
+ * Hub features switched off in code, and the one reason the Hubs page shows (issue 414, 416). One place, read by
  * the hourly jobs and by the page, so a switch never suggests something that does not run. The switches are still
  * saved while a feature is paused.
  */
 export const HUB_PAUSES: { people: boolean; venues: boolean; reason: string } = {
-  // Both back on 2026-12-28 after the #414 clean-up was checked (owner's word): people sharing first, venue offers
-  // once racket.land was connected (issue #415).
+  // Both back on 2026-12-28 after the issue 414 clean-up was checked (owner's word): people sharing first, venue offers
+  // once racket.land was connected (issue 415).
   people: false,
   venues: false,
-  reason: 'since 28 December 2026 (issue #414). The switches are kept.',
+  reason: 'since 28 December 2026 (issue 414). The switches are kept.',
 };
 
 const SLUG_RE = /^[a-z][a-z0-9-]{1,31}$/;

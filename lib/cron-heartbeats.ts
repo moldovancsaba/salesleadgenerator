@@ -56,7 +56,7 @@ export const CRON_JOB_SPECS: Record<
   'hub-link-tick': {
     schedule: '50 * * * *',
     maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
-    description: 'Hourly hub organisation linking of new leads (issue #409)',
+    description: 'Hourly hub organisation linking of new leads (issue 409)',
   },
   'health-alert-tick': {
     schedule: '55 * * * *',
@@ -256,7 +256,7 @@ export async function evaluateCronHeartbeatsHealth(
     if (rec.lastError) {
       state = 'failed';
     } else if (runDidNotFinish(rec, nowMs)) {
-      // The platform stopped the run (time limit) or it crashed before either outcome was written (issue #412).
+      // The platform stopped the run (time limit) or it crashed before either outcome was written (issue 412).
       state = 'failed';
       lastError = `run started ${rec.lastStartedAt} did not finish (stopped at the platform time limit or crashed)`;
     } else if (!rec.lastSuccessAt) {

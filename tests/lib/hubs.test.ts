@@ -67,7 +67,7 @@ function bounce(brand: string, target: string, kind = 'email') {
   return { brand, tenantId: 'default', kind, target, reason: 'bounced', createdAt: '2026-12-28T00:00:00.000Z', expiresAt: null };
 }
 
-describe('hub configuration (issue #408)', () => {
+describe('hub configuration (issue 408)', () => {
   it('ships one Sport hub: home sport-listing, members seyu, racket-land, bozsik; DVSC is not in it', () => {
     expect(DEFAULT_HUBS).toHaveLength(1);
     const sport = DEFAULT_HUBS[0];
@@ -85,7 +85,7 @@ describe('hub configuration (issue #408)', () => {
     });
     expect('hub' in res && res.hub).toEqual({
       slug: 'sport', name: 'Sport hub', industry: 'sport', homeBrand: 'sport-listing',
-      // An older saved member with no getPeople follows sharePeople (issue #416).
+      // An older saved member with no getPeople follows sharePeople (issue 416).
       members: [{ brand: 'seyu', sendLeads: true, receiveLeads: true, sharePeople: false, getPeople: false }],
       sharedTerms: ['tennis', 'padel'],
     });
@@ -112,7 +112,7 @@ describe('hub configuration (issue #408)', () => {
   });
 });
 
-describe('one do-not-contact list across the hub (issue #408)', () => {
+describe('one do-not-contact list across the hub (issue 408)', () => {
   it('peer brand values include aliases and resolve an alias caller to its client', async () => {
     const db = makeDb({ brands: BRANDS });
     const fromSeyu = await hubPeerBrandValues(db, 'seyu');
@@ -154,7 +154,7 @@ describe('one do-not-contact list across the hub (issue #408)', () => {
   });
 });
 
-describe('shared industry words (issue #408)', () => {
+describe('shared industry words (issue 408)', () => {
   it('lets hub members use sport words but keeps brand names forbidden', async () => {
     const seyu = await getForbiddenTermsFor('seyu');
     expect(seyu).not.toContain('tennis');

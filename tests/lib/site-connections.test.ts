@@ -39,7 +39,7 @@ const NOW = new Date('2026-12-28T15:00:00.000Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
 const ENV_KEY = 'INTEGRATION_CREDENTIALS_ENCRYPTION_KEY';
 
-describe('connected sites (issue #415)', () => {
+describe('connected sites (issue 415)', () => {
   let db: any;
   let data: Record<string, Map<string, any>>;
   beforeEach(() => {

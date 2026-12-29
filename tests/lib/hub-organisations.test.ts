@@ -67,7 +67,7 @@ function makeDb(seed: Record<string, any[]> = {}) {
 
 const sport = DEFAULT_HUBS[0];
 
-describe('organisation keys (issue #409)', () => {
+describe('organisation keys (issue 409)', () => {
   it('uses the listing id first, then the website host without www', () => {
     expect(orgKeysForLead({
       url: 'https://www.TennisClub.example/contact',
@@ -87,7 +87,7 @@ describe('organisation keys (issue #409)', () => {
   });
 });
 
-describe('linking leads to one organisation (issue #409)', () => {
+describe('linking leads to one organisation (issue 409)', () => {
   it('the same website in two clients gives the same organisation id', async () => {
     const db = makeDb();
     const a = await linkLeadToHub(db, sport, 'seyu', { _id: 's1', url: 'https://club.example', entity_name: 'Club', country: 'hu' });

@@ -188,7 +188,7 @@ describe('hub people sharing (issue 413)', () => {
     expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email)).toEqual(['ann@club.example']);
   });
 
-  it('a member that gets but does not give receives the hub\'s people and gives none (issue #416)', async () => {
+  it('a member that gets but does not give receives the hub\'s people and gives none (issue 416)', async () => {
     const hub = { ...DEFAULT_HUBS[0], members: DEFAULT_HUBS[0].members.map((m) => ({ ...m, sharePeople: m.brand !== 'bozsik', getPeople: true })) };
     const db = makeDb({
       hubs: [hub],
@@ -201,7 +201,7 @@ describe('hub people sharing (issue 413)', () => {
     expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email)).toEqual(['ann@club.example']);
   });
 
-  it('a member that gives but does not get adds its people and receives none (issue #416)', async () => {
+  it('a member that gives but does not get adds its people and receives none (issue 416)', async () => {
     const hub = { ...DEFAULT_HUBS[0], members: DEFAULT_HUBS[0].members.map((m) => ({ ...m, sharePeople: true, getPeople: m.brand !== 'bozsik' })) };
     const db = makeDb({
       hubs: [hub],
