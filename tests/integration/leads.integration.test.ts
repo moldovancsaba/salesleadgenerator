@@ -154,6 +154,13 @@ describe('GET /api/leads with fields', () => {
       .leads.find((l: any) => l._id === lead._id);
     expect(omitted.scoreProfile).toBeUndefined();
     expect(omitted.mergeKey).toBeUndefined();
+    // normalizeLead() fills techSignals with [] and rebuilds consents; an omitted
+    // field must still be absent.
+    expect(Array.isArray(whole.techSignals)).toBe(true);
+    const omittedFilled = (await (await GET(req('/api/leads?brand=cogmap&omit=techSignals,consents&limit=200'))).json())
+      .leads.find((l: any) => l._id === lead._id);
+    expect('techSignals' in omittedFilled).toBe(false);
+    expect('consents' in omittedFilled).toBe(false);
     expect(omitted.entity_name).toBe('Light List FC');
     expect(omitted.contacts).toHaveLength(1);
     expect(omitted.value_proposition).toBe(whole.value_proposition);

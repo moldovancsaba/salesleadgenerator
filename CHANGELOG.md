@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.474
+
+### Omitted Fields Stay Out of the Answer (Issue 420)
+
+- **Fixed:** with `omit=` (2.4.473) the list still filled `techSignals` with an empty list and rebuilt `consents` from contacts and submission history, so two omitted fields came back in the answer. An omitted field is now removed after the lead is normalised, so it is absent from the answer as well as from the database read.
+
 ## 2.4.473
 
 ### Lighter Lead Lists for the Research Agent's Other Jobs (Issue 420)

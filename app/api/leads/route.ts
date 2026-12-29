@@ -252,6 +252,10 @@ export async function GET(request: NextRequest) {
         if (fields) return pickListed(l, fields)
         const normalized = normalizeLead({ ...l, _id: l._id.toString() })
         normalized.contacts = dedupeContacts(normalized.contacts || [])
+        // Issue 420: an omitted field is absent from the answer, not filled
+        // again by normalizeLead() (techSignals defaults to [], consents is
+        // rebuilt from contacts and submission history).
+        if (listOmit) for (const f of listOmit.omit) delete normalized[f]
         return normalized
       }),
       brand,
