@@ -70,3 +70,14 @@ describe('lead list omit', () => {
     expect(omitProjection(['scoreProfile', 'mergeKey'])).toEqual({ scoreProfile: 0, mergeKey: 0 });
   });
 });
+
+// Issue 420: the light list shows the board column the whole list shows.
+describe('light list board column', () => {
+  it('cleans the column the way the whole list does', () => {
+    const doc = (kanbanColumn: unknown) => ({ _id: 'x', kanbanColumn });
+    expect(pickListed(doc(' qualified '), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'QUALIFIED' });
+    expect(pickListed(doc('NOT_A_COLUMN'), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'DISCOVERED' });
+    expect(pickListed(doc(undefined), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'DISCOVERED' });
+    expect(pickListed(doc(7), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'DISCOVERED' });
+  });
+});

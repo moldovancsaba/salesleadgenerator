@@ -1,3 +1,5 @@
+import { normalizeKanbanColumn } from '../app/lib/normalize-lead';
+
 // A light lead list (issue #418): `GET /api/leads?fields=entity_name,url` returns
 // only those top-level fields plus `_id`, read with a MongoDB projection, so a
 // reader that needs names and websites does not download every lead whole.
@@ -115,11 +117,14 @@ export function omitProjection(omit: readonly OmitField[]): Record<string, 0> {
   return projection;
 }
 
-/** `_id` as a string plus the requested fields a document has; nothing else. */
+/** `_id` as a string plus the requested fields a document has; nothing else.
+ *  `kanbanColumn` is the column the whole list shows (normalizeKanbanColumn), so
+ *  counts by column match the whole list (issue 420). */
 export function pickListed(doc: Record<string, unknown>, fields: readonly ListField[]): Record<string, unknown> {
   const out: Record<string, unknown> = { _id: String(doc._id) };
   for (const f of fields) {
-    if (doc[f] !== undefined) out[f] = doc[f];
+    if (f === 'kanbanColumn') out[f] = normalizeKanbanColumn(doc[f]);
+    else if (doc[f] !== undefined) out[f] = doc[f];
   }
   return out;
 }

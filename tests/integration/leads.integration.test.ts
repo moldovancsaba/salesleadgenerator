@@ -162,6 +162,19 @@ describe('GET /api/leads with fields', () => {
       await setContacts('not a list');
       expect(await read()).toEqual({ count: 0, shown: 0 });
       await setContacts([{ name: 'Ops Contact', email: 'ops@light-list-fc.example.com', isDecisionMaker: true }]);
+
+      // The light list shows the board column the whole list shows.
+      for (const stored of [' qualified ', 'NO_SUCH_COLUMN']) {
+        for (const c of await db.listCollections().toArray()) {
+          await db.collection(c.name).updateOne({ _id: new Id(lead._id) } as any, { $set: { kanbanColumn: stored } });
+        }
+        const light = (await (await GET(req('/api/leads?brand=cogmap&fields=kanbanColumn&limit=200'))).json())
+          .leads.find((l: any) => l._id === lead._id);
+        const whole = (await (await GET(req('/api/leads?brand=cogmap&limit=200'))).json())
+          .leads.find((l: any) => l._id === lead._id);
+        expect(light.kanbanColumn).toBe(whole.kanbanColumn);
+        expect(light.kanbanColumn).toBe(stored === ' qualified ' ? 'QUALIFIED' : 'DISCOVERED');
+      }
     }
 
     // Issue 420: whole leads without application-kept fields.

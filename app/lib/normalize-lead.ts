@@ -82,6 +82,16 @@ function validateObject(value: any): string[] {
   return warnings;
 }
 
+const BASE_KANBAN_COLUMNS = ['DISCOVERED', 'QUALIFIED', 'ENGAGED', 'PROPOSAL', 'WON', 'LOST', 'BACKLOG'];
+
+/** The board column a lead shows: trimmed, upper case, and DISCOVERED when not a known column.
+ *  The light lead list (lib/lead-list-fields.ts, issue 420) uses the same rule. */
+export function normalizeKanbanColumn(value: unknown, allowedColumns?: string[]): string {
+  const valid = new Set([...BASE_KANBAN_COLUMNS, ...(allowedColumns || []).map((c) => c.toUpperCase())]);
+  const column = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  return column && valid.has(column) ? column : 'DISCOVERED';
+}
+
 export function normalizeLead(raw: LeadRaw, options?: { allowedColumns?: string[] }): NormalizedLead {
   const warnings: NormalizationWarnings = [];
 
@@ -108,19 +118,7 @@ export function normalizeLead(raw: LeadRaw, options?: { allowedColumns?: string[
   const pro = ensureArrayField(proValue);
   const con = ensureArrayField(conValue);
 
-  const VALID_KANBAN_COLUMNS = new Set([
-    'DISCOVERED',
-    'QUALIFIED',
-    'ENGAGED',
-    'PROPOSAL',
-    'WON',
-    'LOST',
-    'BACKLOG',
-    ...(options?.allowedColumns || []).map((c) => c.toUpperCase()),
-  ]);
-
-  const kanbanColumn = typeof raw.kanbanColumn === 'string' ? raw.kanbanColumn.trim().toUpperCase() : '';
-  const normalizedColumn = kanbanColumn && VALID_KANBAN_COLUMNS.has(kanbanColumn) ? kanbanColumn : 'DISCOVERED';
+  const normalizedColumn = normalizeKanbanColumn(raw.kanbanColumn, options?.allowedColumns);
   const resolvedConsents = resolveLeadConsents(raw);
 
   const normalized: NormalizedLead = {

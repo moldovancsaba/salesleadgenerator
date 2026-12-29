@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.476
+
+### Light List Shows the Same Board Column (Issue 420)
+
+- **Fixed:** the light list returned `kanbanColumn` as stored, while the whole list shows it trimmed, in upper case and as `DISCOVERED` when it is not a known column. Both now use one rule (`normalizeKanbanColumn()` in `app/lib/normalize-lead.ts`), so counts by column from the light list match the whole list.
+
 ## 2.4.475
 
 ### Contact Count Matches What the List Shows (Issue 420)
