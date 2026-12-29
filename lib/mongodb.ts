@@ -2,11 +2,18 @@ import { MongoClient, type MongoClientOptions } from 'mongodb'
 
 const uri = process.env.MONGODB_URI || ''
 
-const options: MongoClientOptions = {
+// compressors: the Atlas cluster's free tier allows 10 GB out per rolling
+// 7 days, and lead documents are mostly text. zlib is built into the Node
+// driver (no native package); driver and server agree on it at handshake,
+// and the connection runs uncompressed if the server does not offer it.
+export const MONGO_CLIENT_OPTIONS: MongoClientOptions = {
   maxPoolSize: 10,
   serverSelectionTimeoutMS: 5000,
   maxIdleTimeMS: 60000,
+  compressors: ['zlib'],
 }
+
+const options = MONGO_CLIENT_OPTIONS
 
 let client: MongoClient
 let clientPromise: Promise<MongoClient>

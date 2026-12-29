@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.477
+
+### Functions Run Next to the Database (Issue 422)
+
+- **Changed:** `vercel.json` sets `"regions": ["fra1"]`. Functions and crons now run in Frankfurt, the same AWS region as the database (Atlas `sales`, eu-central-1), instead of US East. Each database call no longer crosses the Atlantic. Rollback: remove `regions` and redeploy; no data moves.
+
+### Compressed Database Connection (Issue 421)
+
+- **Changed:** `lib/mongodb.ts` asks for zlib network compression (`MONGO_CLIENT_OPTIONS.compressors`). zlib is built into the Node driver, so there is no new package. The driver and the server agree on it when they connect; without server support the connection runs uncompressed as before. The database's free tier allows 10 GB out per rolling 7 days, and lead documents are mostly text.
+- **Tests:** `tests/integration/mongo-compression.integration.test.ts` reads a lead through the app's own client and checks the server's own `serverStatus` compression counters. Without the option the test fails (0 compressed bytes).
+
 ## 2.4.476
 
 ### Light List Shows the Same Board Column (Issue 420)
