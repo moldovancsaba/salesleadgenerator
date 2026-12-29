@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.481
+
+### Docs: OpenClaw Local-Model English Translation Contract
+
+- **Change (`docs/egm_handover.md`):** added **Task 5: English-Only Content & Local-Model Translation Pass** specifying that Level 2 / OpenClaw uses its local model (no paid cloud translation API key) to translate non-English descriptive fields (`value_proposition`, `pro_for_organization[]`, `con_for_organization[]`, `notes`, `sport_or_sector`, `industry`, `level_league`, `contacts[].title`, `contacts[].role`) into plain English while keeping proper nouns intact, reading via `fields=revision` + `ids=` and writing back via `PUT /api/leads/[id]`.
+
 ## 2.4.480
 
 ### Fix: Accept Button Moves Leads To Qualified + English-Only Enrichment Rules

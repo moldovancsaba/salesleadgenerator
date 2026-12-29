@@ -61,6 +61,21 @@ The **Elephant Goldfish Model (EGM)** defines a two-level operating model:
 - **Organization**: `url`, `companyLinkedin`, `companyPhone`, `country`, `industry`.
 - **Contacts (`contacts[]`)**: `firstName`, `lastName`, `name`, `role` (job title), `department`, `email`, `linkedin`, `phone`, `isDecisionMaker`.
 
+### Task 5: English-Only Content & Local-Model Translation Pass (Client Feedback, 2026-12-29)
+- **Rule (Mandatory):** ALL descriptive lead fields written by Level 2 / OpenClaw MUST be in clear, plain **English**:
+  - `value_proposition`
+  - `pro_for_organization[]`
+  - `con_for_organization[]`
+  - `notes`
+  - `sport_or_sector`, `industry`, `level_league`
+  - `contacts[].title`, `contacts[].role`
+- **Proper Nouns:** Preserve organization names (`entity_name`), person names, street addresses, and city names in their original form (e.g. `ŠK Slovan Bratislava`, `FK Željezničar`).
+- **Translating Existing Non-English Leads (No Paid Cloud API Key Required):**
+  - OpenClaw runs its **local model** on leads flagged as non-English (e.g. Bosnian, Croatian, Serbian, Slovak, Czech, Hungarian, German, French, Spanish, or non-Latin scripts — matching SLG's pure detector `lib/english-check.ts`).
+  - Use the byte-efficient read endpoints (`GET /api/leads?brand=<brand>&fields=revision` then `GET /api/leads?brand=<brand>&ids=<a,b,...>`) to stay within Atlas free-tier egress limits.
+  - Translate only the descriptive fields above into plain English without inventing facts, then write them back with `PUT /api/leads/{id}?brand={brand}` (preserving existing `contacts[]` via default `mergeContacts` and leaving verified/provenance fields intact).
+  - Re-run safely: once translated to English, `looksNonEnglish()` returns `false` so the lead is skipped on subsequent passes.
+
 ---
 
 ## 4. API Integration Protocol
