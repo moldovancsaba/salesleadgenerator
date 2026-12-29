@@ -45,6 +45,43 @@ export async function markHistoryAddressesChecked(db: Db, connectionId: string, 
 // Issue 394 — per-workspace switch, stored with the other inbox policy flags
 // in company_settings.inboxSettings. Default ON: only mail tied to a
 // registered lead or partner is kept. Only an explicit `false` turns it off.
+export const MAIL_HISTORY_PROGRESS_COLLECTION = 'mail_history_progress';
+
+// Issue 419: a history pull cut by the hourly run's time limit keeps its batch of addresses and
+// the Gmail message ids it already read, so the next run goes on from there instead of reading
+// the same first messages again and being cut at the same place every hour.
+export type HistoryProgress = { batch: string[]; doneIds: string[] };
+
+export async function loadHistoryProgress(db: Db, connectionId: string, brand: string): Promise<HistoryProgress | null> {
+  try {
+    const doc: any = await db.collection(MAIL_HISTORY_PROGRESS_COLLECTION).findOne({ connectionId, brand });
+    if (!doc || !Array.isArray(doc.batch) || doc.batch.length === 0) return null;
+    return { batch: doc.batch.map(String), doneIds: Array.isArray(doc.doneIds) ? doc.doneIds.map(String) : [] };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveHistoryProgress(db: Db, connectionId: string, brand: string, progress: HistoryProgress): Promise<void> {
+  try {
+    await db.collection(MAIL_HISTORY_PROGRESS_COLLECTION).updateOne(
+      { connectionId, brand },
+      { $set: { batch: progress.batch, doneIds: progress.doneIds, updatedAt: new Date().toISOString() } },
+      { upsert: true }
+    );
+  } catch {
+    // best effort: without it the next run starts the batch over
+  }
+}
+
+export async function clearHistoryProgress(db: Db, connectionId: string, brand: string): Promise<void> {
+  try {
+    await db.collection(MAIL_HISTORY_PROGRESS_COLLECTION).deleteOne({ connectionId, brand });
+  } catch {
+    // best effort: a stale record only repeats a finished batch once
+  }
+}
+
 export async function isLeadMailFilterEnabled(db: Db, brand: string, tenantId: string): Promise<boolean> {
   try {
     const col = db.collection('company_settings');

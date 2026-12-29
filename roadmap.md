@@ -25,6 +25,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | [#413](https://github.com/moldovancsaba/salesleadgenerator/issues/413) | feat(hubs): people sharing between hub clients (golden record per organisation) | priority: p1 | Shipped in 2.4.456; paused by #414 after the first run copied people between wrongly joined organisations; **on again** in 2.4.466 after the clean-up was checked (owner, 2026-12-28). |
 | [#417](https://github.com/moldovancsaba/salesleadgenerator/issues/417) | fix(quotes): quote PDFs fail in production — pdfkit standard fonts missing from the function bundle | priority: p1 | Shipped in 2.4.470 (`next.config.js` tracing includes); closes once production logs show no pdfkit `MODULE_NOT_FOUND` on the quote routes. |
 | [#418](https://github.com/moldovancsaba/salesleadgenerator/issues/418) | feat(api): light lead list — GET /api/leads?fields= returns only the named fields | priority: p1 | Shipped in 2.4.471; closes once the research agent's discovery reads its known leads with `fields` in production. |
+| [#419](https://github.com/moldovancsaba/salesleadgenerator/issues/419) | fix(sync): hourly Gmail sync stops at its own time limit, new mail first, history pulls resume | priority: p1 | Shipped in 2.4.472; closes once the next hourly runs end inside the limit and `gmail-sync` is healthy in `/api/health`. |
 
 ## Ready (unblocked, unstarted)
 

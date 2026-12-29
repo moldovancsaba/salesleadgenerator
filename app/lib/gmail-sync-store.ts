@@ -29,7 +29,10 @@ import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { syncGmailConnectionSignatures } from '../../lib/gmail-signature';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
 import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
-import { buildLeadMailFilter, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked } from './lead-mail-filter-store';
+import {
+  buildLeadMailFilter, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked,
+  loadHistoryProgress, saveHistoryProgress, clearHistoryProgress,
+} from './lead-mail-filter-store';
 import { buildGmailHistoryQuery, pickHistoryBatch } from '../../lib/lead-mail-history';
 
 export const GMAIL_SYNC_CURSORS_COLLECTION = 'gmailSyncCursors';
@@ -246,7 +249,47 @@ async function getMessageFull(
   };
 }
 
-export type GmailPollResult = { ingested: number; skipped: number; failure?: string };
+export type GmailPollResult = {
+  ingested: number;
+  skipped: number;
+  failure?: string;
+  /** Work this poll left for the next run because the run's time ran out (issue 419). */
+  deferred?: number;
+  /** A history pull cut by the deadline: the Gmail message ids it read, in order (issue 419). */
+  readIds?: string[];
+};
+
+/**
+ * Issue 419: the hourly run's own time limit. `deadline` is a Date.now() value after which no
+ * new message is fetched and no new connection is started; what is left waits for the next run.
+ * `mode` splits a brand's work so the run can poll new mail for every brand before any history
+ * pull: 'forward' = new mail only, 'history' = history pull only, 'all' (default) = both, in turn.
+ * `contexts` keeps each brand's known addresses for the whole run, so the second pass does not
+ * read them again.
+ */
+export type GmailBrandPollOptions = {
+  deadline?: number;
+  mode?: 'all' | 'forward' | 'history';
+  contexts?: Map<string, BrandMailContext>;
+};
+
+type BrandMailContext = {
+  canonicalBrand: Brand;
+  brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>;
+  connections: IntegrationConnection[];
+  knownEmails: Set<string>;
+  leadMailFilter?: LeadMailFilter;
+};
+
+// Issue 419: the hourly run's own time limit, well inside the route's maxDuration (300 s). One
+// Gmail read can take up to about 32 s (10 s timeout, two retries), so the rest is margin for the
+// read in flight and the cursor writes. Work not reached waits for the next hourly run instead of
+// the platform stopping the run and losing it.
+export const GMAIL_SYNC_RUN_BUDGET_MS = 230_000;
+
+function pastDeadline(deadline?: number): boolean {
+  return typeof deadline === 'number' && Date.now() >= deadline;
+}
 
 // Algorithm A (issue #216 §11, extended in #249 for multi-user sync) — polls a single
 // Gmail connection (brand or user) once. Never fetches a message body until its headers
@@ -260,7 +303,10 @@ export async function pollSingleGmailConnection(
   tenantId: string,
   brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
   knownEmails: Set<string>,
-  options: { forceSignatureSync?: boolean; leadMailFilter?: LeadMailFilter; historyAddresses?: string[] } = {}
+  options: {
+    forceSignatureSync?: boolean; leadMailFilter?: LeadMailFilter; historyAddresses?: string[]; deadline?: number;
+    skipMessageIds?: Set<string>;
+  } = {}
 ): Promise<GmailPollResult> {
   await ensureGmailSyncCursorIndexes(db);
   await ensureActivityLogIndexes(db);
@@ -376,8 +422,18 @@ export async function pollSingleGmailConnection(
   let ingested = 0;
   let skipped = 0;
   let newestSeenMs = windowStartMs;
+  // Issue 419: messages are in oldest-first order, so stopping here and saving the cursor at the
+  // newest message read leaves the rest for the next run, exactly like a list longer than the cap.
+  let stoppedAtDeadline = false;
+  const readIds: string[] = [];
 
   for (const messageId of messageIds) {
+    if (options.skipMessageIds?.has(messageId)) continue; // read by an earlier, cut run of this history pull
+    if (pastDeadline(options.deadline)) {
+      stoppedAtDeadline = true;
+      break;
+    }
+    readIds.push(messageId);
     const meta = await getMessageHeaders(token, messageId);
     if (!meta?.payload?.headers) { skipped++; continue; }
 
@@ -597,14 +653,17 @@ export async function pollSingleGmailConnection(
     }
   }
 
-  // History pulls never move the forward-sync cursor.
-  if (options.historyAddresses) return { ingested, skipped };
+  // History pulls never move the forward-sync cursor. A history pull cut by the deadline reports
+  // it, so its addresses are not marked as checked and the same batch is pulled again next run.
+  if (options.historyAddresses) {
+    return stoppedAtDeadline ? { ingested, skipped, deferred: 1, readIds } : { ingested, skipped };
+  }
 
   // Cursor is only committed after the full batch succeeds — an aborted/
   // failed run leaves the prior cursor intact, so the next run safely
   // re-covers the same window rather than skipping it (issue #216 §11/§15).
   const now = new Date().toISOString();
-  const nextCursorMs = listed.truncated
+  const nextCursorMs = listed.truncated || stoppedAtDeadline
     ? Math.max(newestSeenMs, windowStartMs)
     : Math.max(newestSeenMs, windowStartMs, messageIds.length === 0 ? Date.now() - 60_000 : newestSeenMs);
   await db.collection(GMAIL_SYNC_CURSORS_COLLECTION).updateOne(
@@ -625,7 +684,7 @@ export async function pollSingleGmailConnection(
     { upsert: true }
   );
 
-  return { ingested, skipped };
+  return stoppedAtDeadline ? { ingested, skipped, deferred: 1 } : { ingested, skipped };
 }
 
 // Issue 395: pulls the full mail history (any date) for one batch of
@@ -637,16 +696,28 @@ async function runGmailHistoryBackfill(
   tenantId: string,
   brandConfig: NonNullable<Awaited<ReturnType<typeof getBrandConfig>>>,
   knownEmails: Set<string>,
-  leadMailFilter?: LeadMailFilter
+  leadMailFilter?: LeadMailFilter,
+  deadline?: number
 ): Promise<GmailPollResult> {
-  const checked = await loadCheckedHistoryAddresses(db, connection.id, brand);
-  const batch = pickHistoryBatch(knownEmails, checked);
+  // Issue 419: a batch cut by an earlier run's time limit goes on from where it stopped.
+  const progress = await loadHistoryProgress(db, connection.id, brand);
+  const batch = progress
+    ? progress.batch
+    : pickHistoryBatch(knownEmails, await loadCheckedHistoryAddresses(db, connection.id, brand));
   if (batch.length === 0) return { ingested: 0, skipped: 0 };
+  const doneIds = progress?.doneIds || [];
   const res = await pollSingleGmailConnection(db, connection, brand, tenantId, brandConfig, knownEmails, {
     historyAddresses: batch,
     leadMailFilter,
+    deadline,
+    skipMessageIds: new Set(doneIds),
   });
-  if (!res.failure) await markHistoryAddressesChecked(db, connection.id, brand, batch);
+  if (res.deferred) {
+    await saveHistoryProgress(db, connection.id, brand, { batch, doneIds: [...doneIds, ...(res.readIds || [])] });
+  } else if (!res.failure) {
+    await markHistoryAddressesChecked(db, connection.id, brand, batch);
+    if (progress) await clearHistoryProgress(db, connection.id, brand);
+  }
   return res;
 }
 
@@ -860,10 +931,10 @@ export async function getGmailSyncHealth(
 }
 
 // Issue #216 / #249 / #357: Polls active Gmail connections authorized for this brand.
-export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string): Promise<GmailPollResult> {
+async function loadBrandMailContext(db: Db, brand: Brand, tenantId: string): Promise<BrandMailContext | null> {
   const canonicalBrand = ((await resolveBrand(brand)) || brand) as Brand;
   const brandConfig = await getBrandConfig(canonicalBrand);
-  if (!brandConfig) return { ingested: 0, skipped: 0, failure: 'unknown_brand' };
+  if (!brandConfig) return null;
 
   const allBrandKeys = Object.keys(await getAllBrandConfigs());
   const brandConn = await getActiveConnectionByProvider(db, canonicalBrand, tenantId, 'gmail');
@@ -879,29 +950,69 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
   }
 
   const connections = Array.from(connectionMap.values());
-  if (connections.length === 0) return { ingested: 0, skipped: 0 };
+  if (connections.length === 0) {
+    return { canonicalBrand, brandConfig, connections, knownEmails: new Set<string>() };
+  }
 
   const knownEmails = await collectKnownBrandEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
   const leadMailFilter = (await isLeadMailFilterEnabled(db, canonicalBrand, tenantId))
     ? await buildLeadMailFilter(db, canonicalBrand, tenantId, brandConfig.dbCollection, knownEmails)
     : undefined;
+  return { canonicalBrand, brandConfig, connections, knownEmails, leadMailFilter };
+}
+
+export async function pollGmailForBrand(
+  db: Db,
+  brand: Brand,
+  tenantId: string,
+  options: GmailBrandPollOptions = {}
+): Promise<GmailPollResult> {
+  const mode = options.mode || 'all';
+  const cacheKey = `${tenantId}:${brand}`;
+  let context = options.contexts?.get(cacheKey);
+  if (!context) {
+    const loaded = await loadBrandMailContext(db, brand, tenantId);
+    if (!loaded) return { ingested: 0, skipped: 0, failure: 'unknown_brand' };
+    context = loaded;
+    options.contexts?.set(cacheKey, context);
+  }
+  const { canonicalBrand, brandConfig, connections, knownEmails, leadMailFilter } = context;
+  if (connections.length === 0) return { ingested: 0, skipped: 0 };
 
   let totalIngested = 0;
   let totalSkipped = 0;
+  let deferred = 0;
   const failureReasons: string[] = [];
 
   for (const connection of connections) {
+    if (pastDeadline(options.deadline)) {
+      deferred++;
+      continue;
+    }
     try {
-      const res = await pollSingleGmailConnection(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, { leadMailFilter });
-      totalIngested += res.ingested;
-      totalSkipped += res.skipped;
-      if (res.failure) failureReasons.push(res.failure);
-      try {
-        const hist = await runGmailHistoryBackfill(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, leadMailFilter);
-        totalIngested += hist.ingested;
-        totalSkipped += hist.skipped;
-      } catch (histErr) {
-        console.error('[gmail-sync-store] lead history backfill failed', histErr);
+      if (mode !== 'history') {
+        const res = await pollSingleGmailConnection(db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, {
+          leadMailFilter,
+          deadline: options.deadline,
+        });
+        totalIngested += res.ingested;
+        totalSkipped += res.skipped;
+        deferred += res.deferred || 0;
+        if (res.failure) failureReasons.push(res.failure);
+      }
+      if (mode !== 'forward' && !pastDeadline(options.deadline)) {
+        try {
+          const hist = await runGmailHistoryBackfill(
+            db, connection, canonicalBrand, tenantId, brandConfig, knownEmails, leadMailFilter, options.deadline
+          );
+          totalIngested += hist.ingested;
+          totalSkipped += hist.skipped;
+          deferred += hist.deferred || 0;
+        } catch (histErr) {
+          console.error('[gmail-sync-store] lead history backfill failed', histErr);
+        }
+      } else if (mode !== 'forward') {
+        deferred++;
       }
     } catch (err: any) {
       failureReasons.push(err?.message || 'connection_poll_failed');
@@ -912,7 +1023,26 @@ export async function pollGmailForBrand(db: Db, brand: Brand, tenantId: string):
     ingested: totalIngested,
     skipped: totalSkipped,
     failure: failureReasons.length > 0 ? failureReasons.join('; ') : undefined,
+    ...(deferred > 0 ? { deferred } : {}),
   };
+}
+
+/**
+ * Issue 419: the order in which the hourly run visits the brands — the brand whose Gmail was
+ * polled longest ago first (a brand with no poll yet before all), so a run that stops at its time
+ * limit does not leave the same brands behind every hour. The order of `brands` decides ties.
+ */
+export async function orderBrandsForGmailSync(db: Db, brands: string[]): Promise<string[]> {
+  const rows = await db
+    .collection(GMAIL_SYNC_CURSORS_COLLECTION)
+    .aggregate<{ _id: string; oldest?: string | null }>([{ $group: { _id: '$brand', oldest: { $min: '$lastPolledAt' } } }])
+    .toArray()
+    .catch(() => [] as Array<{ _id: string; oldest?: string | null }>);
+  const oldest = new Map(rows.map((r) => [String(r._id), typeof r.oldest === 'string' ? r.oldest : '']));
+  return brands
+    .map((brand, index) => ({ brand, index, at: oldest.get(brand) ?? '' }))
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.index - b.index))
+    .map((x) => x.brand);
 }
 
 // Issue #249 / #252 / #357: Polls Gmail messages for a user's connected Google account(s)

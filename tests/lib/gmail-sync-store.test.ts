@@ -7,7 +7,7 @@ process.env.GOOGLE_OAUTH_CLIENT_ID = 'test-client-id';
 process.env.GOOGLE_OAUTH_CLIENT_SECRET = 'test-client-secret';
 process.env.GOOGLE_OAUTH_REDIRECT_URI = 'https://example.com/callback';
 
-import { pollSingleGmailConnection, pollGmailForBrand, pollUserGmail } from '../../app/lib/gmail-sync-store';
+import { pollSingleGmailConnection, pollGmailForBrand, pollUserGmail, orderBrandsForGmailSync } from '../../app/lib/gmail-sync-store';
 import { encryptCredentials } from '../../lib/integration-crypto';
 import type { IntegrationConnection } from '../../lib/integration-connections';
 
@@ -564,5 +564,179 @@ describe('Gmail Sync Store (Issue 216 & 249)', () => {
     } finally {
       global.fetch = originalFetch;
     }
+  });
+
+  // Issue 419: the hourly run's own time limit. Both messages fall inside the first-sync window.
+  const OLD_DATE = new Date(Date.now() - 5 * 86_400_000).toISOString();
+  const NEW_DATE = new Date(Date.now() - 4 * 86_400_000).toISOString();
+
+  function metadataResponse(id: string, from: string, date: string) {
+    return new Response(
+      JSON.stringify({
+        id,
+        threadId: `th-${id}`,
+        labelIds: ['INBOX'],
+        payload: {
+          headers: [
+            { name: 'From', value: from },
+            { name: 'To', value: 'rep.jane@example.com' },
+            { name: 'Subject', value: `Subject ${id}` },
+            { name: 'Date', value: date },
+            { name: 'Message-ID', value: `<${id}@club.org>` },
+          ],
+        },
+      }),
+      { status: 200 }
+    );
+  }
+
+  function clockedFetch(clock: { now: number }, fetched: string[], stepMs: number) {
+    return vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes('/settings/sendAs')) return new Response(JSON.stringify({ sendAs: [] }), { status: 200 });
+      if (url.includes('/messages?')) {
+        fetched.push(url.includes('from%3A') || url.includes('from:') ? 'history-list' : 'list');
+        // Gmail lists newest first.
+        return new Response(JSON.stringify({ messages: [{ id: 'msg-new' }, { id: 'msg-old' }] }), { status: 200 });
+      }
+      const m = url.match(/\/messages\/(msg-[a-z]+)\?format=metadata/);
+      if (m) {
+        fetched.push(m[1]);
+        clock.now += stepMs;
+        return m[1] === 'msg-old'
+          ? metadataResponse('msg-old', 'coach@club.org', OLD_DATE)
+          : metadataResponse('msg-new', 'coach@club.org', NEW_DATE);
+      }
+      if (url.includes('format=full')) {
+        return new Response(
+          JSON.stringify({ payload: { mimeType: 'text/plain', body: { data: Buffer.from('Hello').toString('base64') } } }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    });
+  }
+
+  it('stops reading messages at the run deadline and saves the cursor at the last message read', async () => {
+    const realNow = Date.now();
+    const clock = { now: realNow };
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock.now);
+    const fetched: string[] = [];
+    const originalFetch = global.fetch;
+    global.fetch = clockedFetch(clock, fetched, 10_000);
+    try {
+      const first = await pollSingleGmailConnection(
+        mockDb, sampleConnection, 'cogmap' as any, 'default', sampleBrandConfig as any, new Set(['coach@club.org']),
+        { deadline: realNow + 5_000 }
+      );
+      expect(fetched.filter((f) => f.startsWith('msg-'))).toEqual(['msg-old']);
+      expect(first.deferred).toBe(1);
+      expect(cursors[0].lastSyncedAt).toBe(OLD_DATE);
+      expect(activityLogs.length).toBe(1);
+
+      // The next run reads on from there: the newer message, and the older one is not logged twice.
+      const second = await pollSingleGmailConnection(
+        mockDb, sampleConnection, 'cogmap' as any, 'default', sampleBrandConfig as any, new Set(['coach@club.org']),
+        { deadline: clock.now + 60_000 }
+      );
+      expect(second.deferred).toBeUndefined();
+      expect(activityLogs.length).toBe(2);
+      expect(cursors[0].lastSyncedAt).toBe(NEW_DATE);
+    } finally {
+      global.fetch = originalFetch;
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('a history pull cut by the deadline leaves its addresses unchecked, and the next run reads on from where it stopped', async () => {
+    connections.push(sampleConnection);
+    leads.push({ _id: 'lead-1', contactEmails: ['coach@club.org'] });
+    const historyWrites: any[] = [];
+    const progressDocs = new Map<string, any>();
+    const baseCollection = mockDb.collection;
+    mockDb.collection = (name: string) => {
+      const col = baseCollection(name);
+      if (name === 'mail_history_progress') {
+        const key = (q: any) => `${q.connectionId}|${q.brand}`;
+        col.findOne = vi.fn().mockImplementation((q: any) => Promise.resolve(progressDocs.get(key(q)) || null));
+        col.updateOne = vi.fn().mockImplementation((q: any, u: any) => {
+          progressDocs.set(key(q), { ...q, ...u.$set });
+          return Promise.resolve({ acknowledged: true });
+        });
+        col.deleteOne = vi.fn().mockImplementation((q: any) => {
+          progressDocs.delete(key(q));
+          return Promise.resolve({ acknowledged: true });
+        });
+      }
+      if (name === 'mail_history_checks') {
+        col.updateOne = vi.fn().mockImplementation((q: any) => {
+          historyWrites.push(q);
+          return Promise.resolve({ acknowledged: true });
+        });
+      }
+      return col;
+    };
+    const realNow = Date.now();
+    const clock = { now: realNow };
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock.now);
+    const fetched: string[] = [];
+    const originalFetch = global.fetch;
+    global.fetch = clockedFetch(clock, fetched, 10_000);
+    try {
+      const cut = await pollGmailForBrand(mockDb, 'cogmap' as any, 'default', { mode: 'history', deadline: realNow + 5_000 });
+      expect(fetched).toEqual(['history-list', 'msg-old']);
+      expect(cut.deferred).toBe(1);
+      expect(historyWrites).toEqual([]);
+      expect(cursors.length).toBe(0); // a history pull never moves the new-mail cursor
+      expect(progressDocs.get('conn-user-1|sport-listing')?.doneIds).toEqual(['msg-old']);
+
+      fetched.length = 0;
+      const rest = await pollGmailForBrand(mockDb, 'cogmap' as any, 'default', { mode: 'history', deadline: clock.now + 60_000 });
+      expect(fetched).toEqual(['history-list', 'msg-new']);
+      expect(rest.deferred).toBeUndefined();
+      expect(historyWrites.map((w) => w.email)).toEqual(['coach@club.org']);
+      expect(progressDocs.size).toBe(0);
+    } finally {
+      global.fetch = originalFetch;
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('the new-mail pass does no history pull, and a connection is not started after the deadline', async () => {
+    connections.push(sampleConnection);
+    leads.push({ _id: 'lead-1', contactEmails: ['coach@club.org'] });
+    const fetched: string[] = [];
+    const originalFetch = global.fetch;
+    global.fetch = clockedFetch({ now: 0 }, fetched, 0);
+    try {
+      const forward = await pollGmailForBrand(mockDb, 'cogmap' as any, 'default', { mode: 'forward', deadline: Date.now() + 60_000 });
+      expect(fetched).toEqual(['list', 'msg-old', 'msg-new']);
+      expect(forward.deferred).toBeUndefined();
+
+      fetched.length = 0;
+      const late = await pollGmailForBrand(mockDb, 'cogmap' as any, 'default', { mode: 'all', deadline: Date.now() - 1 });
+      expect(fetched).toEqual([]);
+      expect(late.deferred).toBe(1);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it('orders brands by their oldest Gmail poll, never-polled brands first, ties in the given order', async () => {
+    const db: any = {
+      collection: () => ({
+        aggregate: () => ({
+          toArray: () => Promise.resolve([
+            { _id: 'seyu', oldest: '2026-12-29T18:05:00.000Z' },
+            { _id: 'cogmap', oldest: '2026-12-29T16:05:00.000Z' },
+            { _id: 'bozsik', oldest: '2026-12-29T18:05:00.000Z' },
+          ]),
+        }),
+      }),
+    };
+    expect(await orderBrandsForGmailSync(db, ['seyu', 'cogmap', 'bozsik', 'sport-listing'])).toEqual(
+      ['sport-listing', 'cogmap', 'seyu', 'bozsik']
+    );
+    const broken: any = { collection: () => ({ aggregate: () => ({ toArray: () => Promise.reject(new Error('down')) }) }) };
+    expect(await orderBrandsForGmailSync(broken, ['a', 'b'])).toEqual(['a', 'b']);
   });
 });

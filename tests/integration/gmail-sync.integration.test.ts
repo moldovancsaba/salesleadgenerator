@@ -256,6 +256,55 @@ describe('Gmail sync poll (issue 216)', () => {
   });
 });
 
+// Issue 419: the hourly run stops at its own time limit instead of the platform's.
+describe('Gmail sync run time limit', () => {
+  it('ends at its time limit with a recorded success, and the next run reads on from where it stopped', async () => {
+    await createLeadWithContactEmail('time-limit-contact@example.com');
+    await createGmailConnection('sport-listing');
+    const base = Date.now() - 3 * 86_400_000;
+    const messages = [1, 2, 3, 4].map((i) => ({
+      id: `msg-limit-${i}`, from: 'time-limit-contact@example.com', to: ['rep@example.com'], subject: `Limit ${i}`,
+      dateIso: new Date(base + i * 3_600_000).toUTCString(),
+    }));
+    mockGmailAndPeople({ messages });
+    const listAll = global.fetch as any;
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    // Each message read takes 100 s on this clock; the list honours Gmail's `after:`.
+    global.fetch = vi.fn(async (input: any, init?: any) => {
+      const url = typeof input === 'string' ? input : input.url;
+      const after = decodeURIComponent(url).match(/after:(\d+)/);
+      if (url.includes('/messages?') && after) {
+        fetchCalls.push(url);
+        const since = Number(after[1]) * 1000;
+        const listed = messages.filter((m) => new Date(m.dateIso).getTime() >= since).reverse();
+        return new Response(JSON.stringify({ messages: listed.map((m) => ({ id: m.id })) }), { status: 200 });
+      }
+      if (/\/messages\/msg-limit-\d\?.*format=metadata/.test(url)) offset += 100_000;
+      return listAll(input, init);
+    }) as any;
+    try {
+      const firstRes = await gmailSyncGET(req('/api/integrations/gmail/sync'));
+      expect(firstRes.status).toBe(200);
+      const first = await firstRes.json();
+      expect(first.ingested).toBe(3);
+      expect(first.deferred).toBeGreaterThanOrEqual(1);
+      const beat = await (await db()).collection('cron_heartbeats').findOne({ jobId: 'gmail-sync' });
+      expect(beat?.lastError).toBeNull();
+      expect(beat?.lastSuccessAt).toBeTruthy();
+
+      const second = await (await gmailSyncGET(req('/api/integrations/gmail/sync'))).json();
+      expect(second.ingested).toBe(1);
+      const logged = await (await db()).collection('activityLog')
+        .find({ source: 'gmail-sync', subject: { $regex: '^Limit ' } }).toArray();
+      expect(logged.map((e: any) => e.subject).sort()).toEqual(['Limit 1', 'Limit 2', 'Limit 3', 'Limit 4']);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+});
+
 describe('Google Contacts search and import (issue 216)', () => {
   it('search returns mapped results', async () => {
     await createGoogleContactsConnection('sport-listing');

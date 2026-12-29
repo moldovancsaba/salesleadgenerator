@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.472
+
+### Hourly Gmail Sync Ends Inside Its Time Limit (Issue 419)
+
+- **Fixed:** the hourly Gmail sync was stopped by the platform at its 300 s limit (17:05 and 18:05 UTC on 2026-12-29), which lost the run's work and never reached the brands after that point. The run now has its own limit (`GMAIL_SYNC_RUN_BUDGET_MS`, 230 s): after it, no new message is read and no new brand or connection is started, and the run ends with a success heartbeat.
+- **New mail first:** the run polls new mail (and Outlook) for every brand, then uses the time left for the lead mail history pulls (issue 395). The brand polled longest ago goes first.
+- **Nothing lost when cut:** a new-mail poll cut at the limit saves its cursor at the last message read. A history pull cut at the limit keeps its batch and the messages already read in `mail_history_progress` and goes on from there next hour.
+- **Visible:** one `[gmail-sync]` log line per run with the time per brand; the response adds `deferred`, `notReached` and `durationMs`.
+- **Not changed:** the user's own Sync button (`pollUserGmail`) has no time limit, as before.
+
 ## 2.4.471
 
 ### Light Lead List for the Research Agent (Issue 418)
