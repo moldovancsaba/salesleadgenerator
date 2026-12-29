@@ -134,3 +134,5 @@ Several dependency bumps were attempted, hit a real blocker, and were reverted â
 ---
 
 See also: `docs/ARCHITECTURE.md` (system design and the "why" for specific mechanisms, cross-referenced throughout), `docs/OPERATOR_GUIDE.md` (day-to-day usage and current Known Issues), `docs/STACK_AND_DEPENDENCIES.md` (dependency-specific rationale and blockers), and `CHANGELOG.md` (the complete, dated record every claim above is drawn from).
+
+36. **A file loaded through a package's `imports` map is not traced into a Vercel function.** pdfkit loads its standard fonts with `createRequire(...)('#standard-fonts/Helvetica')`, resolved through its own `package.json` `imports` field; Next.js output file tracing cannot follow it, so quote PDFs failed in production for every request while every local run, the test suite and the build passed (2.4.470, #417). Name such files in `outputFileTracingIncludes` under a route key (no brackets: a glob reads `[id]` as a character class), then check the built `.next/server/**/*.nft.json` for them; only the deployed bundle shows the fault.

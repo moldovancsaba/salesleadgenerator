@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.470
+
+### Quote PDFs: Fonts in the Live Bundle (Issue 417)
+
+- **Fixed:** quote PDFs could not be rendered in production. Every request to a quote route logged `Cannot find module '/var/task/node_modules/pdfkit/js/standard-fonts/Helvetica.cjs'`. pdfkit (under `@react-pdf/renderer`) loads its standard fonts through its package `imports` map with a computed `require`, which Next.js output file tracing cannot follow, so the font files were never deployed. Local runs worked because `node_modules` is complete there.
+- **Change:** `next.config.js` names `node_modules/pdfkit/js/standard-fonts` in `outputFileTracingIncludes` for `/api/leads/*/quotes` and `/api/quotes/*`. After a production build the fonts are in exactly six route bundles (create and list, send, mark signed, accept, proforma, view); no other route changed.
+- **Test:** `tests/lib/quote-pdf-tracing.test.ts` fails when a route that reaches the PDF code has no font include, or when pdfkit moves its fonts.
+
 ## 2.4.469
 
 ### DVSC: Lead Finding and Enrichment Off (Issue 374)
