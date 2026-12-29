@@ -24,7 +24,6 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | [#412](https://github.com/moldovancsaba/salesleadgenerator/issues/412) | fix(hubs): hourly hub runs finish inside the 5-minute limit (batched writes, time budget) | priority: p1 | Shipped in 2.4.454 (batched runs) and 2.4.455 (a run stopped at the time limit reads as failed in `/api/health`); closes once the next hourly runs end inside the limit with a heartbeat. |
 | [#413](https://github.com/moldovancsaba/salesleadgenerator/issues/413) | feat(hubs): people sharing between hub clients (golden record per organisation) | priority: p1 | Shipped in 2.4.456; paused by #414 after the first run copied people between wrongly joined organisations; **on again** in 2.4.466 after the clean-up was checked (owner, 2026-12-28). |
 | [#417](https://github.com/moldovancsaba/salesleadgenerator/issues/417) | fix(quotes): quote PDFs fail in production — pdfkit standard fonts missing from the function bundle | priority: p1 | Shipped in 2.4.470 (`next.config.js` tracing includes); closes once production logs show no pdfkit `MODULE_NOT_FOUND` on the quote routes. |
-| [#418](https://github.com/moldovancsaba/salesleadgenerator/issues/418) | feat(api): light lead list — GET /api/leads?fields= returns only the named fields | priority: p1 | Shipped in 2.4.471; closes once the research agent's discovery reads its known leads with `fields` in production. |
 | [#419](https://github.com/moldovancsaba/salesleadgenerator/issues/419) | fix(sync): hourly Gmail sync stops at its own time limit, new mail first, history pulls resume | priority: p1 | Shipped in 2.4.472; closes once the next hourly runs end inside the limit and `gmail-sync` is healthy in `/api/health`. |
 
 ## Ready (unblocked, unstarted)
@@ -50,6 +49,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#418](https://github.com/moldovancsaba/salesleadgenerator/issues/418) | feat(api): light lead list — GET /api/leads?fields= returns only the named fields | Shipped in 2.4.471; the research agent's discovery reads its known leads with `fields=entity_name,url` since 2026-12-29 18:50 UTC (seyu: 918 leads, run ok at 18:53 UTC). |
 | [#416](https://github.com/moldovancsaba/salesleadgenerator/issues/416) | feat(hubs): one sharing table (clients × what they share) | Shipped in 2.4.463–464; checked at 375 px and desktop. |
 | [#415](https://github.com/moldovancsaba/salesleadgenerator/issues/415) | feat(hubs): connect racket.land from Admin → Hubs (no key copied into Vercel) | Shipped in 2.4.463 with management 0.197.0 (issue 617). The owner connected racket.land; the 15:40 UTC sync ran with `auth: "connection"` and succeeded. |
 | [#414](https://github.com/moldovancsaba/salesleadgenerator/issues/414) | incident(hubs): first people-sharing run copied contacts between unrelated organisations | Repair applied 14:50 UTC (148,927 copied entries removed, as counted); linking fixed (2.4.461–462); people sharing on again in 2.4.466. First sharing run 15:50 UTC: 346 people added, 1,442 leads updated, 6,984 organisations, none over 5 members. |
