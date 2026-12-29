@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.473
+
+### Lighter Lead Lists for the Research Agent's Other Jobs (Issue 420)
+
+- **New:** the light list (`fields=`, 2.4.471) also offers `qualityStatus`, `source`, `industry`, `region`, `country`, `value_proposition`, `notes`, `ice` and `contactCount`. `contactCount` is the number of contacts, counted by the database, so a reader that only asks "has this lead contacts?" never receives contact data.
+- **New:** `omit=` returns whole leads without application-kept fields (scores, ticket size, pricing, hub links, merge keys, signals, consents, classification, import source, product fit notes). Only names from an allow-list are accepted; the dedup fields `_id`, `fingerprint` and `createdAt` can never be omitted; `fields` and `omit` together answer 400.
+- **Why:** the research agent's hourly report, its 6-hourly proposals and its enrichment, polish, maintenance and content audit jobs still read every lead whole. Since about 16:00–17:00 UTC on 2026-12-29 the database answers every client's list at a flat ~90 KB/s, so one page of 1000 whole leads takes 26–47 s.
+- **Not changed:** without the parameters, the list answers exactly as before.
+
 ## 2.4.472
 
 ### Hourly Gmail Sync Ends Inside Its Time Limit (Issue 419)

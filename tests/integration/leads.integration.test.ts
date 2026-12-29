@@ -130,6 +130,39 @@ describe('GET /api/leads with fields', () => {
     expect(bad.status).toBe(400);
     expect((await bad.json()).error).toContain('"contacts"');
 
+    // Issue 420: a contact count instead of contacts, and the report fields.
+    const counted = await (await GET(req('/api/leads?brand=cogmap&fields=kanbanColumn,createdAt,contactCount,country,ice'))).json();
+    const countedLead = counted.leads.find((l: any) => l._id === lead._id);
+    expect(countedLead.contactCount).toBe(1);
+    expect(countedLead.country).toBe('US');
+    expect(countedLead.ice).toMatchObject({ impact: 8, confidence: 7 });
+    expect(countedLead.contacts).toBeUndefined();
+    expect(Object.keys(countedLead).sort()).toEqual(['_id', 'contactCount', 'country', 'createdAt', 'ice', 'kanbanColumn']);
+
+    // Issue 420: whole leads without application-kept fields.
+    const database0 = await leadsDb();
+    const { ObjectId: Oid } = await import('mongodb');
+    for (const c of await database0.listCollections().toArray()) {
+      await database0.collection(c.name).updateOne(
+        { _id: new Oid(lead._id) } as any,
+        { $set: { scoreProfile: { total: 7 }, mergeKey: 'mk-light-list' } },
+      );
+    }
+    const whole = (await (await GET(req('/api/leads?brand=cogmap&limit=200'))).json()).leads.find((l: any) => l._id === lead._id);
+    expect(whole.scoreProfile).toEqual({ total: 7 });
+    const omitted = (await (await GET(req('/api/leads?brand=cogmap&omit=scoreProfile,mergeKey&limit=200'))).json())
+      .leads.find((l: any) => l._id === lead._id);
+    expect(omitted.scoreProfile).toBeUndefined();
+    expect(omitted.mergeKey).toBeUndefined();
+    expect(omitted.entity_name).toBe('Light List FC');
+    expect(omitted.contacts).toHaveLength(1);
+    expect(omitted.value_proposition).toBe(whole.value_proposition);
+    const both = await GET(req('/api/leads?brand=cogmap&fields=url&omit=scoreProfile'));
+    expect(both.status).toBe(400);
+    const notOmittable = await GET(req('/api/leads?brand=cogmap&omit=fingerprint'));
+    expect(notOmittable.status).toBe(400);
+    expect((await notOmittable.json()).error).toContain('"fingerprint"');
+
     // The tests below count cogmap's leads from an empty database.
     const { ObjectId } = await import('mongodb');
     const database = await leadsDb();

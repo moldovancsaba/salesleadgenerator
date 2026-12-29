@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { LIST_FIELDS, parseLeadListFields, listProjection, pickListed } from '@/lib/lead-list-fields';
+import {
+  LIST_FIELDS, OMIT_FIELDS, parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection,
+} from '@/lib/lead-list-fields';
 
 // Issue 418: the light lead list for readers that need only a few fields.
 describe('light lead list fields', () => {
@@ -23,8 +25,12 @@ describe('light lead list fields', () => {
     }
   });
 
-  it('never offers contact data', () => {
-    expect(LIST_FIELDS.some((f) => /contact|email|phone/i.test(f))).toBe(false);
+  it('never offers contact data: the only contact field is a count the database computes', () => {
+    expect(LIST_FIELDS.filter((f) => /contact|email|phone/i.test(f))).toEqual(['contactCount']);
+    expect(listProjection(['contactCount'])).toEqual({
+      _id: 1, fingerprint: 1, createdAt: 1,
+      contactCount: { $cond: [{ $isArray: '$contacts' }, { $size: '$contacts' }, 0] },
+    });
   });
 
   it('projects the requested fields plus what the dedup needs', () => {
@@ -36,5 +42,34 @@ describe('light lead list fields', () => {
   it('returns _id as a string and only the requested fields', () => {
     const doc = { _id: { toString: () => 'abc' }, fingerprint: 'f', createdAt: new Date(0), entity_name: 'Club', contacts: [] };
     expect(pickListed(doc, ['entity_name', 'url'])).toEqual({ _id: 'abc', entity_name: 'Club' });
+  });
+});
+
+// Issue 420: whole leads without application-kept fields.
+describe('lead list omit', () => {
+  it('is off when the parameter is absent', () => {
+    expect(parseLeadListOmit(null)).toBeNull();
+  });
+
+  it('reads the omittable fields, dropping repeats', () => {
+    expect(parseLeadListOmit('scoreProfile, ticketSizeEstimate,scoreProfile')).toEqual({ omit: ['scoreProfile', 'ticketSizeEstimate'] });
+  });
+
+  it('refuses an empty list and any field that is not omittable, naming it', () => {
+    expect(parseLeadListOmit(' , ')).toEqual({ error: 'omit is empty' });
+    for (const bad of ['_id', 'fingerprint', 'createdAt', 'contacts', 'entity_name', '$where']) {
+      const r = parseLeadListOmit(`scoreProfile,${bad}`);
+      expect(r && 'error' in r ? r.error : '').toContain(`"${bad}"`);
+    }
+  });
+
+  it('never omits what the dedup or the research agent reads', () => {
+    for (const kept of ['_id', 'fingerprint', 'createdAt', 'entity_name', 'url', 'contacts', 'value_proposition', 'notes']) {
+      expect((OMIT_FIELDS as readonly string[]).includes(kept)).toBe(false);
+    }
+  });
+
+  it('projects the omitted fields out', () => {
+    expect(omitProjection(['scoreProfile', 'mergeKey'])).toEqual({ scoreProfile: 0, mergeKey: 0 });
   });
 });

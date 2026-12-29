@@ -22,7 +22,7 @@ import { computeTicketSizeForLead } from '../../lib/ticket-size-store'
 import { escapeRegExp } from '../../lib/search/tagged-content-filter'
 import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
-import { parseLeadListFields, listProjection, pickListed } from '../../../lib/lead-list-fields'
+import { parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection } from '../../../lib/lead-list-fields'
 import {
   detectWorkspaceSelfLead,
   escapeRegexLiteral,
@@ -110,7 +110,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: listFields.error }, { status: 400 })
     }
     const fields = listFields ? listFields.fields : null
-    const findOptions = fields ? { projection: listProjection(fields) } : {}
+    // Issue 420 — optional: whole leads without some application-kept fields.
+    const listOmit = parseLeadListOmit(searchParams.get('omit'))
+    if (listOmit && 'error' in listOmit) {
+      return NextResponse.json({ error: listOmit.error }, { status: 400 })
+    }
+    if (fields && listOmit) {
+      return NextResponse.json({ error: 'fields and omit cannot be combined' }, { status: 400 })
+    }
+    const findOptions = fields
+      ? { projection: listProjection(fields) }
+      : listOmit ? { projection: omitProjection(listOmit.omit) } : {}
 
     if (!isMongoConfigured()) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 503 })

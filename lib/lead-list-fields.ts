@@ -5,6 +5,11 @@
 // An allow-list, not any field name: the full list deliberately drops legacy
 // top-level contact fields (lib/contacts.ts, issue #45), and a free projection
 // could read them back.
+//
+// Issue 420: more fields for the research agent's report and proposal readers,
+// and `contactCount`, the number of entries in `contacts`, computed by the
+// database, so a reader that only asks "has this lead contacts?" never receives
+// contact data.
 export const LIST_FIELDS = [
   'entity_name',
   'url',
@@ -13,7 +18,37 @@ export const LIST_FIELDS = [
   'tags',
   'createdAt',
   'updatedAt',
+  'qualityStatus',
+  'source',
+  'industry',
+  'region',
+  'country',
+  'value_proposition',
+  'notes',
+  'ice',
+  'contactCount',
 ] as const;
+
+// Issue 420: `GET /api/leads?omit=...` returns whole leads without these fields.
+// Each is computed or kept by the application itself (scores, ticket size,
+// pricing, hub links, merge keys, signals, consents, classification, import
+// source, product fit notes); a reader that never uses them need not download
+// them. The dedup fields (`_id`, `fingerprint`, `createdAt`) are never omitted.
+export const OMIT_FIELDS = [
+  'scoreProfile',
+  'ticketSizeEstimate',
+  'pricingByCompany',
+  'hubOrgIds',
+  'hubPeopleHash',
+  'mergeKey',
+  'techSignals',
+  'consents',
+  'classificationTags',
+  'externalSource',
+  'product_fit_notes',
+] as const;
+
+export type OmitField = (typeof OMIT_FIELDS)[number];
 
 export type ListField = (typeof LIST_FIELDS)[number];
 
@@ -32,9 +67,33 @@ export function parseLeadListFields(raw: string | null): ParsedListFields {
 }
 
 /** The projection: the requested fields plus what the fingerprint dedup needs. */
-export function listProjection(fields: readonly ListField[]): Record<string, 1> {
-  const projection: Record<string, 1> = { _id: 1, fingerprint: 1, createdAt: 1 };
-  for (const f of fields) projection[f] = 1;
+export function listProjection(fields: readonly ListField[]): Record<string, unknown> {
+  const projection: Record<string, unknown> = { _id: 1, fingerprint: 1, createdAt: 1 };
+  for (const f of fields) {
+    projection[f] = f === 'contactCount'
+      ? { $cond: [{ $isArray: '$contacts' }, { $size: '$contacts' }, 0] }
+      : 1;
+  }
+  return projection;
+}
+
+export type ParsedOmit = { omit: OmitField[] } | { error: string } | null;
+
+/** null when the parameter is absent. */
+export function parseLeadListOmit(raw: string | null): ParsedOmit {
+  if (raw === null) return null;
+  const names = Array.from(new Set(raw.split(',').map((s) => s.trim()).filter(Boolean)));
+  if (names.length === 0) return { error: 'omit is empty' };
+  const unknown = names.find((n) => !(OMIT_FIELDS as readonly string[]).includes(n));
+  if (unknown !== undefined) {
+    return { error: `field "${unknown.slice(0, 64)}" cannot be omitted; omittable: ${OMIT_FIELDS.join(', ')}` };
+  }
+  return { omit: names as OmitField[] };
+}
+
+export function omitProjection(omit: readonly OmitField[]): Record<string, 0> {
+  const projection: Record<string, 0> = {};
+  for (const f of omit) projection[f] = 0;
   return projection;
 }
 
