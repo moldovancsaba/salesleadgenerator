@@ -28,7 +28,6 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | [#421](https://github.com/moldovancsaba/salesleadgenerator/issues/421) | perf(db): compress the database connection | priority: p1 | Shipped in 2.4.477; closes once Atlas's bytes-out chart is compared before and after. |
 | [#423](https://github.com/moldovancsaba/salesleadgenerator/issues/423) | perf(sync): mail sync reads only addresses and connections without signatures | priority: p1 | Shipped in 2.4.478; closes once Atlas's bytes-out chart is compared before and after. |
 | [#424](https://github.com/moldovancsaba/salesleadgenerator/issues/424) | perf(hubs): hourly people pass reads only changed leads; lighter hourly reads | priority: p1 | Shipped in 2.4.478; closes once a live hub run logs a people pass that read only changed leads. |
-| [#425](https://github.com/moldovancsaba/salesleadgenerator/issues/425) | perf(api): lead revision marks and exact-id reads, so jobs read only changed leads | priority: p1 | Shipped in 2.4.479; closes once the research agent's jobs read only changed leads live. |
 
 ## Ready (unblocked, unstarted)
 
@@ -53,6 +52,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#425](https://github.com/moldovancsaba/salesleadgenerator/issues/425) | perf(api): lead revision marks and exact-id reads, so jobs read only changed leads | Shipped in 2.4.479; closed 2026-12-29 after the research agent's seyu maintenance run at 21:56 UTC read 922 marks and only 1 whole lead (the one its polish run had just written). The effect on Atlas's daily bytes out is tracked in #421/#423. |
 | [#422](https://github.com/moldovancsaba/salesleadgenerator/issues/422) | perf(ops): run functions in Frankfurt, next to the database | Shipped in 2.4.477; closed 2026-12-29: health `dbLatencyMs` 3–7 ms (was 93–603), hourly mail sync 116 s for 6 of 6 brands (was 232 s for 3). |
 | [#419](https://github.com/moldovancsaba/salesleadgenerator/issues/419) | fix(sync): hourly Gmail sync stops at its own time limit, new mail first, history pulls resume | Shipped in 2.4.472; closed 2026-12-29 after the 20:05 UTC run stopped at 232 s with no failures (3 brands reached, the rest go first next hour). Per-brand slowness is left to the database work in #421/#422. |
 | [#418](https://github.com/moldovancsaba/salesleadgenerator/issues/418) | feat(api): light lead list — GET /api/leads?fields= returns only the named fields | Shipped in 2.4.471; the research agent's discovery reads its known leads with `fields=entity_name,url` since 2026-12-29 18:50 UTC (seyu: 918 leads, run ok at 18:53 UTC). |
