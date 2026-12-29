@@ -22,6 +22,7 @@ import { computeTicketSizeForLead } from '../../lib/ticket-size-store'
 import { escapeRegExp } from '../../lib/search/tagged-content-filter'
 import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
+import { parseLeadListFields, listProjection, pickListed } from '../../../lib/lead-list-fields'
 import {
   detectWorkspaceSelfLead,
   escapeRegexLiteral,
@@ -103,6 +104,13 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1)
     const skip = (page - 1) * limit
     const cursor = searchParams.get('cursor') || undefined
+    // Issue #418 — optional light list: only the named fields plus _id.
+    const listFields = parseLeadListFields(searchParams.get('fields'))
+    if (listFields && 'error' in listFields) {
+      return NextResponse.json({ error: listFields.error }, { status: 400 })
+    }
+    const fields = listFields ? listFields.fields : null
+    const findOptions = fields ? { projection: listProjection(fields) } : {}
 
     if (!isMongoConfigured()) {
       return NextResponse.json({ error: 'Database not configured' }, { status: 503 })
@@ -188,7 +196,7 @@ export async function GET(request: NextRequest) {
       }
 
       rawLeads = await db.collection(config.dbCollection)
-        .find({ $and: [filter, cursorFilter] })
+        .find({ $and: [filter, cursorFilter] }, findOptions)
         .sort({ createdAt: -1, _id: -1 })
         .limit(limit)
         .toArray()
@@ -198,7 +206,7 @@ export async function GET(request: NextRequest) {
       nextCursor = hasMore && last ? `${new Date(last.createdAt).getTime()}|${last._id.toString()}` : undefined
     } else {
       rawLeads = await db.collection(config.dbCollection)
-        .find(filter)
+        .find(filter, findOptions)
         .sort({ kanbanColumn: 1, sortOrder: 1, createdAt: -1 })
         .limit(limit)
         .skip(skip)
@@ -228,6 +236,10 @@ export async function GET(request: NextRequest) {
       // issue #45). A legacy stored document that still has the old fields
       // (pre-migration) simply has them ignored here, not read into the response.
       leads: dedupedLeads.map((l) => {
+        // A light list is returned as stored: normalizeLead() would fill the
+        // fields not asked for with defaults (an empty contacts list reads as
+        // "no contacts").
+        if (fields) return pickListed(l, fields)
         const normalized = normalizeLead({ ...l, _id: l._id.toString() })
         normalized.contacts = dedupeContacts(normalized.contacts || [])
         return normalized

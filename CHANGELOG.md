@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.471
+
+### Light Lead List for the Research Agent (Issue 418)
+
+- **New:** `GET /api/leads?fields=entity_name,url` returns only the named fields plus `_id`, read from the database with a projection. Fields come from an allow-list (`entity_name`, `url`, `kanbanColumn`, `orgTypeCode`, `tags`, `createdAt`, `updatedAt`); any other name answers 400. A light list is returned as stored, so a field that was not asked for is absent rather than filled with a default.
+- **Why:** the research agent reads a client's whole lead list before each discovery run only to know which names and websites it already has. On 2026-12-29 one page of 1000 seyu leads took 48 s (4.2 MB) and the agent's 30 s wait ran out, holding its whole work queue.
+- **Not changed:** without `fields`, the list answers exactly as before. Pagination and the cursor mode are unchanged.
+
 ## 2.4.470
 
 ### Quote PDFs: Fonts in the Live Bundle (Issue 417)

@@ -100,6 +100,47 @@ describe('GET /api/leads', () => {
   });
 });
 
+// Issue 418: the light list for readers that need only a few fields.
+describe('GET /api/leads with fields', () => {
+  it('returns only _id and the named fields, and refuses an unknown field', async () => {
+    const postRes = await POST(req('/api/leads?brand=cogmap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entity_name: 'Light List FC',
+        url: 'https://light-list-fc.example.com',
+        country: 'US',
+        kanbanColumn: 'DISCOVERED',
+        ice: { impact: 8, confidence: 7, ease: 6 },
+        contacts: [{ name: 'Ops Contact', email: 'ops@light-list-fc.example.com', isDecisionMaker: true }],
+      }),
+    }));
+    expect(postRes.status).toBe(201);
+
+    const res = await GET(req('/api/leads?brand=cogmap&fields=entity_name,url&limit=200&page=1'));
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const lead = body.leads.find((l: any) => l.entity_name === 'Light List FC');
+    expect(Object.keys(lead).sort()).toEqual(['_id', 'entity_name', 'url']);
+    expect(typeof lead._id).toBe('string');
+    expect(body.total).toBeGreaterThanOrEqual(1);
+    expect(body.totalPages).toBeGreaterThanOrEqual(1);
+
+    const bad = await GET(req('/api/leads?brand=cogmap&fields=entity_name,contacts'));
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toContain('"contacts"');
+
+    // The tests below count cogmap's leads from an empty database.
+    const { ObjectId } = await import('mongodb');
+    const database = await leadsDb();
+    for (const c of await database.listCollections().toArray()) {
+      await database.collection(c.name).deleteMany({ _id: new ObjectId(lead._id) } as any);
+    }
+    const after = await GET(req('/api/leads?brand=cogmap'));
+    expect((await after.json()).total).toBe(0);
+  });
+});
+
 describe('POST /api/leads', () => {
   it('creates a lead and it is retrievable via GET', async () => {
     const payload = {
