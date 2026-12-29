@@ -36,8 +36,8 @@ import {
 import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
 import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
-import { buildLeadMailFilter, collectKnownLeadEmails, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked } from './lead-mail-filter-store';
-import { buildOutlookHistorySearch, pickHistoryBatch } from '../../lib/lead-mail-history';
+import { loadLeadMailAddresses, markHistoryAddressesChecked, nextHistoryBatch, type LeadMailAddresses } from './lead-mail-filter-store';
+import { buildOutlookHistorySearch } from '../../lib/lead-mail-history';
 import {
   GMAIL_SYNC_CURSORS_COLLECTION,
   ensureGmailSyncCursorIndexes,
@@ -571,8 +571,7 @@ async function runOutlookHistoryBackfill(
   knownEmails: Set<string>,
   leadMailFilter?: LeadMailFilter
 ): Promise<GmailPollResult> {
-  const checked = await loadCheckedHistoryAddresses(db, connection.id, brand);
-  const batch = pickHistoryBatch(knownEmails, checked);
+  const batch = await nextHistoryBatch(db, connection.id, brand, knownEmails);
   if (batch.length === 0) return { ingested: 0, skipped: 0 };
   const res = await pollSingleOutlookConnection(db, connection, brand, tenantId, brandConfig, knownEmails, {
     historyAddresses: batch,
@@ -609,7 +608,8 @@ async function resolveAllowedBrandsForUserConnection(
 export async function pollOutlookForBrand(
   db: Db,
   brand: Brand,
-  tenantId: string
+  tenantId: string,
+  options: { addresses?: Map<string, LeadMailAddresses> } = {}
 ): Promise<GmailPollResult> {
   const canonicalBrand = ((await resolveBrand(brand)) || brand) as Brand;
   const brandConfig = await getBrandConfig(canonicalBrand);
@@ -631,10 +631,10 @@ export async function pollOutlookForBrand(
   const connections = Array.from(connectionMap.values());
   if (connections.length === 0) return { ingested: 0, skipped: 0 };
 
-  const knownEmails = await collectKnownLeadEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
-  const leadMailFilter = (await isLeadMailFilterEnabled(db, canonicalBrand, tenantId))
-    ? await buildLeadMailFilter(db, canonicalBrand, tenantId, brandConfig.dbCollection, knownEmails)
-    : undefined;
+  // Issue 426: the Gmail passes of the same run already read this brand's addresses.
+  const { knownEmails, leadMailFilter } = await loadLeadMailAddresses(
+    db, canonicalBrand, tenantId, brandConfig.dbCollection, options.addresses
+  );
 
   let totalIngested = 0;
   let totalSkipped = 0;
@@ -711,10 +711,7 @@ export async function pollUserOutlook(
       if (!brandConfig) continue;
 
       const tenantId = connection.tenantId || 'default';
-      const knownEmails = await collectKnownLeadEmails(db, b as Brand, tenantId, brandConfig.dbCollection);
-      const leadMailFilter = (await isLeadMailFilterEnabled(db, b, tenantId))
-        ? await buildLeadMailFilter(db, b, tenantId, brandConfig.dbCollection, knownEmails)
-        : undefined;
+      const { knownEmails, leadMailFilter } = await loadLeadMailAddresses(db, b, tenantId, brandConfig.dbCollection);
 
       try {
         const res = await pollSingleOutlookConnection(

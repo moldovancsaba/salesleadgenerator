@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import type { Db } from 'mongodb';
 import { tenantFilter } from '../../lib/tenant';
 import { normalizeEmail } from '../../lib/contacts';
@@ -9,6 +10,7 @@ import {
   MAX_LEADS_PER_DOMAIN,
   type LeadMailFilter,
 } from '../../lib/lead-mail-filter';
+import { pickHistoryBatch } from '../../lib/lead-mail-history';
 
 export const MAIL_HISTORY_CHECKS_COLLECTION = 'mail_history_checks';
 
@@ -27,20 +29,66 @@ export async function loadCheckedHistoryAddresses(db: Db, connectionId: string, 
   }
 }
 
+let checkedIndexEnsured = false;
+
 export async function markHistoryAddressesChecked(db: Db, connectionId: string, brand: string, emails: string[]): Promise<void> {
   if (emails.length === 0) return;
   const col = db.collection(MAIL_HISTORY_CHECKS_COLLECTION);
   const now = new Date().toISOString();
+  if (!checkedIndexEnsured) {
+    try {
+      await col.createIndex({ connectionId: 1, brand: 1, email: 1 }, { unique: true });
+      checkedIndexEnsured = true;
+    } catch {
+      // index creation is best effort
+    }
+  }
+  // Issue 426: one write for the whole batch, not one per address.
+  await col
+    .bulkWrite(
+      emails.map((email) => ({
+        updateOne: { filter: { connectionId, brand, email }, update: { $set: { checkedAt: now } }, upsert: true },
+      })),
+      { ordered: false }
+    )
+    .catch(() => {});
+}
+
+// Issue 426: the checked list grows with every address whose history was ever pulled, and
+// reading it every hour cost more than the pull itself. A brand's address set is summed up
+// in one mark; when a pick found nothing left to pull for that exact set, the mark is kept
+// and the next runs skip the checked list until an address is added or removed.
+export const MAIL_HISTORY_MARKS_COLLECTION = 'mail_history_marks';
+
+export function historyAddressMark(known: Iterable<string>): string {
+  return createHash('sha256').update(Array.from(new Set(known)).sort().join('\n')).digest('hex');
+}
+
+export async function nextHistoryBatch(
+  db: Db, connectionId: string, brand: string, knownEmails: Set<string>
+): Promise<string[]> {
+  const mark = historyAddressMark(knownEmails);
+  const marks = db.collection<{ _id: string; mark?: string }>(MAIL_HISTORY_MARKS_COLLECTION);
+  const id = `${connectionId}:${brand}`;
   try {
-    await col.createIndex({ connectionId: 1, brand: 1, email: 1 }, { unique: true });
+    const saved = await marks.findOne({ _id: id });
+    if (saved?.mark === mark) return [];
   } catch {
-    // index creation is best effort
+    // an unreadable mark only means the checked list is read as before
   }
-  for (const email of emails) {
-    await col
-      .updateOne({ connectionId, brand, email }, { $set: { checkedAt: now } }, { upsert: true })
-      .catch(() => {});
+  const batch = pickHistoryBatch(knownEmails, await loadCheckedHistoryAddresses(db, connectionId, brand));
+  if (batch.length === 0) {
+    try {
+      await marks.updateOne(
+        { _id: id },
+        { $set: { connectionId, brand, mark, at: new Date().toISOString() } },
+        { upsert: true }
+      );
+    } catch {
+      // best effort: without it the next run reads the checked list again
+    }
   }
+  return batch;
 }
 
 // Issue 394 — per-workspace switch, stored with the other inbox policy flags
@@ -106,17 +154,46 @@ export function parseAddressList(value: string | undefined): string[] {
   return emails;
 }
 
-// The brand's known lead addresses: contact emails on its leads, plus the recipients
-// of its own outreach. Shared by the Gmail and Outlook syncs.
-export async function collectKnownLeadEmails(
-  db: Db,
-  brand: string,
-  tenantId: string,
-  leadsCollectionName: string
-): Promise<Set<string>> {
-  const knownEmails = new Set<string>();
-  const leadsCollection = db.collection(leadsCollectionName);
-  const leadFilter = {
+// The addresses on one lead: its contact emails and any address in its free-text contact
+// fields, lower case, without internal or system addresses.
+function addLeadContactEmails(doc: any, brand: string, into: Set<string>): void {
+  const add = (raw: unknown) => {
+    const norm = normalizeEmail(raw as string);
+    if (norm && !isInternalOrSystemEmail(norm, { brand })) into.add(norm);
+  };
+  if (Array.isArray(doc.contactEmails)) for (const email of doc.contactEmails) add(email);
+  if (Array.isArray(doc.contacts)) {
+    for (const c of doc.contacts) if (c && c.email) add(c.email);
+  }
+  for (const field of [doc.general_contact, doc.decision_maker_contact]) {
+    if (typeof field === 'string' && field.includes('@')) {
+      for (const e of parseAddressList(field)) add(e);
+    }
+  }
+}
+
+// The registrable domains one lead owns (its website and its contacts' address domains),
+// each counted once per lead.
+function countLeadDomains(doc: any, leadsPerDomain: Map<string, number>): void {
+  const own = new Set<string>();
+  for (const raw of [doc.url, doc.website]) {
+    const host = registrableLeadDomain(hostFromUrl(raw));
+    if (host) own.add(host);
+  }
+  const emails: string[] = [
+    ...(Array.isArray(doc.contactEmails) ? doc.contactEmails : []),
+    ...(Array.isArray(doc.contacts) ? doc.contacts.map((c: any) => c?.email).filter(Boolean) : []),
+  ];
+  for (const e of emails) {
+    const d = registrableLeadDomain(emailDomain(normalizeEmail(String(e))));
+    if (d) own.add(d);
+  }
+  for (const d of own) leadsPerDomain.set(d, (leadsPerDomain.get(d) || 0) + 1);
+}
+
+// The leads that can hold an address at all.
+function leadsWithAddressesFilter(tenantId: string) {
+  return {
     $and: [
       tenantFilter(tenantId) as any,
       {
@@ -129,62 +206,112 @@ export async function collectKnownLeadEmails(
       },
     ],
   };
-  const leadCursor = leadsCollection.find(leadFilter, {
+}
+
+const LEAD_READ_LIMIT = 20000;
+const OUTREACH_READ_LIMIT = 5000;
+
+async function readAll(cursor: any, sort: Record<string, 1 | -1> | null, limit: number): Promise<any[]> {
+  if (sort && typeof cursor.sort === 'function') return cursor.sort(sort).limit(limit).toArray();
+  if (typeof cursor.limit === 'function') return cursor.limit(limit).toArray();
+  return cursor.toArray();
+}
+
+// The brand's known lead addresses: contact emails on its leads, plus the recipients
+// of its own outreach. Shared by the Gmail and Outlook syncs.
+export async function collectKnownLeadEmails(
+  db: Db,
+  brand: string,
+  tenantId: string,
+  leadsCollectionName: string
+): Promise<Set<string>> {
+  const knownEmails = new Set<string>();
+  const leadCursor = db.collection(leadsCollectionName).find(leadsWithAddressesFilter(tenantId), {
     projection: LEAD_ADDRESS_FIELDS,
   });
-  const docs = await (typeof leadCursor.limit === 'function'
-    ? leadCursor.limit(20000).toArray()
-    : leadCursor.toArray()
-  ).catch(() => [] as any[]);
-
-  for (const doc of docs) {
-    if (Array.isArray(doc.contactEmails)) {
-      for (const email of doc.contactEmails) {
-        const norm = normalizeEmail(email);
-        if (norm && !isInternalOrSystemEmail(norm, { brand })) {
-          knownEmails.add(norm);
-        }
-      }
-    }
-    if (Array.isArray(doc.contacts)) {
-      for (const c of doc.contacts) {
-        if (c && c.email) {
-          const norm = normalizeEmail(c.email);
-          if (norm && !isInternalOrSystemEmail(norm, { brand })) {
-            knownEmails.add(norm);
-          }
-        }
-      }
-    }
-    for (const field of [doc.general_contact, doc.decision_maker_contact]) {
-      if (typeof field === 'string' && field.includes('@')) {
-        for (const e of parseAddressList(field)) {
-          const norm = normalizeEmail(e);
-          if (norm && !isInternalOrSystemEmail(norm, { brand })) {
-            knownEmails.add(norm);
-          }
-        }
-      }
-    }
-  }
+  const docs = await readAll(leadCursor, null, LEAD_READ_LIMIT).catch(() => [] as any[]);
+  for (const doc of docs) addLeadContactEmails(doc, brand, knownEmails);
 
   const outreachCursor = db
     .collection('outreach_logs')
     .find({ brand, ...(tenantId ? { tenantId } : {}) }, { projection: { to: 1 } });
-  const outreachDocs = await (typeof outreachCursor.sort === 'function'
-    ? outreachCursor.sort({ createdAt: -1 }).limit(5000).toArray()
-    : outreachCursor.toArray()
-  ).catch(() => [] as any[]);
+  const outreachDocs = await readAll(outreachCursor, { createdAt: -1 }, OUTREACH_READ_LIMIT).catch(() => [] as any[]);
   for (const o of outreachDocs) {
     for (const e of parseAddressList(o.to)) {
       const norm = normalizeEmail(e);
-      if (norm && !isInternalOrSystemEmail(norm, { brand })) {
-        knownEmails.add(norm);
-      }
+      if (norm && !isInternalOrSystemEmail(norm, { brand })) knownEmails.add(norm);
     }
   }
 
   return knownEmails;
+}
+
+export type LeadMailAddresses = { knownEmails: Set<string>; leadMailFilter?: LeadMailFilter };
+
+/**
+ * Issue 426: what the mail sync knows about a brand's lead addresses, from one read of its
+ * leads and one read of its outreach log. It gives exactly what `collectKnownLeadEmails` and
+ * `buildLeadMailFilter` give together (they read the same leads twice), for a brand with at
+ * most LEAD_READ_LIMIT leads. `cache` keeps the answer for the rest of one sync run, so the
+ * Gmail passes and the Outlook poll of the same brand share it.
+ */
+export async function loadLeadMailAddresses(
+  db: Db,
+  brand: string,
+  tenantId: string,
+  leadsCollectionName: string,
+  cache?: Map<string, LeadMailAddresses>
+): Promise<LeadMailAddresses> {
+  const key = `${tenantId}:${brand}`;
+  const cached = cache?.get(key);
+  if (cached) return cached;
+
+  const withFilter = await isLeadMailFilterEnabled(db, brand, tenantId);
+  const knownEmails = new Set<string>();
+  const leadsPerDomain = new Map<string, number>();
+  const sentThreadIds = new Set<string>();
+
+  try {
+    const cursor = db.collection(leadsCollectionName).find(
+      withFilter ? (tenantFilter(tenantId) as any) : leadsWithAddressesFilter(tenantId),
+      { projection: withFilter ? { _id: 0, ...LEAD_ADDRESS_FIELDS, url: 1, website: 1 } : { _id: 0, ...LEAD_ADDRESS_FIELDS } }
+    );
+    for (const doc of await readAll(cursor, null, LEAD_READ_LIMIT)) {
+      addLeadContactEmails(doc, brand, knownEmails);
+      if (withFilter) countLeadDomains(doc, leadsPerDomain);
+    }
+  } catch {
+    // an unreadable lead list must not widen the filter; outreach addresses still apply
+  }
+
+  try {
+    const cursor = db
+      .collection('outreach_logs')
+      .find(
+        { brand, ...(tenantId ? { tenantId } : {}) },
+        { projection: withFilter ? { _id: 0, to: 1, gmailThreadId: 1, threadId: 1 } : { _id: 0, to: 1 } }
+      );
+    for (const o of await readAll(cursor, { createdAt: -1 }, OUTREACH_READ_LIMIT)) {
+      for (const e of parseAddressList(o.to)) {
+        const norm = normalizeEmail(e);
+        if (norm && !isInternalOrSystemEmail(norm, { brand })) knownEmails.add(norm);
+      }
+      if (withFilter) {
+        if (o.gmailThreadId) sentThreadIds.add(String(o.gmailThreadId));
+        if (o.threadId) sentThreadIds.add(String(o.threadId));
+      }
+    }
+  } catch {
+    // ignore, as the separate reads did
+  }
+
+  const leadDomains = new Set<string>();
+  for (const [d, n] of leadsPerDomain) if (n < MAX_LEADS_PER_DOMAIN) leadDomains.add(d);
+  const result: LeadMailAddresses = withFilter
+    ? { knownEmails, leadMailFilter: { knownEmails, leadDomains, sentThreadIds } }
+    : { knownEmails };
+  cache?.set(key, result);
+  return result;
 }
 
 export async function isLeadMailFilterEnabled(db: Db, brand: string, tenantId: string): Promise<boolean> {
@@ -220,22 +347,7 @@ export async function buildLeadMailFilter(
     const docs = await (typeof (cursor as any).limit === 'function'
       ? (cursor as any).limit(20000).toArray()
       : cursor.toArray());
-    for (const doc of docs as any[]) {
-      const own = new Set<string>();
-      for (const raw of [doc.url, doc.website]) {
-        const host = registrableLeadDomain(hostFromUrl(raw));
-        if (host) own.add(host);
-      }
-      const emails: string[] = [
-        ...(Array.isArray(doc.contactEmails) ? doc.contactEmails : []),
-        ...(Array.isArray(doc.contacts) ? doc.contacts.map((c: any) => c?.email).filter(Boolean) : []),
-      ];
-      for (const e of emails) {
-        const d = registrableLeadDomain(emailDomain(normalizeEmail(String(e))));
-        if (d) own.add(d);
-      }
-      for (const d of own) leadsPerDomain.set(d, (leadsPerDomain.get(d) || 0) + 1);
-    }
+    for (const doc of docs as any[]) countLeadDomains(doc, leadsPerDomain);
     for (const [d, n] of leadsPerDomain) {
       if (n < MAX_LEADS_PER_DOMAIN) leadDomains.add(d);
     }

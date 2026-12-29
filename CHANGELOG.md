@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.482
+
+### Mail Sync Reads Each Brand Once Per Run (Issue 426)
+
+- **Changed (`app/lib/lead-mail-filter-store.ts`):** `loadLeadMailAddresses()` gives the hourly Gmail and Outlook sync a brand's known addresses and lead-domain filter from one read of its leads and one read of its outreach log. The sync used to read both twice per brand (`collectKnownLeadEmails`, then `buildLeadMailFilter`), and the Outlook poll read them again. A per-run map shares the answer between the Gmail passes and the Outlook poll. The answer is the same as before for a brand with at most 20,000 leads (the largest has 8.5K).
+- **Changed:** the history pull (issue 395) keeps a mark of each connection's address set (`mail_history_marks`) once a pick finds nothing left to pull, and skips reading the list of already-checked addresses (`mail_history_checks`, about 10K rows) while the set is unchanged. An added or removed address changes the mark.
+- **Changed:** the addresses of one checked batch are written in one bulk command, not one command per address, and the index is ensured once per process. Since 2026-12-29 16:50 UTC the database throttles nearly every operation (Atlas → Metrics → throttled reads), so each saved command saves about a second of the hourly run.
+- **Why:** after 2.4.478 the `:05` sync still sent about 9 MB per run from the database (Atlas per-minute network chart, 2026-12-29 21:06–21:07 UTC).
+- **Tests:** `tests/integration/mail-sync-one-read.integration.test.ts` counts the commands the server received, using driver command monitoring on a real server. Without the per-run cache, without the mark check, or with per-address writes, the test fails. The unit test's stand-in collection gained `bulkWrite`.
+
 ## 2.4.481
 
 ### Docs: OpenClaw Local-Model English Translation Contract

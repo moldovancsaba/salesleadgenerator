@@ -42,6 +42,8 @@ async function runSync() {
     const allBrandConfigs = await getAllBrandConfigs();
     const brands = await orderBrandsForGmailSync(db, Object.keys(allBrandConfigs));
     const contexts: NonNullable<GmailBrandPollOptions['contexts']> = new Map();
+    // Issue 426: each brand's lead addresses are read once per run, for Gmail and Outlook.
+    const addresses: NonNullable<GmailBrandPollOptions['addresses']> = new Map();
 
     let processed = 0;
     let ingested = 0;
@@ -60,7 +62,7 @@ async function runSync() {
       processed++;
       const brandStart = Date.now();
       try {
-        const gmailResult = await pollGmailForBrand(db, brand, TENANT_ID, { deadline, mode: 'forward', contexts });
+        const gmailResult = await pollGmailForBrand(db, brand, TENANT_ID, { deadline, mode: 'forward', contexts, addresses });
         ingested += gmailResult.ingested;
         skipped += gmailResult.skipped;
         deferred += gmailResult.deferred || 0;
@@ -70,7 +72,7 @@ async function runSync() {
       }
       if (Date.now() < deadline) {
         try {
-          const outlookResult = await pollOutlookForBrand(db, brand, TENANT_ID);
+          const outlookResult = await pollOutlookForBrand(db, brand, TENANT_ID, { addresses });
           ingested += outlookResult.ingested;
           skipped += outlookResult.skipped;
           if (outlookResult.failure) failures.push({ brand, reason: `outlook:${outlookResult.failure}` });
@@ -94,7 +96,7 @@ async function runSync() {
       historyBrands++;
       const brandStart = Date.now();
       try {
-        const historyResult = await pollGmailForBrand(db, brand, TENANT_ID, { deadline, mode: 'history', contexts });
+        const historyResult = await pollGmailForBrand(db, brand, TENANT_ID, { deadline, mode: 'history', contexts, addresses });
         ingested += historyResult.ingested;
         skipped += historyResult.skipped;
         deferred += historyResult.deferred || 0;

@@ -668,8 +668,9 @@ describe('Gmail Sync Store (Issue 216 & 249)', () => {
         });
       }
       if (name === 'mail_history_checks') {
-        col.updateOne = vi.fn().mockImplementation((q: any) => {
-          historyWrites.push(q);
+        // Issue 426: the checked addresses of one batch are written in one bulk write.
+        col.bulkWrite = vi.fn().mockImplementation((ops: any[]) => {
+          for (const op of ops) historyWrites.push(op.updateOne.filter);
           return Promise.resolve({ acknowledged: true });
         });
       }

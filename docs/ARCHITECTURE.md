@@ -303,7 +303,7 @@ Results are cached in a new `winrate_calibration` collection (one doc per `{tena
 
 The database is the Atlas cluster `sales` (Free tier, AWS Frankfurt eu-central-1). The same cluster also holds `classscout-api`, `contentcreator` and `test`. Atlas's Free tier allows 100 operations a second and 10 GB in plus 10 GB out per rolling 7 days, about 1.4 GB out a day. Past that, Atlas slows the cluster's network and sends no alert. The rules below keep the app inside that allowance:
 
-1. **Compressed connection** (2.4.477, #421): `lib/mongodb.ts` asks for zlib compression. `tests/integration/mongo-compression.integration.test.ts` proves it with the server's own counters.
+1. **Compressed connection** (2.4.477, #421): `lib/mongodb.ts` asks for zlib compression, and `tests/integration/mongo-compression.integration.test.ts` proves it with the server's own counters on a local server. The Free tier cluster does not appear to take it. On 2026-12-29 one whole read of racket-land's leads (22.3 MB stored, about 18 MB as JSON) was followed by about 24 MB out on Atlas's network chart. With zlib working it would be about a quarter of that.
 2. **Functions next to the database** (2.4.477, #422): `vercel.json` `regions: ["fra1"]`. Database calls stay inside Frankfurt instead of crossing the Atlantic.
 3. **Readers ask only for what they use** (2.4.471–2.4.476, #418/#420): `GET /api/leads?fields=` (light list) and `omit=` (whole leads without application-kept fields), both applied as MongoDB projections, so the database sends less.
 4. **Hourly tasks read only what they use** (2.4.478, #423/#424):
@@ -313,9 +313,14 @@ The database is the Atlas cluster `sales` (Free tier, AWS Frankfurt eu-central-1
    - Each change has an integration test that reads the bytes sent from MongoDB's profiler (`system.profile.responseLength`) on a real server.
 5. **Jobs read only changed leads** (2.4.479, #425): the research agent keeps a copy of each client's whole leads. Each run reads every lead's `revision` (light list) and reads again, by `ids`, only the leads whose revision changed, with one whole read a day. The mark is computed by the database over the whole stored lead, so a write that does not move `updatedAt` is still seen.
 
+6. **Mail sync reads each brand once per run** (2.4.482, #426):
+   - `loadLeadMailAddresses()` gives the hourly Gmail and Outlook sync a brand's addresses and lead-domain filter from one read of its leads and one of its outreach log, shared for the whole run.
+   - The history pull skips the list of already-checked addresses while the connection's address set is unchanged (mark in `mail_history_marks`).
+   - Each checked batch is one bulk write.
+
 A new or changed scheduled read follows the same rule: project only the fields it uses, and do not re-read a whole collection each hour to find the few documents that changed.
 
-Atlas shows the cluster's bytes in and out per node under Metrics → Network. The project's Activity Feed and Alerts show maintenance and alerts.
+Atlas shows the cluster's bytes in and out per node under Metrics → Network. When the 7-day limit is passed, Atlas throttles the cluster without an alert or banner. Every operation then waits (about a second each), and the same Metrics page shows it as throttled reads, writes and commands. That started on 2026-12-29 at about 16:50 UTC. It ends only when the bytes of the last 7 days fall back under the limit, so the heavy days have to leave the window first. The project's Activity Feed and Alerts show maintenance and alerts.
 
 ### Health and Observability
 - `GET /api/health` — database connectivity, latency, brand counts, last error; `?tenantId=<id>` adds an opt-in per-tenant breakdown. As of 2.4.41, also returns `lastForecastSnapshot: {capturedAt, brands: {cogmap: 'written'|'stale'|'never', seyu: ...}}` — `'stale'` past 9 days since the last snapshot (a week plus one cron cycle of slack), `'never'` if no snapshot document exists yet for that brand/tenant; computed non-fatally, same pattern as the existing lead-count sub-query

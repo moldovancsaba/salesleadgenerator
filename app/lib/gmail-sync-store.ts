@@ -31,10 +31,11 @@ import { syncGmailConnectionSignatures } from '../../lib/gmail-signature';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
 import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
 import {
-  buildLeadMailFilter, collectKnownLeadEmails, parseAddressList, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked,
+  loadLeadMailAddresses, nextHistoryBatch, parseAddressList, markHistoryAddressesChecked,
   loadHistoryProgress, saveHistoryProgress, clearHistoryProgress,
 } from './lead-mail-filter-store';
-import { buildGmailHistoryQuery, pickHistoryBatch } from '../../lib/lead-mail-history';
+import { buildGmailHistoryQuery } from '../../lib/lead-mail-history';
+import type { LeadMailAddresses } from './lead-mail-filter-store';
 
 export const GMAIL_SYNC_CURSORS_COLLECTION = 'gmailSyncCursors';
 
@@ -259,6 +260,8 @@ export type GmailBrandPollOptions = {
   deadline?: number;
   mode?: 'all' | 'forward' | 'history';
   contexts?: Map<string, BrandMailContext>;
+  /** Issue 426: each brand's lead addresses for the whole run, shared with the Outlook poll. */
+  addresses?: Map<string, LeadMailAddresses>;
 };
 
 type BrandMailContext = {
@@ -691,7 +694,7 @@ async function runGmailHistoryBackfill(
   const progress = await loadHistoryProgress(db, connection.id, brand);
   const batch = progress
     ? progress.batch
-    : pickHistoryBatch(knownEmails, await loadCheckedHistoryAddresses(db, connection.id, brand));
+    : await nextHistoryBatch(db, connection.id, brand, knownEmails);
   if (batch.length === 0) return { ingested: 0, skipped: 0 };
   const doneIds = progress?.doneIds || [];
   const res = await pollSingleGmailConnection(db, connection, brand, tenantId, brandConfig, knownEmails, {
@@ -841,7 +844,9 @@ export async function getGmailSyncHealth(
 }
 
 // Issue #216 / #249 / #357: Polls active Gmail connections authorized for this brand.
-async function loadBrandMailContext(db: Db, brand: Brand, tenantId: string): Promise<BrandMailContext | null> {
+async function loadBrandMailContext(
+  db: Db, brand: Brand, tenantId: string, addresses?: Map<string, LeadMailAddresses>
+): Promise<BrandMailContext | null> {
   const canonicalBrand = ((await resolveBrand(brand)) || brand) as Brand;
   const brandConfig = await getBrandConfig(canonicalBrand);
   if (!brandConfig) return null;
@@ -864,10 +869,9 @@ async function loadBrandMailContext(db: Db, brand: Brand, tenantId: string): Pro
     return { canonicalBrand, brandConfig, connections, knownEmails: new Set<string>() };
   }
 
-  const knownEmails = await collectKnownLeadEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
-  const leadMailFilter = (await isLeadMailFilterEnabled(db, canonicalBrand, tenantId))
-    ? await buildLeadMailFilter(db, canonicalBrand, tenantId, brandConfig.dbCollection, knownEmails)
-    : undefined;
+  const { knownEmails, leadMailFilter } = await loadLeadMailAddresses(
+    db, canonicalBrand, tenantId, brandConfig.dbCollection, addresses
+  );
   return { canonicalBrand, brandConfig, connections, knownEmails, leadMailFilter };
 }
 
@@ -881,7 +885,7 @@ export async function pollGmailForBrand(
   const cacheKey = `${tenantId}:${brand}`;
   let context = options.contexts?.get(cacheKey);
   if (!context) {
-    const loaded = await loadBrandMailContext(db, brand, tenantId);
+    const loaded = await loadBrandMailContext(db, brand, tenantId, options.addresses);
     if (!loaded) return { ingested: 0, skipped: 0, failure: 'unknown_brand' };
     context = loaded;
     options.contexts?.set(cacheKey, context);
@@ -994,10 +998,7 @@ export async function pollUserGmail(
       if (!brandConfig) continue;
 
       const tenantId = connection.tenantId || 'default';
-      const knownEmails = await collectKnownLeadEmails(db, b as Brand, tenantId, brandConfig.dbCollection);
-      const leadMailFilter = (await isLeadMailFilterEnabled(db, b, tenantId))
-        ? await buildLeadMailFilter(db, b, tenantId, brandConfig.dbCollection, knownEmails)
-        : undefined;
+      const { knownEmails, leadMailFilter } = await loadLeadMailAddresses(db, b, tenantId, brandConfig.dbCollection);
 
       try {
         const res = await pollSingleGmailConnection(db, connection, b as Brand, tenantId, brandConfig, knownEmails, {
