@@ -3,6 +3,7 @@ import {
   getActiveConnectionByProvider,
   listAllActiveUserConnections,
   listActiveUserConnections,
+  SYNC_READ,
   getUserConnection,
   getValidCredential,
   ConnectionRevokedError,
@@ -35,7 +36,7 @@ import {
 import { mergeContactsIntoLead } from '../../lib/email-contact-merge';
 import { getAccessibleBrands, isSuperAdminEmail } from '../../lib/sso-access';
 import { isLeadRelatedMessage, type LeadMailFilter } from '../../lib/lead-mail-filter';
-import { buildLeadMailFilter, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked } from './lead-mail-filter-store';
+import { buildLeadMailFilter, collectKnownLeadEmails, isLeadMailFilterEnabled, loadCheckedHistoryAddresses, markHistoryAddressesChecked } from './lead-mail-filter-store';
 import { buildOutlookHistorySearch, pickHistoryBatch } from '../../lib/lead-mail-history';
 import {
   GMAIL_SYNC_CURSORS_COLLECTION,
@@ -558,20 +559,6 @@ export async function pollSingleOutlookConnection(
   return { ingested, skipped };
 }
 
-function parseAddressList(value: string | undefined): string[] {
-  if (!value) return [];
-  const emails: string[] = [];
-  const regex =
-    /(?:<([^\s<>@]+@[^\s<>@]+)>|([a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+))/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(value)) !== null) {
-    const addr = (match[1] || match[2] || '').trim().toLowerCase();
-    if (addr && addr.includes('@') && !emails.includes(addr)) {
-      emails.push(addr);
-    }
-  }
-  return emails;
-}
 
 // Issue 395: full mail history (any date) for one batch of registered lead
 // addresses not yet checked on this connection.
@@ -595,76 +582,6 @@ async function runOutlookHistoryBackfill(
   return res;
 }
 
-async function collectKnownBrandEmails(
-  db: Db,
-  brand: Brand,
-  tenantId: string,
-  leadsCollectionName: string
-): Promise<Set<string>> {
-  const knownEmails = new Set<string>();
-  const leadsCollection = db.collection(leadsCollectionName);
-  const leadFilter = {
-    $and: [
-      tenantFilter(tenantId) as any,
-      {
-        $or: [
-          { 'contactEmails.0': { $exists: true } },
-          { 'contacts.0': { $exists: true } },
-          { general_contact: { $exists: true, $ne: '' } },
-          { decision_maker_contact: { $exists: true, $ne: '' } },
-        ],
-      },
-    ],
-  };
-  const leadCursor = leadsCollection.find(leadFilter, {
-    projection: { contactEmails: 1, contacts: 1, general_contact: 1, decision_maker_contact: 1 },
-  });
-  const docs = await (typeof leadCursor.limit === 'function'
-    ? leadCursor.limit(20000).toArray()
-    : leadCursor.toArray()
-  ).catch(() => [] as any[]);
-
-  for (const doc of docs) {
-    if (Array.isArray(doc.contactEmails)) {
-      for (const email of doc.contactEmails) {
-        const norm = normalizeEmail(email);
-        if (norm && !isInternalOrSystemEmail(norm, { brand })) knownEmails.add(norm);
-      }
-    }
-    if (Array.isArray(doc.contacts)) {
-      for (const c of doc.contacts) {
-        if (c && c.email) {
-          const norm = normalizeEmail(c.email);
-          if (norm && !isInternalOrSystemEmail(norm, { brand })) knownEmails.add(norm);
-        }
-      }
-    }
-    for (const field of [doc.general_contact, doc.decision_maker_contact]) {
-      if (typeof field === 'string' && field.includes('@')) {
-        for (const e of parseAddressList(field)) {
-          const norm = normalizeEmail(e);
-          if (norm && !isInternalOrSystemEmail(norm, { brand })) knownEmails.add(norm);
-        }
-      }
-    }
-  }
-
-  const outreachCursor = db
-    .collection('outreach_logs')
-    .find({ brand, ...(tenantId ? { tenantId } : {}) }, { projection: { to: 1 } });
-  const outreachDocs = await (typeof outreachCursor.sort === 'function'
-    ? outreachCursor.sort({ createdAt: -1 }).limit(5000).toArray()
-    : outreachCursor.toArray()
-  ).catch(() => [] as any[]);
-  for (const o of outreachDocs) {
-    for (const e of parseAddressList(o.to)) {
-      const norm = normalizeEmail(e);
-      if (norm && !isInternalOrSystemEmail(norm, { brand })) knownEmails.add(norm);
-    }
-  }
-
-  return knownEmails;
-}
 
 async function resolveAllowedBrandsForUserConnection(
   db: Db,
@@ -699,8 +616,8 @@ export async function pollOutlookForBrand(
   if (!brandConfig) return { ingested: 0, skipped: 0, failure: 'unknown_brand' };
 
   const allBrandKeys = Object.keys(await getAllBrandConfigs());
-  const brandConn = await getActiveConnectionByProvider(db, canonicalBrand, tenantId, 'outlook');
-  const userConns = await listAllActiveUserConnections(db, 'outlook');
+  const brandConn = await getActiveConnectionByProvider(db, canonicalBrand, tenantId, 'outlook', SYNC_READ);
+  const userConns = await listAllActiveUserConnections(db, 'outlook', SYNC_READ);
 
   const connectionMap = new Map<string, IntegrationConnection>();
   if (brandConn) connectionMap.set(brandConn.id, brandConn);
@@ -714,7 +631,7 @@ export async function pollOutlookForBrand(
   const connections = Array.from(connectionMap.values());
   if (connections.length === 0) return { ingested: 0, skipped: 0 };
 
-  const knownEmails = await collectKnownBrandEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
+  const knownEmails = await collectKnownLeadEmails(db, canonicalBrand, tenantId, brandConfig.dbCollection);
   const leadMailFilter = (await isLeadMailFilterEnabled(db, canonicalBrand, tenantId))
     ? await buildLeadMailFilter(db, canonicalBrand, tenantId, brandConfig.dbCollection, knownEmails)
     : undefined;
@@ -794,7 +711,7 @@ export async function pollUserOutlook(
       if (!brandConfig) continue;
 
       const tenantId = connection.tenantId || 'default';
-      const knownEmails = await collectKnownBrandEmails(db, b as Brand, tenantId, brandConfig.dbCollection);
+      const knownEmails = await collectKnownLeadEmails(db, b as Brand, tenantId, brandConfig.dbCollection);
       const leadMailFilter = (await isLeadMailFilterEnabled(db, b, tenantId))
         ? await buildLeadMailFilter(db, b, tenantId, brandConfig.dbCollection, knownEmails)
         : undefined;

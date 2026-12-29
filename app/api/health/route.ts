@@ -30,7 +30,7 @@ async function computeLastForecastSnapshot(db: any, tenantId: string): Promise<F
   for (const brandKey of Object.keys(await getAllBrandConfigs())) {
     try {
       const doc = await db.collection(FORECAST_SNAPSHOT_COLLECTION)
-        .find({ brand: brandKey, tenantId: effectiveTenantId })
+        .find({ brand: brandKey, tenantId: effectiveTenantId }, { projection: { capturedAt: 1 } })
         .sort({ capturedAt: -1 })
         .limit(1)
         .next()

@@ -16,6 +16,8 @@ function matches(doc: any, filter: any): boolean {
   return Object.entries(filter || {}).every(([k, v]: [string, any]) => {
     if (k === '$or') return v.some((f: any) => matches(doc, f));
     if (k === '$and') return v.every((f: any) => matches(doc, f));
+    // A server-side expression (issue 424's contacts size check) counts as "may have changed".
+    if (k === '$expr') return true;
     const val = get(doc, k);
     if (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).some((o) => o.startsWith('$'))) {
       if ('$exists' in v) return v.$exists ? val !== undefined : val === undefined;

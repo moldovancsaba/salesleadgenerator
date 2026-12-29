@@ -1,5 +1,19 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.478
+
+### Mail Sync Reads Only Addresses (Issue 423)
+
+- **Changed:** the hourly Gmail and Outlook sync reads only the email address of each contact on a lead (`contacts.email`), not the whole contact (names, roles, phones, notes). Contacts are 41-62% of a lead's bytes for clients with people; their emails are about 1-2% of that. One shared `collectKnownLeadEmails()` in `app/lib/lead-mail-filter-store.ts` replaces the two identical copies in the Gmail and Outlook stores.
+- **Changed:** the sync reads mailbox connections without their stored signatures (`SYNC_READ` in `app/lib/integration-store.ts`). Signatures are most of each connection document and the sync does not use them. Every other caller still reads whole connections.
+- **Tests:** `tests/integration/mail-sync-light-reads.integration.test.ts` measures the bytes with the database's profiler. With the old reads, the test sees 574 KB sent against a 28.5 KB limit and fails.
+
+### Hourly People Pass Reads Only Changed Leads (Issue 424)
+
+- **Changed:** the hub job's people step (`lib/hub-people.ts`) no longer reads every linked lead's contacts every hour. The database stores each lead's contacts size (`hubPeopleSize.<hub>`). The next pass asks only for leads whose contacts size changed, or whose `updatedAt` is at or after the previous pass began. A full pass still runs once a day (`FULL_PEOPLE_PASS_EVERY_MS`), so a same-size edit that did not move `updatedAt` is shared at most a day later. The first pass after this release reads every lead once. `hubPeopleSize` is server-written like `hubPeopleHash` and may be left out of the whole list with `omit=hubPeopleSize`.
+- **Changed:** three hourly reads ask only for the fields they use: stale-lead automation (`_id`, `kanbanColumn`, `updatedAt`), venue offers to racket.land (`hubOrgId`, `keys`; an organisation's shared people list stays in the database), and `/api/health` (`capturedAt` of the newest forecast snapshot).
+- **Tests:** `tests/integration/hub-people-light-collect.integration.test.ts`, on a real MongoDB: a pass with no change reads no leads, a changed lead is read and shared on the next pass, and the daily full pass reads all. With the changed-only filter switched off, 3 of its 4 tests fail.
+
 ## 2.4.477
 
 ### Functions Run Next to the Database (Issue 422)

@@ -42,6 +42,7 @@ export const OMIT_FIELDS = [
   'pricingByCompany',
   'hubOrgIds',
   'hubPeopleHash',
+  'hubPeopleSize',
   'mergeKey',
   'techSignals',
   'consents',

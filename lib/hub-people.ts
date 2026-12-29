@@ -289,6 +289,30 @@ async function suppressedPeople(db: Db, brandValues: string[], people: HubPerson
 
 export type HubPeopleOptions = { collectUntil: number; distributeUntil: number; chunk?: number };
 
+/** Issue 424: how often a collect pass reads every linked lead instead of only the changed ones. */
+export const FULL_PEOPLE_PASS_EVERY_MS = 24 * 60 * 60 * 1000;
+
+type PeopleCursor = {
+  _id: string;
+  after?: unknown;
+  updatedAt?: string;
+  passStartedAt?: string | null;
+  passSince?: string | null;
+  lastPassStartedAt?: string;
+  lastFullAt?: string;
+};
+
+/**
+ * The next collect pass: full (since = null) when there was no full pass in the last day,
+ * otherwise only leads changed since the previous pass began.
+ */
+export function nextPeoplePass(saved: Partial<PeopleCursor> | null | undefined, now: number): { startedAt: string; since: string | null } {
+  const startedAt = new Date(now).toISOString();
+  const lastFull = saved?.lastFullAt ? Date.parse(saved.lastFullAt) : NaN;
+  const full = !saved?.lastPassStartedAt || Number.isNaN(lastFull) || now - lastFull >= FULL_PEOPLE_PASS_EVERY_MS;
+  return { startedAt, since: full ? null : saved!.lastPassStartedAt! };
+}
+
 /** One hourly pass over every hub: collect changed people, then distribute changed lists. */
 export async function runHubPeopleTick(
   db: Db,
@@ -314,16 +338,30 @@ export async function runHubPeopleTick(
       if (receiving.has(brand)) receivers.set(brand, c);
     }
     const hashPath = `hubPeopleHash.${hub.slug}`;
+    const sizePath = `hubPeopleSize.${hub.slug}`;
+    const sizeNow = { $bsonSize: { c: '$contacts' } };
 
-    // 1. Collect.
+    // 1. Collect. Issue 424: a pass reads only the leads whose contacts may have changed
+    // since the last pass began: the database compares the contacts' stored size (exact,
+    // whoever wrote them) and `updatedAt`; once a day a full pass reads every lead.
     for (const [brand, collName] of collections) {
       const leads = db.collection(collName);
       const cursorId = `hub-people:${hub.slug}:${brand}`;
-      const saved = await db.collection<{ _id: string; after?: unknown }>(CURSORS).findOne({ _id: cursorId });
+      const saved = await db.collection<PeopleCursor>(CURSORS).findOne({ _id: cursorId });
       let after: unknown = saved?.after ?? null;
+      const pass = after !== null
+        ? { startedAt: saved?.passStartedAt || new Date().toISOString(), since: saved?.passStartedAt ? saved.passSince ?? null : null }
+        : nextPeoplePass(saved, Date.now());
       for (;;) {
         if (Date.now() > options.collectUntil) { summary.stoppedEarly = true; break; }
         const filter: Record<string, unknown> = { [`hubOrgIds.${hub.slug}`]: { $exists: true }, 'contacts.0': { $exists: true } };
+        if (pass.since) {
+          filter.$or = [
+            { updatedAt: { $gte: pass.since } },
+            { updatedAt: { $gte: new Date(pass.since) } },
+            { $expr: { $ne: [sizeNow, `$${sizePath}`] } },
+          ];
+        }
         if (after !== null) filter._id = { $gt: after };
         const batch = await leads.find(filter, { projection: { _id: 1, contacts: 1, hubOrgIds: 1, hubPeopleHash: 1 } }).sort({ _id: 1 }).limit(chunk).toArray();
         summary.scanned += batch.length;
@@ -383,10 +421,26 @@ export async function runHubPeopleTick(
             { ordered: false }
           );
         }
+        if (batch.length > 0) {
+          // The size the next pass compares against, computed by the database itself.
+          await leads.updateMany(
+            { _id: { $in: batch.map((l: any) => l._id) }, $expr: { $ne: [sizeNow, `$${sizePath}`] } },
+            [{ $set: { [sizePath]: sizeNow } }]
+          );
+        }
         if (batch.length < chunk) { after = null; }
         else after = batch[batch.length - 1]._id;
-        await db.collection<{ _id: string; after?: unknown; updatedAt?: string }>(CURSORS).updateOne(
-          { _id: cursorId }, { $set: { after, updatedAt: new Date().toISOString() } }, { upsert: true });
+        const mark: Partial<PeopleCursor> = { after, updatedAt: new Date().toISOString() };
+        if (after === null) {
+          mark.lastPassStartedAt = pass.startedAt;
+          if (!pass.since) mark.lastFullAt = pass.startedAt;
+          mark.passStartedAt = null;
+          mark.passSince = null;
+        } else {
+          mark.passStartedAt = pass.startedAt;
+          mark.passSince = pass.since;
+        }
+        await db.collection<PeopleCursor>(CURSORS).updateOne({ _id: cursorId }, { $set: mark }, { upsert: true });
         if (after === null) break;
       }
     }

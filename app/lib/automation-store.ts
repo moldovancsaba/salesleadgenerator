@@ -146,7 +146,7 @@ export async function runStaleTickForBrand(
       ...tenantFilter(tenantId),
       kanbanColumn: { $nin: ['WON', 'LOST'] },
       updatedAt: { $lte: cutoff },
-    })
+    }, { projection: { _id: 1, kanbanColumn: 1, updatedAt: 1 } }) // issue 424: the only fields the rules read
     // Oldest-updated first, matching cadence-tick's own identical cap
     // convention (sorted by stepDueAt ascending) — without this, a plain
     // find().limit() has no guaranteed order, so a brand with more stale

@@ -110,7 +110,11 @@ export async function offerCandidatesToRacketLand(
       const open = new Map<string, any>();
       const ids = [...new Set(eligible.map((x) => String(x.lead.hubOrgIds[hub.slug])))];
       for (let i = 0; i < ids.length; i += 500) {
-        const found = await orgs.find({ hubOrgId: { $in: ids.slice(i, i + 500) }, racketLand: { $exists: false } }).toArray();
+        // Issue 424: only the two fields used here; an organisation's shared people list stays in the database.
+        const found = await orgs.find(
+          { hubOrgId: { $in: ids.slice(i, i + 500) }, racketLand: { $exists: false } },
+          { projection: { hubOrgId: 1, keys: 1 } }
+        ).toArray();
         for (const org of found) open.set(String(org.hubOrgId), org);
       }
       for (const { lead, sport } of eligible) {

@@ -209,6 +209,14 @@ export async function getConnectionById(db: Db, id: string): Promise<Integration
   return doc as unknown as IntegrationConnection | null;
 }
 
+// Issue 423: a mailbox connection stores its email signatures (HTML, text and one
+// per send-as address); they are most of the document. The hourly mail sync only
+// needs the tokens and `signatureSyncedAt`, and a signature refresh writes fresh
+// values with $set, so the sync reads connections without them.
+const WITHOUT_SIGNATURES = { signatureHtml: 0, signatureText: 0, sendAsSignatures: 0 } as const;
+export interface ConnectionReadOptions { withoutSignatures?: boolean }
+export const SYNC_READ: ConnectionReadOptions = { withoutSignatures: true };
+
 // Looks up a brand's single connection for a given provider directly by
 // its natural key, for a consuming feature that only has {brand, tenantId,
 // provider} in hand and no connectionId (e.g. issue #216's Gmail-sync
@@ -216,9 +224,12 @@ export async function getConnectionById(db: Db, id: string): Promise<Integration
 // an active connection — a revoked one is treated identically to "not
 // connected," never silently retried.
 export async function getActiveConnectionByProvider(
-  db: Db, brand: string, tenantId: string, provider: IntegrationProvider
+  db: Db, brand: string, tenantId: string, provider: IntegrationProvider, options: ConnectionReadOptions = {}
 ): Promise<IntegrationConnection | null> {
-  const doc = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne({ brand, tenantId, provider, status: { $ne: 'revoked' } });
+  const doc = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).findOne(
+    { brand, tenantId, provider, status: { $ne: 'revoked' } },
+    options.withoutSignatures ? { projection: WITHOUT_SIGNATURES } : {}
+  );
   return doc as unknown as IntegrationConnection | null;
 }
 
@@ -419,14 +430,16 @@ export async function listActiveUserConnections(
 }
 
 export async function listAllActiveUserConnections(
-  db: Db, provider?: IntegrationProvider
+  db: Db, provider?: IntegrationProvider, options: ConnectionReadOptions = {}
 ): Promise<IntegrationConnection[]> {
   const query: Record<string, any> = {
     status: 'active',
     userId: { $exists: true, $ne: null },
   };
   if (provider) query.provider = provider;
-  const docs = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION).find(query).toArray();
+  const docs = await db.collection(INTEGRATION_CONNECTIONS_COLLECTION)
+    .find(query, options.withoutSignatures ? { projection: WITHOUT_SIGNATURES } : {})
+    .toArray();
   return docs as unknown as IntegrationConnection[];
 }
 
