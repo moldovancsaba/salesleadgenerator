@@ -28,6 +28,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | [#421](https://github.com/moldovancsaba/salesleadgenerator/issues/421) | perf(db): compress the database connection | priority: p1 | Shipped in 2.4.477; closes once Atlas's bytes-out chart is compared before and after. |
 | [#423](https://github.com/moldovancsaba/salesleadgenerator/issues/423) | perf(sync): mail sync reads only addresses and connections without signatures | priority: p1 | Shipped in 2.4.478; closes once Atlas's bytes-out chart is compared before and after. |
 | [#424](https://github.com/moldovancsaba/salesleadgenerator/issues/424) | perf(hubs): hourly people pass reads only changed leads; lighter hourly reads | priority: p1 | Shipped in 2.4.478; closes once a live hub run logs a people pass that read only changed leads. |
+| [#425](https://github.com/moldovancsaba/salesleadgenerator/issues/425) | perf(api): lead revision marks and exact-id reads, so jobs read only changed leads | priority: p1 | Shipped in 2.4.479; closes once the research agent's jobs read only changed leads live. |
 
 ## Ready (unblocked, unstarted)
 

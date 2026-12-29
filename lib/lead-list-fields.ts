@@ -29,7 +29,32 @@ export const LIST_FIELDS = [
   'notes',
   'ice',
   'contactCount',
+  'revision',
 ] as const;
+
+// Issue 425: `revision`, a mark of the stored document computed by the database
+// (the hash a hashed index uses, over the whole document). It changes whenever
+// any field of the document changes, whether or not the writer moved
+// `updatedAt`, so a reader that keeps a copy of whole leads can ask for the
+// marks and read again only the leads whose mark changed.
+export const REVISION = { $toString: { $toHashedIndexKey: '$$ROOT' } };
+
+// Issue 425: `GET /api/leads?ids=a,b` returns exactly these leads (at most
+// MAX_LEAD_IDS per request), for a reader that knows which leads changed.
+export const MAX_LEAD_IDS = 200;
+
+export type ParsedLeadIds = { ids: string[] } | { error: string } | null;
+
+/** null when the parameter is absent. Ids are MongoDB object ids (24 hex digits). */
+export function parseLeadIds(raw: string | null): ParsedLeadIds {
+  if (raw === null) return null;
+  const ids = Array.from(new Set(raw.split(',').map((s) => s.trim()).filter(Boolean)));
+  if (ids.length === 0) return { error: 'ids is empty' };
+  if (ids.length > MAX_LEAD_IDS) return { error: `ids holds ${ids.length}; at most ${MAX_LEAD_IDS} per request` };
+  const bad = ids.find((id) => !/^[0-9a-f]{24}$/i.test(id));
+  if (bad !== undefined) return { error: `id "${bad.slice(0, 64)}" is not a lead id` };
+  return { ids };
+}
 
 // Issue 420: `GET /api/leads?omit=...` returns whole leads without these fields.
 // Each is computed or kept by the application itself (scores, ticket size,
@@ -93,7 +118,7 @@ export function parseLeadListFields(raw: string | null): ParsedListFields {
 export function listProjection(fields: readonly ListField[]): Record<string, unknown> {
   const projection: Record<string, unknown> = { _id: 1, fingerprint: 1, createdAt: 1 };
   for (const f of fields) {
-    projection[f] = f === 'contactCount' ? CONTACT_COUNT : 1;
+    projection[f] = f === 'contactCount' ? CONTACT_COUNT : f === 'revision' ? REVISION : 1;
   }
   return projection;
 }

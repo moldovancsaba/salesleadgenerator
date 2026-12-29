@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.479
+
+### Lead Revision Marks and Exact-Id Reads (Issue 425)
+
+- **New:** `revision` in the light list (`GET /api/leads?fields=revision`). This is a mark of each stored lead, computed by the database: the hash a hashed index uses, over the whole document. It changes whenever any field of the lead changes, even when the writer did not move `updatedAt` and the lead keeps its size.
+- **New:** `ids=` (`GET /api/leads?ids=a,b`) returns exactly these leads of the client, at most 200 per request. It works with `omit=` or `fields=`. With `ids`, leads come back as stored: not folded by fingerprint and not paged. A lead that is gone is simply absent. Empty or malformed ids, more than 200, or `ids` with `cursor` answer 400.
+- **Why:** the research agent's jobs read each client's whole lead list on every run, most of the database's daily bytes out. With these two, a job that keeps a copy of whole leads asks for the marks (about 100 bytes a lead) and reads again only the leads that changed.
+- **Tests:** `tests/integration/lead-list-ids-revision.integration.test.ts` runs on a real server. If the mark is replaced by `updatedAt`, a same-size change goes unseen and the test fails. Without the id filter, the test fails too.
+
 ## 2.4.478
 
 ### Mail Sync Reads Only Addresses (Issue 423)

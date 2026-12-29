@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  LIST_FIELDS, OMIT_FIELDS, CONTACT_COUNT, parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection,
+  LIST_FIELDS, OMIT_FIELDS, CONTACT_COUNT, REVISION, MAX_LEAD_IDS, parseLeadIds, parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection,
 } from '@/lib/lead-list-fields';
 
 // Issue 418: the light lead list for readers that need only a few fields.
@@ -79,5 +79,35 @@ describe('light list board column', () => {
     expect(pickListed(doc('NOT_A_COLUMN'), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'DISCOVERED' });
     expect(pickListed(doc(undefined), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'DISCOVERED' });
     expect(pickListed(doc(7), ['kanbanColumn'])).toEqual({ _id: 'x', kanbanColumn: 'DISCOVERED' });
+  });
+});
+
+// Issue 425: a revision mark per lead, and exactly the leads asked for.
+describe('lead revision and ids', () => {
+  it('computes the revision in the database over the whole stored lead', () => {
+    expect(listProjection(['revision'])).toEqual({ _id: 1, fingerprint: 1, createdAt: 1, revision: REVISION });
+    expect(REVISION).toEqual({ $toString: { $toHashedIndexKey: '$$ROOT' } });
+  });
+
+  it('is off when ids is absent', () => {
+    expect(parseLeadIds(null)).toBeNull();
+  });
+
+  it('reads lead ids, trimming and dropping repeats', () => {
+    const a = 'a'.repeat(24);
+    const b = '0123456789abcdefABCDEF01';
+    expect(parseLeadIds(` ${a},${b} ,${a}`)).toEqual({ ids: [a, b] });
+  });
+
+  it('refuses an empty list, a value that is not a lead id, and more than the limit', () => {
+    expect(parseLeadIds(' , ')).toEqual({ error: 'ids is empty' });
+    for (const bad of ['abc', '{"$ne":null}', 'g'.repeat(24), 'a'.repeat(25)]) {
+      const r = parseLeadIds(`${'a'.repeat(24)},${bad}`);
+      expect(r && 'error' in r ? r.error : '').toContain('is not a lead id');
+    }
+    const many = Array.from({ length: MAX_LEAD_IDS + 1 }, (_, i) => i.toString(16).padStart(24, '0')).join(',');
+    expect(parseLeadIds(many)).toEqual({ error: `ids holds ${MAX_LEAD_IDS + 1}; at most ${MAX_LEAD_IDS} per request` });
+    const exactly = Array.from({ length: MAX_LEAD_IDS }, (_, i) => i.toString(16).padStart(24, '0')).join(',');
+    expect(parseLeadIds(exactly)).toEqual({ ids: exactly.split(',') });
   });
 });

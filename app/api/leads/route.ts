@@ -22,7 +22,7 @@ import { computeTicketSizeForLead } from '../../lib/ticket-size-store'
 import { escapeRegExp } from '../../lib/search/tagged-content-filter'
 import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
-import { parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection } from '../../../lib/lead-list-fields'
+import { parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection, parseLeadIds } from '../../../lib/lead-list-fields'
 import {
   detectWorkspaceSelfLead,
   escapeRegexLiteral,
@@ -118,6 +118,15 @@ export async function GET(request: NextRequest) {
     if (fields && listOmit) {
       return NextResponse.json({ error: 'fields and omit cannot be combined' }, { status: 400 })
     }
+    // Issue 425 — optional: exactly these leads, each as stored, not folded by
+    // fingerprint (the caller asked for these records).
+    const leadIds = parseLeadIds(searchParams.get('ids'))
+    if (leadIds && 'error' in leadIds) {
+      return NextResponse.json({ error: leadIds.error }, { status: 400 })
+    }
+    if (leadIds && cursor !== undefined) {
+      return NextResponse.json({ error: 'ids and cursor cannot be combined' }, { status: 400 })
+    }
     const findOptions = fields
       ? { projection: listProjection(fields) }
       : listOmit ? { projection: omitProjection(listOmit.omit) } : {}
@@ -139,6 +148,10 @@ export async function GET(request: NextRequest) {
     if (industry) baseFilter.industry = { $regex: escapeRegExp(industry), $options: 'i' }
     if (kanbanColumn) baseFilter.kanbanColumn = kanbanColumn
     if (tags && tags.length > 0) baseFilter.tags = { $in: tags }
+    if (leadIds) {
+      const { ObjectId } = await import('mongodb')
+      baseFilter._id = { $in: leadIds.ids.map((id) => new ObjectId(id)) }
+    }
 
     // Lead ownership — 'me' needs the caller's verified ssoUserId, resolved
     // here (not trusted from the query string). '' is a safe no-match
@@ -214,6 +227,11 @@ export async function GET(request: NextRequest) {
       hasMore = rawLeads.length >= limit
       const last = rawLeads[rawLeads.length - 1]
       nextCursor = hasMore && last ? `${new Date(last.createdAt).getTime()}|${last._id.toString()}` : undefined
+    } else if (leadIds) {
+      rawLeads = await db.collection(config.dbCollection)
+        .find(filter, findOptions)
+        .sort({ kanbanColumn: 1, sortOrder: 1, createdAt: -1 })
+        .toArray()
     } else {
       rawLeads = await db.collection(config.dbCollection)
         .find(filter, findOptions)
@@ -233,7 +251,7 @@ export async function GET(request: NextRequest) {
         byFingerprint.set(fp, lead)
       }
     }
-    const dedupedLeads = Array.from(byFingerprint.values())
+    const dedupedLeads = leadIds ? rawLeads : Array.from(byFingerprint.values())
       .sort((a, b) => {
         const ac = a.createdAt ? new Date(a.createdAt).getTime() : 0
         const bc = b.createdAt ? new Date(b.createdAt).getTime() : 0
