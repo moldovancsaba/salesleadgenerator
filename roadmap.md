@@ -26,7 +26,6 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | [#417](https://github.com/moldovancsaba/salesleadgenerator/issues/417) | fix(quotes): quote PDFs fail in production — pdfkit standard fonts missing from the function bundle | priority: p1 | Shipped in 2.4.470 (`next.config.js` tracing includes); closes once production logs show no pdfkit `MODULE_NOT_FOUND` on the quote routes. |
 | [#420](https://github.com/moldovancsaba/salesleadgenerator/issues/420) | feat(api): lead list contact count, more light fields, and omit for application-kept fields | priority: p1 | Shipped in 2.4.473–2.4.476; closes once the research agent's report, proposal and content jobs read the lighter lists in production. |
 | [#421](https://github.com/moldovancsaba/salesleadgenerator/issues/421) | perf(db): compress the database connection | priority: p1 | Shipped in 2.4.477; closes once Atlas's bytes-out chart is compared before and after. |
-| [#422](https://github.com/moldovancsaba/salesleadgenerator/issues/422) | perf(ops): run functions in Frankfurt, next to the database | priority: p1 | Shipped in 2.4.477; closes once the runtime logs show fra1 and health latency drops. |
 | [#423](https://github.com/moldovancsaba/salesleadgenerator/issues/423) | perf(sync): mail sync reads only addresses and connections without signatures | priority: p1 | Shipped in 2.4.478; closes once Atlas's bytes-out chart is compared before and after. |
 | [#424](https://github.com/moldovancsaba/salesleadgenerator/issues/424) | perf(hubs): hourly people pass reads only changed leads; lighter hourly reads | priority: p1 | Shipped in 2.4.478; closes once a live hub run logs a people pass that read only changed leads. |
 
@@ -53,6 +52,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Resolution |
 |---|---|---|
+| [#422](https://github.com/moldovancsaba/salesleadgenerator/issues/422) | perf(ops): run functions in Frankfurt, next to the database | Shipped in 2.4.477; closed 2026-12-29: health `dbLatencyMs` 3–7 ms (was 93–603), hourly mail sync 116 s for 6 of 6 brands (was 232 s for 3). |
 | [#419](https://github.com/moldovancsaba/salesleadgenerator/issues/419) | fix(sync): hourly Gmail sync stops at its own time limit, new mail first, history pulls resume | Shipped in 2.4.472; closed 2026-12-29 after the 20:05 UTC run stopped at 232 s with no failures (3 brands reached, the rest go first next hour). Per-brand slowness is left to the database work in #421/#422. |
 | [#418](https://github.com/moldovancsaba/salesleadgenerator/issues/418) | feat(api): light lead list — GET /api/leads?fields= returns only the named fields | Shipped in 2.4.471; the research agent's discovery reads its known leads with `fields=entity_name,url` since 2026-12-29 18:50 UTC (seyu: 918 leads, run ok at 18:53 UTC). |
 | [#416](https://github.com/moldovancsaba/salesleadgenerator/issues/416) | feat(hubs): one sharing table (clients × what they share) | Shipped in 2.4.463–464; checked at 375 px and desktop. |
