@@ -526,48 +526,52 @@ export function LeadCard({
         {/* Semantic Stage Decisions: Accept / Decline in Review columns, or Quick Email in active pipeline */}
         {isReviewColumn && onAction ? (
           <Group gap={6} grow wrap="nowrap" pt={1}>
-            <Button
-              size="compact-xs"
-              color="teal"
-              variant="light"
-              className="card-action-accept"
-              leftSection={<IconCheck size={12} />}
-              loading={actionRunning}
-              onClick={async (e) => {
-                e.stopPropagation();
-                try {
-                  setActionRunning(true);
-                  await onAction(lead._id, 'ACCEPT');
-                } catch {
-                  // notification handled upstream
-                } finally {
-                  setActionRunning(false);
-                }
-              }}
-            >
-              Accept
-            </Button>
-            <Button
-              size="compact-xs"
-              color="red"
-              variant="subtle"
-              className="card-action-decline"
-              leftSection={<IconX size={12} />}
-              loading={actionRunning}
-              onClick={async (e) => {
-                e.stopPropagation();
-                try {
-                  setActionRunning(true);
-                  await onAction(lead._id, 'DECLINE');
-                } catch {
-                  // notification handled upstream
-                } finally {
-                  setActionRunning(false);
-                }
-              }}
-            >
-              Decline
-            </Button>
+            <Tooltip label="Approve this lead and move it to Qualified" withArrow openDelay={300}>
+              <Button
+                size="compact-xs"
+                color="teal"
+                variant="light"
+                className="card-action-accept"
+                leftSection={<IconCheck size={12} />}
+                loading={actionRunning}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  try {
+                    setActionRunning(true);
+                    await onAction(lead._id, 'ACCEPT');
+                  } catch {
+                    // notification handled upstream
+                  } finally {
+                    setActionRunning(false);
+                  }
+                }}
+              >
+                Accept
+              </Button>
+            </Tooltip>
+            <Tooltip label="Reject this lead and move it to Lost" withArrow openDelay={300}>
+              <Button
+                size="compact-xs"
+                color="red"
+                variant="subtle"
+                className="card-action-decline"
+                leftSection={<IconX size={12} />}
+                loading={actionRunning}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  try {
+                    setActionRunning(true);
+                    await onAction(lead._id, 'DECLINE');
+                  } catch {
+                    // notification handled upstream
+                  } finally {
+                    setActionRunning(false);
+                  }
+                }}
+              >
+                Decline
+              </Button>
+            </Tooltip>
           </Group>
         ) : !isTerminalColumn && primaryEmail ? (
           <Box pt={1}>

@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.480
+
+### Fix: Accept Button Moves Leads To Qualified + English-Only Enrichment Rules
+
+- **Root cause (`app/lib/lead-actions.ts`):** `DECLINE` updated both `status` (`'lost'`) and `kanbanColumn` (`'LOST'`), whereas `ACCEPT` only updated `status` (`'qualified'`) and counters—leaving accepted `DISCOVERED` / `BACKLOG` cards sitting in place with no visible change.
+- **Fix (`app/lib/lead-actions.ts`, `lib/bulk-undo.ts`, `app/kanban.tsx`, `app/card.tsx`, `app/sales/[brand]/sales-page-client.tsx`):** `ACCEPT` now moves `DISCOVERED` / `BACKLOG` leads to `QUALIFIED` (with a 24-hour manual override cooldown so auto-classification doesn't bounce them back), bulk undo snapshots/restores `kanbanColumn` and reloads `QUALIFIED`, card buttons show clear tooltips (`"Approve this lead and move it to Qualified"` / `"Reject this lead and move it to Lost"`), and toast notifications confirm both actions.
+- **English-only rules (`lib/seyu-sales-profile.ts`, `lib/english-check.ts`):** added mandatory English-only output rules to the discovery/enrichment prompt templates (translate Bosnian/Slovak/other source text into English, keeping only proper nouns) and added pure `looksNonEnglish()` heuristic helper + unit tests. Automatic translation of already-stored non-English leads requires configuring a translation/LLM API key (none is currently set in `.env.example`).
+
 ## 2.4.479
 
 ### Lead Revision Marks and Exact-Id Reads (Issue 425)

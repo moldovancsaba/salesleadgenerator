@@ -3,7 +3,7 @@ import { fieldsWrittenBy, inverseCounterDelta, pick, deepEqual } from '../../lib
 
 describe('fieldsWrittenBy', () => {
   it('returns the fixed field set for ACCEPT/DECLINE/PIN/ASSIGN', () => {
-    expect(fieldsWrittenBy('ACCEPT')).toEqual(['status']);
+    expect(fieldsWrittenBy('ACCEPT')).toEqual(['status', 'kanbanColumn']);
     expect(fieldsWrittenBy('DECLINE')).toEqual(['status', 'kanbanColumn', 'declineReason']);
     expect(fieldsWrittenBy('PIN')).toEqual(['kanbanColumn']);
     expect(fieldsWrittenBy('ASSIGN')).toEqual(['assignedTo', 'assignedToEmail']);

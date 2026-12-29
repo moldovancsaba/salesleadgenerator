@@ -33,7 +33,7 @@ export type BulkAction = 'ACCEPT' | 'DECLINE' | 'PIN' | 'FIELD_EDIT' | 'ASSIGN'
 // cadence template that was since deleted/disabled, an invariant this
 // design has no way to re-validate on restore, so undo never attempts it.
 const WRITTEN_FIELDS_BY_ACTION: Record<Exclude<BulkAction, 'FIELD_EDIT'>, string[]> = {
-  ACCEPT: ['status'],
+  ACCEPT: ['status', 'kanbanColumn'],
   DECLINE: ['status', 'kanbanColumn', 'declineReason'],
   PIN: ['kanbanColumn'],
   ASSIGN: ['assignedTo', 'assignedToEmail'],

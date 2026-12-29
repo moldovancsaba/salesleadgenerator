@@ -112,12 +112,13 @@ describe('PATCH /api/leads — COLUMN_MOVE (issue 91)', () => {
 });
 
 describe('PATCH /api/leads — ACCEPT/DECLINE (issue 90/91 investigation)', () => {
-  it('ACCEPT sets status=qualified and increments acceptanceCount/feedbackScore', async () => {
+  it('ACCEPT sets status=qualified, moves DISCOVERED lead to QUALIFIED, and increments acceptanceCount/feedbackScore', async () => {
     const id = await seedLead('Accept Me Co');
     const res = await PATCH(patchReq(id, { action: 'ACCEPT', annotation: 'Accepted' }));
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.lead.status).toBe('qualified');
+    expect(body.lead.kanbanColumn).toBe('QUALIFIED');
     expect(body.lead.acceptanceCount).toBe(1);
     expect(body.lead.feedbackScore).toBe(1);
   });

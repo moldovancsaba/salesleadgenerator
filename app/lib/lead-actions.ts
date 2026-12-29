@@ -291,9 +291,19 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
   }
 
   if (action === 'ACCEPT') {
+    const currentCol = String(existing.kanbanColumn || 'DISCOVERED').toUpperCase()
     updateData.status = 'qualified'
     incData.acceptanceCount = 1
     incData.feedbackScore = 1
+    if (currentCol === 'DISCOVERED' || currentCol === 'BACKLOG') {
+      const now = new Date()
+      updateData.kanbanColumn = 'QUALIFIED'
+      updateData.manualLaneOverrideAt = now
+      updateData.manualLaneCooldownUntil = new Date(now.getTime() + 24 * 60 * 60 * 1000)
+      updateData.manualLaneFloorColumn = 'QUALIFIED'
+      updateData.manualLaneOverrideBy = actorEmail || actorId || 'webapp-user'
+      outcomeValue = 'Accepted — moved to QUALIFIED'
+    }
   }
 
   if (action === 'DECLINE') {

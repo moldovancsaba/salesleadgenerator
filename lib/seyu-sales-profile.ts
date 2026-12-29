@@ -150,6 +150,7 @@ export const SEYU_DISCOVERY_PROMPT = [
   '- Verify official organization website (`url`), 2-letter ISO `country`, and concrete commercial/venue signals.',
   '- Extract only named contacts actually evidenced on official pages.',
   '- Write a factual, plain-language `value_proposition` and grounded `pro_for_organization` / `con_for_organization` arrays.',
+  '- **Language rule (mandatory):** Write ALL descriptive fields (`value_proposition`, `pro_for_organization`, `con_for_organization`, `notes`, `sport_or_sector`, `industry`, `level_league`, `contacts[].title`, `contacts[].role`) strictly in English. If a source page is in another language (e.g. Bosnian, Slovak, Hungarian, German), translate the meaning into English and keep only proper nouns (organization, person, and city names) in their original form.',
 ].join('\n');
 
 export const SEYU_ENRICHMENT_PROMPT = [
@@ -164,6 +165,7 @@ export const SEYU_ENRICHMENT_PROMPT = [
   '   - `value_proposition`: One plain, factual sentence describing the organization and its commercial/sponsorship or live-event profile (no hype words).',
   '   - `pro_for_organization`: Array of concrete commercial fit signals (e.g., active corporate sponsor portfolio, modern LED stadium bowl, multi-venue tournament calendar, B2C fan acquisition focus).',
   '   - `con_for_organization`: Array of concrete commercial risks (e.g., small venue capacity without LED screens, locked multi-year exclusive agency structure, seasonal off-peak window).',
+  '4. **Language Rule (Mandatory):** Always write ALL descriptive fields (`value_proposition`, `pro_for_organization`, `con_for_organization`, `notes`, `sport_or_sector`, `industry`, `level_league`, `contacts[].title`, `contacts[].role`) strictly in English. Translate non-English source content (e.g. Bosnian, Slovak, Hungarian, German) into plain English; keep only proper nouns unchanged.',
 ].join('\n');
 
 export interface SeyuBattlecardSeed {

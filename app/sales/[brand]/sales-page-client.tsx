@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Group, Text, Paper, Loader, Box, TextInput, UnstyledButton, ActionIcon, Tooltip, Select, SegmentedControl, Title, Button, Stack } from '@mantine/core';
+import { showNotification } from '@mantine/notifications';
 import { IconChecklist, IconX, IconPlus, IconSearch, IconSettings, IconDownload, IconUpload, IconLayoutKanban, IconTable, IconChartBar } from '@tabler/icons-react';
 import { useCommandLauncher, CountBadge, LabelTag } from '@sovereignsquad/gds-core/client';
 import type { CommandDef } from '@sovereignsquad/gds-core/client';
@@ -232,6 +233,14 @@ export function SalesPageClient({ brand, currency }: Props) {
       setTableLeads((prev) => prev.map((l) => (l._id === leadId ? { ...l, ...lead } : l)))
       if (action === 'ACCEPT' || action === 'DECLINE') {
         setSelectedLead(null);
+        showNotification({
+          message:
+            action === 'ACCEPT'
+              ? `Accepted${lead?.entity_name ? ` ${lead.entity_name}` : ''} — moved to ${lead?.kanbanColumn || 'QUALIFIED'}.`
+              : `Declined${lead?.entity_name ? ` ${lead.entity_name}` : ''} — moved to LOST.`,
+          color: action === 'ACCEPT' ? 'teal' : 'gray',
+          autoClose: 4000,
+        });
       } else {
         setSelectedLead((prev) => (prev && prev._id === leadId ? { ...prev, ...lead } : (lead || null)));
       }

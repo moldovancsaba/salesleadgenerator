@@ -1323,6 +1323,7 @@ export function KanbanBoard({ brand, tenantId = 'default', onOpenLead, forecast,
       })
 
       await loadColumn(undoInfo.sourceColumn)
+      if (undoInfo.action === 'ACCEPT') await loadColumn('QUALIFIED')
       if (undoInfo.action === 'DECLINE') await loadColumn('LOST')
       if (undoInfo.action === 'PIN') await loadColumn('ENGAGED')
       setUndoInfo(null)
