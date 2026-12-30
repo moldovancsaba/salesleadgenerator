@@ -1,5 +1,12 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.485
+
+### The Forecast Reads Its Leads Once (Issue 427)
+
+- **Performance (`app/lib/forecast-lead-summary.ts`, `app/lib/forecast.ts`, `lib/forecast-category.ts`):** the board totals and the forecast came from up to eight queries, one of which sent a row for every lead (12 s for the largest client). One query now reads each lead once in the database and answers with counts, sums and the 25 largest deals of each group, so the answer does not grow with the client. The numbers are unchanged.
+- **Rollback:** revert this release.
+
 ## 2.4.484
 
 ### The Forecast Page Shows the Real Pipeline Again (Issue 427)

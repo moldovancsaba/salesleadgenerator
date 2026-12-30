@@ -126,6 +126,33 @@ export type PerLeadCategoryInput = {
   forecastCategoryOverriddenBy?: string | null
 }
 
+/** Leads of one stage and category, already counted and summed by the database (issue #427). */
+export type ForecastStageGroup = {
+  kanbanColumn?: string | null
+  forecastCategory?: string | null
+  overridden: boolean
+  leads: number
+  /** Leads with a value above zero. */
+  valued: number
+  value: number
+  participants: number
+  /** The largest leads of the group, largest first. */
+  top: Array<{ id: string; name?: string; value: number }>
+}
+
+/** The most deals a category shows, so the most a group has to bring along. */
+export const CATEGORY_DEALS_LIMIT = 25
+
+function asGroup(input: PerLeadCategoryInput | ForecastStageGroup): ForecastStageGroup {
+  if ('top' in input) return input
+  const value = input.value || 0
+  return {
+    kanbanColumn: input.kanbanColumn, forecastCategory: input.forecastCategory,
+    overridden: Boolean(input.forecastCategoryOverriddenBy), leads: 1, valued: value > 0 ? 1 : 0, value, participants: 0,
+    top: [{ id: input._id ? String(input._id) : (input.id || ''), name: input.entity_name || input.name, value }],
+  }
+}
+
 // Additive companion to the existing per-stage totalWeightedRevenue —
 // never replaces it. `closed` is deliberately NOT a flat weight: a lead
 // whose effective category is 'closed' gets WON's full value or LOST's
@@ -137,7 +164,7 @@ export type PerLeadCategoryInput = {
 // single number applies to that bucket. Omitted leads contribute 0 to
 // total weighted revenue (omitted weight defaults to 0).
 export function computeCategoryForecast(
-  perLeadDocs: PerLeadCategoryInput[],
+  leads: Array<PerLeadCategoryInput | ForecastStageGroup>,
   categoryWeights: Record<ForecastCategory, number>,
   stageWeightsUsed: Record<string, number>
 ): CategoryForecastResult {
@@ -150,40 +177,38 @@ export function computeCategoryForecast(
   }
 
   let total = 0
-  for (const doc of perLeadDocs) {
-    const category = effectiveForecastCategory(doc)
-    const value = doc.value || 0
+  for (const group of leads.map(asGroup)) {
+    const category = effectiveForecastCategory({ ...group, forecastCategoryOverriddenBy: group.overridden ? 'rep' : null })
     let weight: number
     if (category === 'closed') {
-      const col = doc.kanbanColumn || ''
+      const col = group.kanbanColumn || ''
       weight = col === 'WON' ? 1 : col === 'LOST' ? 0 : (stageWeightsUsed[col] ?? 0)
     } else {
       weight = categoryWeights[category] ?? 0
     }
-    const weightedValue = value * weight
-    byCategory[category].leads += 1
-    byCategory[category].rawRevenue += value
-    byCategory[category].weightedRevenue += weightedValue
-    total += weightedValue
+    byCategory[category].leads += group.leads
+    byCategory[category].rawRevenue += group.value
+    byCategory[category].weightedRevenue += group.value * weight
+    total += group.value * weight
 
-    const leadId = doc._id ? String(doc._id) : (doc.id || '')
-    const leadName = doc.entity_name || doc.name || 'Untitled'
-    byCategory[category].deals!.push({
-      id: leadId,
-      name: leadName,
-      value: Math.round(value),
-      weightedValue: Math.round(weightedValue),
-      stage: doc.kanbanColumn || 'UNKNOWN',
-      overridden: Boolean(doc.forecastCategoryOverriddenBy),
-    })
+    for (const lead of group.top) {
+      byCategory[category].deals!.push({
+        id: lead.id,
+        name: lead.name || 'Untitled',
+        value: Math.round(lead.value),
+        weightedValue: Math.round(lead.value * weight),
+        stage: group.kanbanColumn || 'UNKNOWN',
+        overridden: group.overridden,
+      })
+    }
   }
 
   for (const cat of FORECAST_CATEGORIES) {
     byCategory[cat].weightedRevenue = Math.round(byCategory[cat].weightedRevenue)
     byCategory[cat].rawRevenue = Math.round(byCategory[cat].rawRevenue)
     byCategory[cat].deals!.sort((a, b) => b.value - a.value || b.weightedValue - a.weightedValue)
-    if (byCategory[cat].deals!.length > 25) {
-      byCategory[cat].deals = byCategory[cat].deals!.slice(0, 25)
+    if (byCategory[cat].deals!.length > CATEGORY_DEALS_LIMIT) {
+      byCategory[cat].deals = byCategory[cat].deals!.slice(0, CATEGORY_DEALS_LIMIT)
     }
   }
 

@@ -1,17 +1,17 @@
-import type { Db, Collection } from 'mongodb'
+import type { Db } from 'mongodb'
 import { getBrandConfig } from './brand'
 import type { CurrencyCode } from './brand'
 import type { Brand } from './brand'
 import { getPipelineWeights } from '../../lib/pipeline-weights'
-import { tenantFilter } from '../../lib/tenant'
 import { computeConcentration, getConcentrationRiskSettings } from '../../lib/forecast-concentration'
 import type { LeadValue, ConcentrationRiskSettings } from '../../lib/forecast-concentration'
 import { computeCoverage } from '../../lib/pipeline-coverage'
 import type { RevenueTargetInput } from '../../lib/pipeline-coverage'
 import { getForecastCalibrationSettings, mergeCalibratedWeights } from '../../lib/win-rate-calibration'
 import { getCachedWinRates } from './win-rate-store'
-import { getForecastCategoryWeights, computeCategoryForecast } from '../../lib/forecast-category'
-import type { ForecastCategory } from '../../lib/forecast-category'
+import { CATEGORY_DEALS_LIMIT, getForecastCategoryWeights, computeCategoryForecast } from '../../lib/forecast-category'
+import type { ForecastCategory, ForecastStageGroup } from '../../lib/forecast-category'
+import { readForecastLeadSummary, type ForecastLeadSummary } from './forecast-lead-summary'
 
 // Coverage is looked up under the exact same {brand, tenantId} key
 // app/api/sales-settings/[brand]/route.ts's own GET/PUT already use — not
@@ -30,56 +30,48 @@ async function fetchRevenueTarget(db: Db, brand: string, tenantId: string): Prom
 
 const PIPELINE_COLUMNS = ['DISCOVERED', 'QUALIFIED', 'ENGAGED', 'PROPOSAL', 'WON', 'LOST']
 
-type PerLeadValueDoc = {
-  _id: any
-  entity_name?: string
-  kanbanColumn?: string
-  value?: number
-  forecastCategory?: string | null
-  forecastCategoryOverriddenBy?: string | null
+type ColumnTotals = { leads: number; valued: number; participants: number; revenue: number }
+
+function totalsByColumn(groups: ForecastStageGroup[]): Record<string, ColumnTotals> {
+  const byColumn: Record<string, ColumnTotals> = {}
+  for (const group of groups) {
+    const column = (byColumn[group.kanbanColumn || 'UNKNOWN'] ??= { leads: 0, valued: 0, participants: 0, revenue: 0 })
+    column.leads += group.leads
+    column.valued += group.valued
+    column.participants += group.participants
+    column.revenue += group.value
+  }
+  return byColumn
 }
 
 // Attaches per-column concentrationRisk (raw basis) to each pipeline[col]
 // entry, and returns the brand-level concentrationRisk (weighted basis —
 // rawValue * that column's own close probability, since a large deal in
 // DISCOVERED contributes far less real risk than the same value in WON).
-// A lead with $topN (MongoDB >=5.2) would fetch this more cheaply server-side,
-// but that server-version support can't be verified against a live cluster
-// from this sandbox — this fetches every positive-value lead's own value
-// instead and ranks/slices in plain JS, which works on any Mongo version and
-// avoids depending on an unverifiable capability (issue #59).
+// Each group brings its largest leads, which is all a top-N share needs.
 function attachConcentrationRisk(
-  perLeadDocs: PerLeadValueDoc[],
+  groups: ForecastStageGroup[],
+  byColumn: Record<string, ColumnTotals>,
   pipeline: Record<string, any>,
   totalWeighted: number,
   weightsUsed: Record<string, number>,
   settings: ConcentrationRiskSettings
 ): ReturnType<typeof computeConcentration> {
-  const leadValuesByColumn: Record<string, LeadValue[]> = {}
-  for (const doc of perLeadDocs) {
-    const col = doc.kanbanColumn || 'UNKNOWN'
-    const lv: LeadValue = { leadId: doc._id.toString(), entityName: doc.entity_name || 'Unknown', value: doc.value || 0 }
-    ;(leadValuesByColumn[col] ??= []).push(lv)
+  const largest: Record<string, LeadValue[]> = {}
+  for (const group of groups) {
+    const values = group.top.map((lead) => ({ leadId: lead.id, entityName: lead.name || 'Unknown', value: lead.value }))
+    ;(largest[group.kanbanColumn || 'UNKNOWN'] ??= []).push(...values)
   }
 
   for (const col of PIPELINE_COLUMNS) {
-    const values = leadValuesByColumn[col] || []
-    const positiveCount = values.filter((v) => v.value > 0).length
-    const rawRevenue = pipeline[col]?.rawRevenue ?? 0
-    if (pipeline[col]) {
-      pipeline[col].concentrationRisk = computeConcentration(values, rawRevenue, positiveCount, settings.threshold, settings.topN)
-    }
+    pipeline[col].concentrationRisk = computeConcentration(
+      largest[col] || [], pipeline[col].rawRevenue, byColumn[col]?.valued ?? 0, settings.threshold, settings.topN
+    )
   }
 
-  const weightedValues: LeadValue[] = []
-  for (const [col, values] of Object.entries(leadValuesByColumn)) {
-    const weight = weightsUsed[col] ?? 0
-    for (const v of values) {
-      weightedValues.push({ ...v, value: v.value * weight })
-    }
-  }
-  const weightedPositiveCount = weightedValues.filter((v) => v.value > 0).length
-  return computeConcentration(weightedValues, totalWeighted, weightedPositiveCount, settings.threshold, settings.topN)
+  const weighted = Object.entries(largest).flatMap(([col, values]) => values.map((v) => ({ ...v, value: v.value * (weightsUsed[col] ?? 0) })))
+  const weightedCount = Object.entries(byColumn).reduce((sum, [col, column]) => sum + ((weightsUsed[col] ?? 0) > 0 ? column.valued : 0), 0)
+  return computeConcentration(weighted, totalWeighted, weightedCount, settings.threshold, settings.topN)
 }
 
 // Extracted from app/api/boards/[brand]/route.ts (issue #57) so the live
@@ -107,39 +99,22 @@ export type ForecastComputation = {
 // parity with CogMap's output contract; it's simply always 0 for DVSC leads
 // (no participant concept in a sponsorship deal), an honest empty value, not
 // a fabricated one.
-async function computeDealSizeBandForecast(
-  db: Db,
-  collection: Collection,
-  brand: Brand,
-  tenantId: string,
-  revenueFilter: Record<string, any>,
+function computeDealSizeBandForecast(
+  summary: ForecastLeadSummary,
+  worked: ForecastStageGroup[],
+  revenueTarget: RevenueTargetInput | null,
+  concentrationSettings: ConcentrationRiskSettings,
   weightsUsed: Record<string, number>,
   probabilitySources: Record<string, string>,
   calibrationInfo: { mode: string; lastComputedAt: string | null },
-  revenueExpr: Record<string, any>,
   currency: CurrencyCode,
   categoryWeights: Record<ForecastCategory, number>
-): Promise<Record<string, any>> {
-  const pipelineForecast = await collection.aggregate([
-    { $match: revenueFilter },
-    {
-      $group: {
-        _id: '$kanbanColumn',
-        leads: { $sum: 1 },
-        participants: { $sum: { $ifNull: ['$estimated_participants', 0] } },
-        revenue: { $sum: revenueExpr },
-      },
-    },
-  ]).toArray()
-
-  const rawByColumn: Record<string, any> = {}
-  for (const item of pipelineForecast) {
-    rawByColumn[(item._id || 'UNKNOWN') as string] = item
-  }
+): Record<string, any> {
+  const byColumn = totalsByColumn(worked)
 
   const pipeline: Record<string, any> = {}
   for (const col of PIPELINE_COLUMNS) {
-    const item = rawByColumn[col] || { leads: 0, participants: 0, revenue: 0 }
+    const item = byColumn[col] || { leads: 0, participants: 0, revenue: 0 }
     const rate = weightsUsed[col] ?? 0
     pipeline[col] = {
       leads: item.leads,
@@ -154,38 +129,9 @@ async function computeDealSizeBandForecast(
   const totalWeighted = Object.values(pipeline as Record<string, { weightedRevenue: number }>)
     .reduce((sum: number, col) => sum + (col.weightedRevenue || 0), 0)
 
-  const revenueByModel = await collection.aggregate([
-    { $match: revenueFilter },
-    {
-      $group: {
-        _id: '$revenue_model',
-        leads: { $sum: 1 },
-        revenue: { $sum: revenueExpr },
-      },
-    },
-    { $sort: { revenue: -1 } },
-  ]).toArray()
-
-  const totalRevenue = await collection.aggregate([
-    { $match: revenueFilter },
-    {
-      $group: {
-        _id: null,
-        revenue: { $sum: revenueExpr },
-        participants: { $sum: { $ifNull: ['$estimated_participants', 0] } },
-      },
-    },
-  ]).toArray()
-
-  const perLeadValues = await collection.aggregate<PerLeadValueDoc>([
-    { $match: revenueFilter },
-    { $project: { entity_name: 1, kanbanColumn: 1, value: revenueExpr, forecastCategory: 1, forecastCategoryOverriddenBy: 1 } },
-  ]).toArray()
-  const concentrationSettings = await getConcentrationRiskSettings(db)
-  const brandConcentrationRisk = attachConcentrationRisk(perLeadValues, pipeline, totalWeighted, weightsUsed, concentrationSettings)
-  const revenueTarget = await fetchRevenueTarget(db, brand, tenantId)
+  const brandConcentrationRisk = attachConcentrationRisk(worked, byColumn, pipeline, totalWeighted, weightsUsed, concentrationSettings)
   const coverage = computeCoverage(revenueTarget, totalWeighted, currency)
-  const categoryForecast = computeCategoryForecast(perLeadValues, categoryWeights, weightsUsed)
+  const categoryForecast = computeCategoryForecast(worked, categoryWeights, weightsUsed)
 
   return {
     currency,
@@ -197,61 +143,28 @@ async function computeDealSizeBandForecast(
     categoryWeightedRevenue: categoryForecast.categoryWeightedRevenue,
     byCategory: categoryForecast.byCategory,
     categoryWeightsUsed: categoryForecast.categoryWeightsUsed,
-    byTier: pipelineForecast.reduce((acc: Record<string, { leads: number; participants: number; revenue: number }>, item: any) => {
-      acc[item._id || 'UNSET'] = { leads: item.leads, participants: item.participants, revenue: item.revenue }
-      return acc
-    }, {}),
-    byModel: revenueByModel.reduce((acc: Record<string, { leads: number; revenue: number }>, item: any) => {
-      acc[item._id || 'UNSET'] = { leads: item.leads, revenue: item.revenue }
-      return acc
-    }, {}),
-    totals: totalRevenue[0] || { revenue: 0, participants: 0 },
+    byTier: Object.fromEntries(Object.entries(byColumn).map(([col, item]) => [
+      col === 'UNKNOWN' ? 'UNSET' : col, { leads: item.leads, participants: item.participants, revenue: item.revenue },
+    ])),
+    byModel: Object.fromEntries(summary.models.map((item) => [item._id || 'UNSET', { leads: item.leads, revenue: item.revenue }])),
+    totals: {
+      revenue: worked.reduce((sum, group) => sum + group.value, 0),
+      participants: worked.reduce((sum, group) => sum + group.participants, 0),
+    },
   }
 }
 
 export async function computeForecast(db: Db, brand: Brand, tenantId: string): Promise<ForecastComputation> {
   const config = await getBrandConfig(brand)
   if (!config) throw new Error(`Unknown brand: ${brand}`)
-  const filter = tenantFilter(tenantId)
-  // Issue #126 — Backlog leads are excluded from every revenue/forecast
-  // aggregation, not just from the fixed per-column iteration lists below
-  // (those already never read a BACKLOG bucket, but a lead-level grand
-  // total like totalRevenue/perLeadValues has no per-column restriction of
-  // its own and would otherwise still sum a Backlog lead's value in).
-  // columnCounts/byColumnCursor deliberately keep using the unrestricted
-  // `filter` — a general lead-count-by-column breakdown, not a revenue
-  // figure, and this issue only asked to exclude Backlog from the latter.
-  const revenueFilter = { ...filter, kanbanColumn: { $ne: 'BACKLOG' } }
   const collection = db.collection(config.dbCollection)
-
-  const totalLeads = await collection.countDocuments(filter)
   const updatedAt = new Date().toISOString()
 
-  const byColumnCursor = await collection.aggregate([
-    { $match: filter },
-    { $group: { _id: '$kanbanColumn', count: { $sum: 1 } } },
-  ]).toArray()
-
-  const byRegionCursor = await collection.aggregate([
-    { $match: filter },
-    { $group: { _id: '$region', count: { $sum: 1 } } },
-    { $sort: { count: -1 } },
-  ]).toArray()
-
-  const columnCounts: Record<string, number> = {}
-  for (const item of byColumnCursor) {
-    columnCounts[item._id || 'UNKNOWN'] = item.count
-  }
-
-  const regionCounts: Record<string, number> = {}
-  for (const item of byRegionCursor) {
-    regionCounts[item._id || 'UNKNOWN'] = item.count
-  }
-
-  let forecast: Record<string, any> | null = null
   const staticWeights = await getPipelineWeights(db)
   const categoryWeights = await getForecastCategoryWeights(db)
   const calibrationSettings = await getForecastCalibrationSettings(db)
+  const concentrationSettings = await getConcentrationRiskSettings(db)
+  const revenueTarget = await fetchRevenueTarget(db, brand, tenantId)
   // Cached-read only — recompute never happens on this hot path (issue #56).
   // GET /api/win-rates is the sole lazy-recompute trigger; POST
   // /api/win-rates/recalculate is the sole manual-recompute trigger.
@@ -288,38 +201,54 @@ export async function computeForecast(db: Db, brand: Brand, tenantId: string): P
     ],
   }
 
+  // Per-lead yearly value of Seyu's per-company pricing: max(annual, monthly*12+upfront) per entry,
+  // summed per lead, so a lead with multiple company blocks isn't double counted per entry.
+  const COMPANY_PRICING_EXPR = {
+    $sum: {
+      $map: {
+        input: { $objectToArray: { $ifNull: ['$pricingByCompany', {}] } },
+        as: 'entry',
+        in: {
+          $max: [
+            { $ifNull: ['$$entry.v.annual_fee_eur', 0] },
+            {
+              $add: [
+                { $multiply: [{ $ifNull: ['$$entry.v.monthly_eur', 0] }, 12] },
+                { $ifNull: ['$$entry.v.upfront_eur', 0] },
+              ],
+            },
+          ],
+        },
+      },
+    },
+  }
+
+  const summary = await readForecastLeadSummary(collection, tenantId, {
+    value: brand === 'seyu' ? COMPANY_PRICING_EXPR : REVENUE_EXPR,
+    topRows: Math.max(CATEGORY_DEALS_LIMIT, concentrationSettings.topN),
+    byCompany: brand === 'seyu',
+  })
+  const totalLeads = summary.groups.reduce((sum, group) => sum + group.leads, 0)
+  const columnCounts = Object.fromEntries(Object.entries(totalsByColumn(summary.groups)).map(([col, item]) => [col, item.leads]))
+  const regionCounts: Record<string, number> = {}
+  for (const item of summary.regions) regionCounts[item._id || 'UNKNOWN'] = item.count
+  // Issue #126 — Backlog leads count as leads but never as revenue or forecast.
+  const worked = summary.groups.filter((group) => group.kanbanColumn !== 'BACKLOG')
+  let forecast: Record<string, any> | null = null
+
   // Issue #195 — routed by the brand's own forecastModel flag rather than a
   // hardcoded brand-name gate, so any brand configured with 'dealSizeBand'
   // (the default for a new brand) reuses this fully generic model with zero
   // code change. See computeDealSizeBandForecast()'s own header comment for
   // why CogMap and DVSC share it.
   if (config.forecastModel === 'dealSizeBand') {
-    forecast = await computeDealSizeBandForecast(
-      db, collection, brand, tenantId, revenueFilter, weightsUsed, probabilitySources, calibrationInfo, REVENUE_EXPR, config.currency, categoryWeights
+    forecast = computeDealSizeBandForecast(
+      summary, worked, revenueTarget, concentrationSettings, weightsUsed, probabilitySources, calibrationInfo, config.currency, categoryWeights
     )
   }
 
   if (brand === 'seyu') {
-    const seyuForecast = await collection.aggregate([
-      { $match: revenueFilter },
-      { $project: { companyPricing: { $objectToArray: '$pricingByCompany' } } },
-      { $unwind: { path: '$companyPricing', preserveNullAndEmptyArrays: true } },
-      {
-        $group: {
-          _id: '$companyPricing.k',
-          leads: { $sum: 1 },
-          currency: { $first: { $ifNull: ['$companyPricing.v.currency', 'EUR'] } },
-          upfrontEur: { $sum: { $ifNull: ['$companyPricing.v.upfront_eur', 0] } },
-          monthlyEur: { $sum: { $ifNull: ['$companyPricing.v.monthly_eur', 0] } },
-          annualEur: { $sum: { $ifNull: ['$companyPricing.v.annual_fee_eur', 0] } },
-          revenueSharePercent: { $max: { $ifNull: ['$companyPricing.v.revenue_share_percent', 0] } },
-          discountPercent: { $max: { $ifNull: ['$companyPricing.v.discount_percent', 0] } },
-        },
-      },
-      { $sort: { leads: -1 } },
-    ]).toArray()
-
-    const annualizedByCompany = (seyuForecast || []).map((doc: any) => ({
+    const annualizedByCompany = summary.companies.map((doc: any) => ({
       company: doc._id || 'UNKNOWN',
       leads: doc.leads || 0,
       currency: doc.currency || 'EUR',
@@ -336,59 +265,11 @@ export async function computeForecast(db: Db, brand: Brand, tenantId: string): P
 
     const totalAnnualized = annualizedByCompany.reduce((sum: number, item: { estimatedAnnualValueEur: number }) => sum + (item.estimatedAnnualValueEur || 0), 0)
 
-    // Per-column pipeline-weighted ("discounted") forecast, mirroring cogmap's
-    // shape: each lead's own pricingByCompany entries are summed per-lead
-    // (max(annual, monthly*12+upfront) per entry) before grouping by column,
-    // so a lead with multiple company blocks isn't double counted per entry.
-    const seyuColumnForecast = await collection.aggregate([
-      { $match: revenueFilter },
-      {
-        $project: {
-          kanbanColumn: 1,
-          companyPricing: { $objectToArray: { $ifNull: ['$pricingByCompany', {}] } },
-        },
-      },
-      {
-        $addFields: {
-          leadValue: {
-            $sum: {
-              $map: {
-                input: '$companyPricing',
-                as: 'entry',
-                in: {
-                  $max: [
-                    { $ifNull: ['$$entry.v.annual_fee_eur', 0] },
-                    {
-                      $add: [
-                        { $multiply: [{ $ifNull: ['$$entry.v.monthly_eur', 0] }, 12] },
-                        { $ifNull: ['$$entry.v.upfront_eur', 0] },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          },
-        },
-      },
-      {
-        $group: {
-          _id: '$kanbanColumn',
-          leads: { $sum: 1 },
-          revenue: { $sum: '$leadValue' },
-        },
-      },
-    ]).toArray()
-
-    const pipelineColumnsSeyu = ['DISCOVERED', 'QUALIFIED', 'ENGAGED', 'PROPOSAL', 'WON', 'LOST']
-    const rawByColumnSeyu: Record<string, any> = {}
-    for (const item of seyuColumnForecast) {
-      rawByColumnSeyu[(item._id || 'UNKNOWN') as string] = item
-    }
-
+    // Per-column pipeline-weighted ("discounted") forecast, mirroring cogmap's shape.
+    const byColumnSeyu = totalsByColumn(worked)
     const pipelineSeyu: Record<string, any> = {}
-    for (const col of pipelineColumnsSeyu) {
-      const item = rawByColumnSeyu[col] || { leads: 0, revenue: 0 }
+    for (const col of PIPELINE_COLUMNS) {
+      const item = byColumnSeyu[col] || { leads: 0, revenue: 0 }
       const rate = weightsUsed[col] ?? 0
       pipelineSeyu[col] = {
         leads: item.leads,
@@ -402,53 +283,9 @@ export async function computeForecast(db: Db, brand: Brand, tenantId: string): P
     const totalWeightedSeyu = Object.values(pipelineSeyu as Record<string, { weightedRevenue: number }>)
       .reduce((sum: number, col) => sum + (col.weightedRevenue || 0), 0)
 
-    // Same per-lead leadValue computation as seyuColumnForecast above, minus
-    // the final $group — concentration ranking needs individual lead values,
-    // not just the per-column sum.
-    const perLeadValuesSeyu = await collection.aggregate<PerLeadValueDoc>([
-      { $match: revenueFilter },
-      {
-        $project: {
-          entity_name: 1,
-          kanbanColumn: 1,
-          forecastCategory: 1,
-          forecastCategoryOverriddenBy: 1,
-          companyPricing: { $objectToArray: { $ifNull: ['$pricingByCompany', {}] } },
-        },
-      },
-      {
-        $project: {
-          entity_name: 1,
-          kanbanColumn: 1,
-          forecastCategory: 1,
-          forecastCategoryOverriddenBy: 1,
-          value: {
-            $sum: {
-              $map: {
-                input: '$companyPricing',
-                as: 'entry',
-                in: {
-                  $max: [
-                    { $ifNull: ['$$entry.v.annual_fee_eur', 0] },
-                    {
-                      $add: [
-                        { $multiply: [{ $ifNull: ['$$entry.v.monthly_eur', 0] }, 12] },
-                        { $ifNull: ['$$entry.v.upfront_eur', 0] },
-                      ],
-                    },
-                  ],
-                },
-              },
-            },
-          },
-        },
-      },
-    ]).toArray()
-    const concentrationSettingsSeyu = await getConcentrationRiskSettings(db)
-    const brandConcentrationRiskSeyu = attachConcentrationRisk(perLeadValuesSeyu, pipelineSeyu, totalWeightedSeyu, weightsUsed, concentrationSettingsSeyu)
-    const revenueTargetSeyu = await fetchRevenueTarget(db, brand, tenantId)
-    const coverageSeyu = computeCoverage(revenueTargetSeyu, totalWeightedSeyu, config.currency)
-    const categoryForecastSeyu = computeCategoryForecast(perLeadValuesSeyu, categoryWeights, weightsUsed)
+    const brandConcentrationRiskSeyu = attachConcentrationRisk(worked, byColumnSeyu, pipelineSeyu, totalWeightedSeyu, weightsUsed, concentrationSettings)
+    const coverageSeyu = computeCoverage(revenueTarget, totalWeightedSeyu, config.currency)
+    const categoryForecastSeyu = computeCategoryForecast(worked, categoryWeights, weightsUsed)
 
     forecast = {
       byCompany: annualizedByCompany,

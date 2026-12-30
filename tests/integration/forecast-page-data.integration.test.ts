@@ -78,6 +78,39 @@ describe('Forecast page data', () => {
     }
   });
 
+  it('reads the whole forecast in one query whose answer does not grow with the leads', async () => {
+    const { computeForecast } = await import('../../app/lib/forecast');
+    const leads = Array.from({ length: 200 }, (_, i) => ({
+      entity_name: `Deal ${i}`, tenantId: 'default', kanbanColumn: i % 2 === 0 ? 'ENGAGED' : i % 5 === 0 ? 'BACKLOG' : 'QUALIFIED',
+      region: 'EU', revenue_model: 'annual', estimated_participants: 1, ticketSizeEstimate: { expected: i },
+      ...(i === 100 ? { forecastCategory: 'omitted', forecastCategoryOverriddenBy: 'rep@example.com' } : {}),
+    }));
+    await db.collection('dvsc_leads').insertMany(leads);
+    const answers: unknown[] = [];
+    const counted = new Proxy(db, { get: (target, name) => name !== 'collection' ? Reflect.get(target, name) : (collection: string) => {
+      const real = target.collection(collection);
+      if (collection !== 'dvsc_leads') return real;
+      return { aggregate: (stages: object[]) => ({ toArray: async () => { const rows = await real.aggregate(stages).toArray(); answers.push(rows); return rows; } }) };
+    } }) as Db;
+    const result = await computeForecast(counted, 'dvsc', 'default');
+
+    const worked = leads.filter((lead) => lead.kanbanColumn !== 'BACKLOG');
+    const sum = (rows: typeof leads) => rows.reduce((total, lead) => total + lead.ticketSizeEstimate.expected, 0);
+    expect(result.totalLeads).toBe(200);
+    expect(result.columnCounts).toEqual({ ENGAGED: 100, QUALIFIED: 80, BACKLOG: 20 });
+    expect(result.regionCounts).toEqual({ EU: 200 });
+    expect(result.forecast!.totals).toEqual({ revenue: sum(worked), participants: worked.length });
+    expect(result.forecast!.byModel).toEqual({ annual: { leads: 180, revenue: sum(worked) } });
+    expect(result.forecast!.pipeline.ENGAGED).toMatchObject({ leads: 100, rawRevenue: sum(worked.filter((lead) => lead.kanbanColumn === 'ENGAGED')) });
+    expect(result.forecast!.pipeline.ENGAGED.concentrationRisk).toMatchObject({ topLeadName: 'Deal 198', topLeadValue: 198 });
+    expect(result.forecast!.byCategory.omitted).toMatchObject({ leads: 1, rawRevenue: 100, deals: [{ name: 'Deal 100', overridden: true }] });
+    expect(result.forecast!.byCategory.best_case).toMatchObject({ leads: 99 });
+    expect(result.forecast!.byCategory.best_case.deals).toHaveLength(25);
+    expect(answers).toHaveLength(1);
+    expect(JSON.stringify(answers).length).toBeLessThan(10_000);
+    await db.collection('dvsc_leads').deleteMany({});
+  });
+
   it('answers with the client leads when no tenant is named', async () => {
     const { GET } = await import('../../app/api/forecast/inspection/route');
     await db.collection('seyu_leads').insertOne({ entity_name: 'New one', tenantId: 'default', kanbanColumn: 'QUALIFIED', createdAt: new Date() });
