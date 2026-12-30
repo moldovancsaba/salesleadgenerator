@@ -11,7 +11,7 @@ Each lead, one at a time:
 
 All 58 rows are fixed and verified. The hub copies take the new country with the next refresh of changed facts (every 6 hours).
 
-Left as they are: Rugby Europe (`.eu` names no country) and four entries that are news articles, not organisations. Also not touched: clubs with a `.com` website that have the same wrong `US`, for example Arsenal FC and Juventus FC.
+Left as they are: Rugby Europe (`.eu` names no country) and four entries that are news articles, not organisations. Clubs with a `.com` website are in the second batch below.
 
 Rollback: set `country` and `region` back to `US` for the ids below.
 
@@ -75,3 +75,63 @@ Rollback: set `country` and `region` back to `US` for the ids below.
 | `6a5f6ea33a49b229e927ad4a` | Paris Saint-Germain | US | FR | `www.psg.fr` | Ligue 1 |
 | `6a5f6ea43a49b229e927ad50` | Inter Milan | US | IT | `www.inter.it` | Serie A |
 | `6a5f7747a16e95eac31ef311` | THW Kiel | US | DE | `www.thw-handball.de` | Handball Bundesliga |
+
+## Second batch: websites that name no country (`.com`, `.net`, `.org`)
+
+51 more leads, approved by the repository owner the same day, corrected and verified in the same way. Evidence: for 34 clubs the national league stored on the lead; for the others the home country of the club, league or company, looked up on 2026-12-30 where the record did not state it (Tencent, LaLiga, Ligue 1, the IOC and Vancouver Whitecaps are general knowledge). `region` was set only where it was also `US` (Vancouver Whitecaps keeps `NA`). Sportradar and Genius Sports also lost a trailing "United States" that had been appended to a Swiss and a British address.
+
+Left as they are, because no single country is clear: Stats Perform (2 leads), Opta, Sony Sports, LIV Golf, West Asian Football Federation, Asian Basketball Confederation, Bay Area Dragons, the three African federations, TikTok, a second Genius Sports lead with a New York address, and backlog entries that are web pages.
+
+| Lead id | Lead | Was | Now | Website | Evidence |
+|---|---|---|---|---|---|
+| `6a5f77eea16e95eac31ef375` | Shandong Taishan | US | CN | `www.sdtaishanfc.com` | league Chinese Super League |
+| `6a5f77f0a16e95eac31ef379` | Al Riyadi | US | LB | `alriyadi.com` | league Lebanese Basketball League |
+| `6a5f77f2d02baf160f1e00b3` | Sagesse | US | LB | `www.sagesseclub.com` | league Lebanese Basketball League |
+| `6a5f78d7c601a67679704769` | Sagesse SC | US | LB | `www.sagesseclub.com` | league Lebanese Basketball League |
+| `6a5f77f4d02baf160f1e00b7` | Utsunomiya Brex | US | JP | `www.utsunomiya-brex.com` | league B.League |
+| `6a5f782fc601a6767970471b` | Samsung Lions | US | KR | `www.samsunglions.com` | league KBO |
+| `6a5f7830c601a6767970471d` | Doosan Bears | US | KR | `www.doosanbears.com` | league KBO |
+| `6a5f7830c601a6767970471f` | Islamabad United | US | PK | `www.islamabadunited.com` | league PSL |
+| `6a5f7831c601a67679704721` | Peshawar Zalmi | US | PK | `www.peshawarzalmi.com` | league PSL |
+| `6a5f7832c601a67679704723` | Dubai Capitals | US | AE | `www.dubaicapitals.com` | league ILT20 |
+| `6a5f7832c601a67679704725` | Gulf Giants | US | AE | `www.gulfgiants.com` | league ILT20 |
+| `6a5f7834c601a67679704729` | Fenerbahçe SK | US | TR | `www.fenerbahce.org` | league Süper Lig |
+| `6a5f7834c601a6767970472b` | Galatasaray SK | US | TR | `www.galatasaray.org` | league Süper Lig |
+| `6a5f7853c601a67679704737` | Shakhtar Donetsk | US | UA | `www.shakhtar.com` | league Ukrainian Premier League |
+| `6a5f786cc601a67679704745` | Legia Warsaw | US | PL | `legia.net` | league Ekstraklasa |
+| `6a5f774ba16e95eac31ef31d` | Chennai Super Kings | US | IN | `www.chennaisuperkings.com` | league IPL |
+| `6a5f7768a16e95eac31ef329` | Montpellier Handball | US | FR | `www.montpellierhandball.com` | league Starligue |
+| `6a5f7769a16e95eac31ef32d` | Persepolis FC | US | IR | `www.fc-perspolis.com` | league Persian Gulf Pro League |
+| `6a5f776aa16e95eac31ef331` | Al Sadd SC | US | QA | `al-saddclub.com` | league Qatar Stars League |
+| `6a5f776ba16e95eac31ef333` | Al Duhail SC | US | QA | `www.duhailsc.com` | league Qatar Stars League |
+| `6a5f777ea16e95eac31ef335` | Jeonbuk Hyundai Motors | US | KR | `www.hyundai-motorsfc.com` | league K League 1 |
+| `6a5f779ba16e95eac31ef345` | Royal Challengers Bangalore | US | IN | `www.royalchallengers.com` | league IPL |
+| `6a5f779da16e95eac31ef34b` | Rajasthan Royals | US | IN | `www.rajasthanroyals.com` | league IPL |
+| `6a5f779da16e95eac31ef34d` | Gujarat Titans | US | IN | `www.gujarattitansipl.com` | league IPL |
+| `6a5f77c1a16e95eac31ef35b` | Lahore Qalandars | US | PK | `www.lahoreqalandars.com` | league PSL |
+| `6a5f77dba16e95eac31ef373` | Guangzhou FC | US | CN | `www.gzfc.net` | league Chinese Super League |
+| `6a5f6ea03a49b229e927ad42` | Manchester City FC | US | GB | `www.mancity.com` | league Premier League |
+| `6a5f6ea13a49b229e927ad44` | Liverpool FC | US | GB | `www.liverpoolfc.com` | league Premier League |
+| `6a5f6ea13a49b229e927ad46` | Chelsea FC | US | GB | `www.chelseafc.com` | league Premier League |
+| `6a5f6ea23a49b229e927ad48` | Arsenal FC | US | GB | `www.arsenal.com` | league Premier League |
+| `6a5f6ea33a49b229e927ad4c` | Juventus FC | US | IT | `www.juventus.com` | league Serie A |
+| `6a5f6ea43a49b229e927ad4e` | AC Milan | US | IT | `www.acmilan.com` | league Serie A |
+| `6a5f7748a16e95eac31ef315` | Al Hilal SFC | US | SA | `alhilal.com` | league Saudi Pro League |
+| `6a5f774aa16e95eac31ef31b` | Mumbai Indians | US | IN | `www.mumbaiindians.com` | league IPL |
+| `6a6442d89051399de2b45ff0` | LaLiga | US | ES | `www.laliga.com` | Spanish football league |
+| `6a630d9d9d30de4e241eafac` | LALIGA | US | ES | `www.laliga.com` | Spanish football league |
+| `6a63a170ce157ac796052d62` | Ligue 1 | US | FR | `www.ligue1.com` | French football league |
+| `6a647b4f3e051524804a2aa9` | International Olympic Committee (IOC) | US | CH | `www.olympics.com` | seat in Lausanne |
+| `6a5f1ce46162335936977696` | Sportradar | US | CH | `www.sportradar.com` | headquarters in St. Gallen |
+| `6a5f1ce56162335936977698` | Genius Sports | US | GB | `www.geniussports.com` | headquarters in London |
+| `6a5f779aa16e95eac31ef343` | Canal+ | US | FR | `www.canalplus.com` | headquarters in Issy-les-Moulineaux |
+| `6a5f779aa16e95eac31ef341` | beIN Sports | US | QA | `www.beinsports.com` | headquarters in Doha |
+| `6a5f77d8a16e95eac31ef36b` | iQIYI Sports | US | CN | `www.iq.com` | headquarters in Beijing |
+| `6a5f77d8a16e95eac31ef369` | Tencent Sports | US | CN | `sports.qq.com` | service of the Chinese company Tencent |
+| `6a5f77d9a16e95eac31ef36d` | Laola1 | US | AT | `www.laola1.com` | headquarters in Vienna |
+| `6a638c40672dbf7e3eca9696` | OneFootball | US | DE | `www.onefootball.com` | headquarters in Berlin |
+| `6a6418cccd5aeda5890da405` | Formula E | US | GB | `www.fiaformulae.com` | registered office in London |
+| `6a63cb613a2390224799d071` | Esports World Cup | US | SA | `esportsworldcup.com` | foundation in Riyadh |
+| `6a63229ae44b857db3157df6` | Federación Internacional de Pádel (FIP) | US | CH | `www.fipworldpadel.com` | seat in Lausanne by its by-laws |
+| `6a62997b8575b93aeefe07a3` | EuroLeague Basketball | US | ES | `www.euroleague.net` | headquarters in Barcelona |
+| `6a774501182b896674dd3d76` | Vancouver Whitecaps FC | US | CA | `www.whitecapsfc.com` | club of Vancouver, Canada |

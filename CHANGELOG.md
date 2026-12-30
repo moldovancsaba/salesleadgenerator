@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.489
+
+### 51 More Seyu Leads With a Wrong Country Corrected (Issue 428)
+
+- **Data:** clubs, leagues and companies with a `.com` website that were stored as `US`. Same audit list: `docs/data-fixes/2026-12-30-seyu-country-corrections.md`, second batch.
+
 ## 2.4.488
 
 ### Seyu Leads With a Wrong Country Corrected (Issue 428)
