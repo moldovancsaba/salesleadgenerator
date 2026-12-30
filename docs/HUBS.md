@@ -145,7 +145,28 @@ whether the card becomes a listing. The organisation records `racketLand: { card
 an id the website already holds is recorded as `alreadyKnown`. A refused key, a fenced write path
 (`SCOPED_OPERATION_REQUIRED`) or no answer stops the run. Racket Land's own leads are not sent: they came from the site.
 
-Not built yet: a fact a venue itself confirmed to a salesperson (website, phone) going back to its listing.
+## Racket Land sync: facts a venue confirmed → its listing (issue #411)
+
+A Racket Land lead that came from a listing (`externalSource.listingId`) has **Confirmed by the venue** in its Lead
+Details form. A signed-in person ticks Website, Phone or both and picks phone call or email; the save puts the fact
+in `venueConfirmation` (`lib/venue-confirmation.ts`) and the lead says what happened to it: waiting, on racket.land, or
+refused and why.
+
+- **Who:** only a signed-in person. A save with an API key answers 403, because a job had no conversation.
+- **What is accepted:** a website of the venue's own (not its racket.land page) and a phone written with its country
+  code. Changing the value again before it is sent, without a new tick, takes the confirmation back.
+- **What leaves:** the listing's id, the website or phone, "phone" or "email", and when. No person, email, note, stage
+  or the name of who confirmed it (`tests/integration/venue-corrections.integration.test.ts` checks it).
+- **When:** first in the hourly `racket-land-sync-tick`, before the pull (`lib/racket-land-corrections.ts`), at most 50
+  leads per run and until 45 s. The pull does not put the listing's old website back while a new one waits.
+- **Permission:** its own scope, `management:listing.correct`, with its own line on the Allow page. A connection made
+  before 2.4.483 does not have it: Admin → Hubs says so, facts wait, and everything else keeps working. **Connect
+  again**, then **Allow**, adds it.
+- **The site decides** (management `POST /api/machine/listing-corrections`, `docs/api-reference.md` there): it changes a
+  public listing at once and keeps the value against later jobs, but never replaces what the venue's owner or the
+  site's staff set, or a detail that was erased.
+- **A wrong confirmation** is put right by confirming the right value, or by staff in the site's listing editor.
+- A refused key, a fenced site or no answer keeps the facts waiting and fails the run, so the health alert names it.
 
 ## People sharing (issue #413)
 

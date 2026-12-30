@@ -113,9 +113,11 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
     result.totalFound += rows.length;
     // One read for the page's known leads and one bulk write: two round trips per page of 200.
     const known = rows.length > 0
-      ? await leads.find({ 'externalSource.listingId': { $in: rows.map((r) => r.id) } }, { projection: { _id: 1, 'externalSource.listingId': 1 } }).toArray()
+      ? await leads.find({ 'externalSource.listingId': { $in: rows.map((r) => r.id) } }, { projection: { _id: 1, 'externalSource.listingId': 1, 'venueConfirmation.website.state': 1 } }).toArray()
       : [];
     const byListing = new Map(known.map((d: any) => [String(d.externalSource?.listingId), d._id]));
+    // A website the venue confirmed and that is not sent yet is newer than the listing's (issue #411).
+    const websiteWaits = new Set(known.filter((d: any) => d.venueConfirmation?.website?.state === 'waiting').map((d: any) => String(d.externalSource?.listingId)));
     const ops: any[] = [];
     let inserted = 0, updated = 0, hidden = 0;
     for (const row of rows) {
@@ -131,6 +133,7 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
       }
       const { lead, set } = listingFields(row, nowIso);
       if (existingId !== undefined) {
+        if (websiteWaits.has(row.id)) delete set.url;
         ops.push({ updateOne: { filter: { _id: existingId }, update: { $set: set } } });
         updated += 1;
       } else {

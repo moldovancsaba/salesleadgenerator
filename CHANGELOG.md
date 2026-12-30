@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.483
+
+### Facts a Venue Confirmed Go Back to racket.land (Issue 411)
+
+- **Added (`app/components/VenueConfirmation.tsx`, `lib/venue-confirmation.ts`):** the Lead Details form of a Racket Land lead that came from a listing has "Confirmed by the venue": Website, Phone, and whether by phone call or email. Only a signed-in person can confirm; an API key gets 403. The phone needs its country code. The lead shows whether the fact waits, is on racket.land, or was refused and why.
+- **Added (`lib/racket-land-corrections.ts`):** the hourly `racket-land-sync-tick` sends waiting facts to racket.land before it reads the site's changes. Only the listing's id, the value, how and when leave the app.
+- **Added (`lib/site-connections.ts`):** the connection asks for a new permission, `management:listing.correct`. An existing connection keeps working without it; Admin → Hubs says that Connect again and Allow are needed for corrections.
+- **Changed (`lib/racket-land-change-feed.ts`, `app/api/webhooks/management-listing/route.ts`):** the listing's website does not replace one the venue confirmed while it waits to be sent.
+- **Rollback:** revert this release; waiting facts stay on the leads and nothing is sent. No migration.
+
 ## 2.4.482
 
 ### Mail Sync Reads Each Brand Once Per Run (Issue 426)

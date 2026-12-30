@@ -16,6 +16,7 @@ import type { ProductPriceLookup } from '../../lib/deals'
 import { sanitizeChecklist } from '../../lib/checklist'
 import { generateClassificationTags, buildMergeKey } from '../../lib/lead-classification'
 import { isForecastCategory } from '../../lib/forecast-category'
+import { nextVenueConfirmation } from '../../lib/venue-confirmation'
 
 export type LeadActionInput = {
   brand: string
@@ -333,6 +334,23 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
     })
     if (typeof updateData.companyPhone === 'string' && updateData.companyPhone.trim()) {
       updateData.companyPhone = normalizePhone(updateData.companyPhone)
+    }
+    // A fact the venue confirmed goes back to its racket.land listing (issue #411). Only a signed-in
+    // person can say so, and an edit before it is sent takes the earlier word back.
+    if (payload.venueConfirmed !== undefined || existing.venueConfirmation) {
+      const racketLand = (await getBrandConfig('racket-land'))?.dbCollection === config.dbCollection
+      const confirmed = nextVenueConfirmation({
+        asked: payload.venueConfirmed,
+        url: updateData.url ?? existing.url,
+        companyPhone: payload.companyPhone ?? existing.companyPhone,
+        lead: existing, racketLand, actor: actorEmail || actorId, now: new Date(),
+      })
+      if ('error' in confirmed) return { success: false, error: confirmed.error, requestId, status: confirmed.status }
+      if (confirmed.value) updateData.venueConfirmation = confirmed.value
+      for (const field of ['website', 'phone'] as const) {
+        const fact = confirmed.value?.[field]
+        if (fact?.state === 'waiting') updateData[field === 'website' ? 'url' : 'companyPhone'] = fact.value
+      }
     }
     // The real, closed contract value once a lead is WON (issue #83) — coerced
     // to a real number here, the same corruption class the ice-field fix

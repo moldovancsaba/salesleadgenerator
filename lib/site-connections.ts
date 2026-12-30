@@ -43,10 +43,11 @@ export const SITES: SiteDefinition[] = [
     adminSite: 'racket-land',
     tokenUrl: 'https://racket.land/api/machine/connect/token',
     revokeUrl: 'https://racket.land/api/machine/connect/revoke',
-    scopes: ['management:catalog.read', 'management:ingest.write'],
+    scopes: ['management:catalog.read', 'management:ingest.write', 'management:listing.correct'],
     uses: [
       'Reads new and changed listings every hour and keeps the Racket Land leads up to date.',
       'Offers hub clubs that racket.land does not list yet, as cards for its checks.',
+      'Corrects the website or phone of a listing when the venue itself confirmed it to a salesperson.',
     ],
   },
 ];
@@ -89,6 +90,8 @@ export interface ConnectionStatus {
   connectedBy: string | null;
   connectedAt: string | null;
   lastUse: { at: string; ok: boolean; error: string | null } | null;
+  /** Connected before the app asked for everything it asks for now: Connect again, then Allow, adds it. */
+  needsAllow: boolean;
   /** Whether a key from the environment is still there as a fallback. */
   environmentKey: boolean;
 }
@@ -224,6 +227,12 @@ export async function connectedToken(db: Db, siteId: string): Promise<string | n
   return doc ? readToken(doc) : null;
 }
 
+/** Whether the site is connected and its admin allowed this. */
+export async function connectionAllows(db: Db, siteId: string, scope: string): Promise<boolean> {
+  const doc = await db.collection<ConnectionDoc>(SITE_CONNECTIONS_COLLECTION).findOne({ _id: siteId });
+  return doc?.status === 'active' && Boolean(doc.encryptedCredentials) && (doc.scopes ?? []).includes(scope);
+}
+
 export interface SiteAuth {
   headers: Record<string, string>;
   source: 'connection' | 'environment' | 'none';
@@ -262,6 +271,7 @@ export async function connectionStatuses(db: Db, env: NodeJS.ProcessEnv = proces
       connectedBy: active ? doc?.connectedBy ?? null : null,
       connectedAt: active ? doc?.connectedAt ?? null : null,
       lastUse: active ? doc?.lastUse ?? null : null,
+      needsAllow: active && site.scopes.some((scope) => !(doc?.scopes ?? []).includes(scope)),
       environmentKey: site.id === 'racket-land' && Boolean((env.RACKET_LAND_API_KEY ?? env.MANAGEMENT_INGEST_KEY ?? '').trim()),
     };
   });

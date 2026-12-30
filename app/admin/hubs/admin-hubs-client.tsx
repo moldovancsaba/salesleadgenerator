@@ -27,6 +27,7 @@ type SiteStatus = {
   connectedBy: string | null
   connectedAt: string | null
   lastUse: { at: string; ok: boolean; error: string | null } | null
+  needsAllow: boolean
   environmentKey: boolean
 }
 // One row per client of the hub: the home client first, then the members (issue #416).
@@ -235,6 +236,11 @@ export function AdminHubsClient() {
                     )}
                     {site.state === 'not_working' && (
                       <Text size="xs" c="red">The site no longer accepts the key. Click Connect again.</Text>
+                    )}
+                    {connected && site.needsAllow && (
+                      <Text size="xs" c="orange.8">
+                        One more permission is needed for the last line above. Click Connect again, then Allow. Everything else keeps working until then.
+                      </Text>
                     )}
                     {!connected && site.environmentKey && (
                       <Text size="xs" c="dimmed">Until you connect, the jobs use the old key from the server settings.</Text>

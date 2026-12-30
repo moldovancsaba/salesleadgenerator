@@ -7,6 +7,7 @@ import type { ForecastCategory } from '../lib/forecast-category';
 import type { Pipeline, PipelineStage } from '../lib/pipelines';
 import type { LeadConsentEntry } from '../lib/lead-consents';
 import type { PipedriveSyncState } from '../lib/pipedrive-sync-shared';
+import type { VenueConfirmation } from '../lib/venue-confirmation';
 
 export type { FieldVerification, ForecastCategory, Pipeline, PipelineStage, LeadConsentEntry, PipedriveSyncState };
 
@@ -47,6 +48,10 @@ export type Lead = {
   url?: string;
   companyLinkedin?: string;
   companyPhone?: string;
+  /** The racket.land listing this lead came from; other sources leave it out. */
+  externalSource?: { source?: string; listingId?: string; listingVisible?: boolean; ownerManaged?: boolean };
+  /** What the venue itself confirmed, and whether its listing took it (issue #411). Set only by the server. */
+  venueConfirmation?: VenueConfirmation;
   address?: string;
   general_contact?: string;
   size?: string;

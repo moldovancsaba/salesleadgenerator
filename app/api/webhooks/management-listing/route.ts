@@ -94,7 +94,8 @@ export async function POST(req: NextRequest) {
         {
           $set: {
             entity_name: leadData.entity_name,
-            url: leadData.url,
+            // A website the venue confirmed and that is not sent yet is newer than the listing's (issue #411).
+            ...(existing.venueConfirmation?.website?.state === 'waiting' ? {} : { url: leadData.url }),
             address: leadData.address,
             country: leadData.country,
             region: leadData.region,

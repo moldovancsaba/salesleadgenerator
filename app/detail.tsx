@@ -56,6 +56,8 @@ import { exportLeadsToCsv, exportLeadsToGoogleSheetsTsv, type CrmPreset } from '
 import { generateDomainAuditPitch } from '@/lib/domain-audit-pitch';
 import { generatePreCallBriefing, type PreCallBriefing } from '@/lib/pre-call-briefing';
 import { resolveLeadLastResearchedAt } from '@/lib/research-telemetry-shared';
+import { racketLandListingId, type ConfirmedHow, type VenueField } from '@/lib/venue-confirmation';
+import { VenueConfirmationControl, VenueConfirmationStatus } from './components/VenueConfirmation';
 import { buildConsentLedger, resolveConsentsByPerson, resolveContactConsents } from '@/lib/lead-consents';
 import { ConsentAnswers } from './components/ConsentAnswers';
 
@@ -381,6 +383,8 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
   // This local editForm is the real editable state; handleModify() now reads
   // from it instead.
   const [editingFields, setEditingFields] = useState(false);
+  // What the venue itself confirmed in this edit, and how (issue #411).
+  const [venueConfirmed, setVenueConfirmed] = useState<{ fields: VenueField[]; how: ConfirmedHow | null }>({ fields: [], how: null });
   const [editForm, setEditForm] = useState<{
     entity_name: string; url: string; companyLinkedin: string; companyPhone: string; country: string; address: string; general_contact: string; size: string;
     industry: string; sport_or_sector: string; level_league: string; value_proposition: string; notes: string; tags: string;
@@ -957,6 +961,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
   // Seeds editForm from the current lead and opens the edit UI (issue #88).
   function openEditFields() {
     if (!lead) return;
+    setVenueConfirmed({ fields: [], how: null });
     setEditForm({
       entity_name: lead.entity_name || '',
       url: lead.url || '',
@@ -1012,6 +1017,9 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
         notes: editForm.notes,
         tags: editForm.tags.split(',').map((t) => t.trim()).filter(Boolean),
       };
+      if (venueConfirmed.fields.length > 0) {
+        payload.venueConfirmed = venueConfirmed;
+      }
       if (editForm.companyLinkedin.trim() || lead.companyLinkedin) {
         payload.companyLinkedin = editForm.companyLinkedin.trim();
       }
@@ -1906,12 +1914,16 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
             <Button size="xs" variant="light" onClick={openEditFields} disabled={busy}>Edit</Button>
           )}
         </Group>
+        <VenueConfirmationStatus confirmation={lead.venueConfirmation} />
         {editingFields && (
           <Stack gap="xs" mt="xs">
             <TextInput id="edit-form-entity-name" label="Entity name" value={editForm.entity_name} onChange={(e) => { const v = e?.target?.value ?? e?.currentTarget?.value ?? ''; setEditForm((f) => ({ ...f, entity_name: v })); }} />
             <TextInput label="URL" value={editForm.url} onChange={(e) => { const v = e?.target?.value ?? e?.currentTarget?.value ?? ''; setEditForm((f) => ({ ...f, url: v })); }} />
             <TextInput label="Company LinkedIn URL" placeholder="https://www.linkedin.com/company/..." value={editForm.companyLinkedin} onChange={(e) => { const v = e?.target?.value ?? e?.currentTarget?.value ?? ''; setEditForm((f) => ({ ...f, companyLinkedin: v })); }} />
             <TextInput label="Company Phone" placeholder="+1 555 0100" value={editForm.companyPhone} onChange={(e) => { const v = e?.target?.value ?? e?.currentTarget?.value ?? ''; setEditForm((f) => ({ ...f, companyPhone: v })); }} />
+            {racketLandListingId(lead) && (
+              <VenueConfirmationControl lead={lead} value={venueConfirmed} onChange={setVenueConfirmed} />
+            )}
             <TextInput
               label="Country"
               description="2-letter ISO code, e.g. US, GB, DE"

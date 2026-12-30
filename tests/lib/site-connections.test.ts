@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  REDIRECT_URI, SITES, connectionStatuses, connectedToken, disconnect, finishConnection,
+  REDIRECT_URI, SITES, connectionAllows, connectionStatuses, connectedToken, disconnect, finishConnection,
   racketLandAuth, recordUse, startConnection,
 } from '../../lib/site-connections';
 
@@ -64,7 +64,7 @@ describe('connected sites (issue 415)', () => {
     expect(`${url.origin}${url.pathname}`).toBe(site.authorizeUrl);
     expect(url.searchParams.get('redirect_uri')).toBe(REDIRECT_URI);
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(url.searchParams.get('scope')).toBe('management:catalog.read management:ingest.write');
+    expect(url.searchParams.get('scope')).toBe('management:catalog.read management:ingest.write management:listing.correct');
     expect(result).toEqual({ ok: true, site: 'racket-land' });
     const verifier = calls[0].body.get('code_verifier');
     expect(createHash('sha256').update(verifier).digest('base64url')).toBe(url.searchParams.get('code_challenge'));
@@ -80,6 +80,10 @@ describe('connected sites (issue 415)', () => {
     expect(auth).toEqual({ headers: { authorization: 'Bearer mc_secret_key_value' }, source: 'connection' });
     const statuses = await connectionStatuses(db, {} as any);
     expect(statuses[0].state).toBe('connected');
+    // The stand-in site granted the two older permissions only, as a connection made before issue #411 has.
+    expect(statuses[0].needsAllow).toBe(true);
+    expect(await connectionAllows(db, 'racket-land', 'management:ingest.write')).toBe(true);
+    expect(await connectionAllows(db, 'racket-land', 'management:listing.correct')).toBe(false);
     expect(JSON.stringify(statuses)).not.toContain('mc_secret');
   });
 
