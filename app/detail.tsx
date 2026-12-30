@@ -1339,6 +1339,12 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
     }
   }
 
+  // The full-size window shows only the title and this line, so the hub origin is named here.
+  const description = [
+    lead.industry || lead.sport_or_sector,
+    lead.hubCopy && `From the ${lead.hubCopy.name || 'hub'}`,
+  ].filter(Boolean).join(' · ') || undefined;
+
   const metadata = (
     <Stack gap="xs">
       <Group justify="space-between" align="center" wrap="wrap">
@@ -1401,7 +1407,6 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
       <Group gap="xs">
         <LabelTag tone="neutral" label={lead.country || '—'} />
         <LabelTag tone="neutral" label={lead.region || '—'} />
-        {lead.hubCopy && <LabelTag tone="info" label={`From the ${lead.hubCopy.name || 'hub'}`} />}
         <Text size="sm" c="dimmed">{lead.industry || lead.sport_or_sector}</Text>
         <StatusBadge
           status={qualityStatus === 'VERIFIED' ? 'success' : qualityStatus === 'CHECKED' ? 'info' : 'neutral'}
@@ -2752,11 +2757,11 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
   return (
     <>
       {fullScreen ? (
-        <AdminModal opened={opened} onClose={onClose} title={lead.entity_name} description={lead.industry || lead.sport_or_sector || undefined} size="full" actions={actions}>
+        <AdminModal opened={opened} onClose={onClose} title={lead.entity_name} description={description} size="full" actions={actions}>
           <Stack gap="md">{content}</Stack>
         </AdminModal>
       ) : (
-        <AdminDetailDrawer opened={opened} onClose={onClose} title={lead.entity_name} description={lead.industry || lead.sport_or_sector || undefined} metadata={metadata} actions={actions}>
+        <AdminDetailDrawer opened={opened} onClose={onClose} title={lead.entity_name} description={description} metadata={metadata} actions={actions}>
           {content}
         </AdminDetailDrawer>
       )}

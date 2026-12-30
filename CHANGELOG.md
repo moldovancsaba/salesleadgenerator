@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.487
+
+### A Copied Lead Says So in Its Details (Issue 428)
+
+- **Fixed (`app/detail.tsx`):** the lead window names the hub a copied lead came from in the line under its name. The label of 2.4.486 stood in a part the full-size window does not show.
+
 ## 2.4.486
 
 ### Hub Leads Go Up to the Home Client, and Fitting Ones Come Back (Issue 428)
