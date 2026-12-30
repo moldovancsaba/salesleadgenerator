@@ -1,5 +1,11 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.488
+
+### Seyu Leads With a Wrong Country Corrected (Issue 428)
+
+- **Data:** country and region of 58 Seyu leads corrected from `US`, based on the website ending together with the league or name. Audit list: `docs/data-fixes/2026-12-30-seyu-country-corrections.md`.
+
 ## 2.4.487
 
 ### A Copied Lead Says So in Its Details (Issue 428)
