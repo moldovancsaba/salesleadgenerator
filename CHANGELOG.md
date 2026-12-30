@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.484
+
+### The Forecast Page Shows the Real Pipeline Again (Issue 427)
+
+- **Fixed (`app/forecast/[brand]/forecast-client.tsx`, `app/api/forecast/inspection/route.ts`):** the page asked for its data under `tenantId=<brand>`, where nothing is stored, and showed 0 leads and $0 for every client. Board totals, win rates, ticket size calibration, deal movement and the CSV export now use the default tenant.
+- **Fixed (`app/lib/win-rate-store.ts`):** win rates counted the closed deals of every client. They now count only leads in the client's own collection. Rates stored before this release are not used and are replaced on the next read.
+- **Performance (`app/lib/pipeline-inspection-store.ts`):** deal movement is classified and totalled in the database. Only leads that changed stage and the 100 largest rows are read, instead of every lead and the full history records (32 s for the largest client).
+- **Rollback:** revert this release. No migration; no lead changes.
+
 ## 2.4.483
 
 ### Facts a Venue Confirmed Go Back to racket.land (Issue 411)

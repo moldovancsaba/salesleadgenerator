@@ -190,18 +190,14 @@ export function ForecastClient({ brand, label }: Props) {
   // Forecast Category Drill-Down (issue #285)
   const [selectedForecastCategory, setSelectedForecastCategory] = useState<ForecastCategory | null>(null);
 
+  // No request on this page names a tenant (issue #427): leads, history and settings live under
+  // lib/tenant.ts's 'default', which every route uses when none is named.
   const loadForecast = useCallback(async (brandKey: string) => {
     setLoading(true);
     setError(null);
     try {
-      // Issue #147 — this page's own tenantId has always equalled brandKey
-      // itself (not lib/tenant.ts's generic 'default'); previously written
-      // as `brandKey === 'cogmap' ? 'cogmap' : 'seyu'`, which silently
-      // mapped any brand other than 'cogmap' to 'seyu' — wrong for a third
-      // brand. Equivalent for both existing brands, correct for any brand.
-      const tenantId = brandKey;
       const [boardRes, settingsRes] = await Promise.all([
-        fetch(`/api/boards/${encodeURIComponent(brandKey)}?tenantId=${encodeURIComponent(tenantId)}`),
+        fetch(`/api/boards/${encodeURIComponent(brandKey)}`),
         fetch('/api/settings'),
       ]);
 
@@ -232,13 +228,7 @@ export function ForecastClient({ brand, label }: Props) {
     setWinRatesLoading(true);
     setWinRatesError(null);
     try {
-      // Issue #147 — this page's own tenantId has always equalled brandKey
-      // itself (not lib/tenant.ts's generic 'default'); previously written
-      // as `brandKey === 'cogmap' ? 'cogmap' : 'seyu'`, which silently
-      // mapped any brand other than 'cogmap' to 'seyu' — wrong for a third
-      // brand. Equivalent for both existing brands, correct for any brand.
-      const tenantId = brandKey;
-      const res = await fetch(`/api/win-rates?brand=${encodeURIComponent(brandKey)}&tenantId=${encodeURIComponent(tenantId)}`);
+      const res = await fetch(`/api/win-rates?brand=${encodeURIComponent(brandKey)}`);
       if (!res.ok) throw new Error(`Win-rates API: ${res.status}`);
       const json = await res.json();
       if (json.error) throw new Error(json.error);
@@ -257,13 +247,7 @@ export function ForecastClient({ brand, label }: Props) {
     setTicketSizeCalibrationLoading(true);
     setTicketSizeCalibrationError(null);
     try {
-      // Issue #147 — this page's own tenantId has always equalled brandKey
-      // itself (not lib/tenant.ts's generic 'default'); previously written
-      // as `brandKey === 'cogmap' ? 'cogmap' : 'seyu'`, which silently
-      // mapped any brand other than 'cogmap' to 'seyu' — wrong for a third
-      // brand. Equivalent for both existing brands, correct for any brand.
-      const tenantId = brandKey;
-      const res = await fetch(`/api/ticket-size-calibration?brand=${encodeURIComponent(brandKey)}&tenantId=${encodeURIComponent(tenantId)}`);
+      const res = await fetch(`/api/ticket-size-calibration?brand=${encodeURIComponent(brandKey)}`);
       if (!res.ok) throw new Error(`Ticket-size calibration API: ${res.status}`);
       const json = await res.json();
       if (json.error) throw new Error(json.error);
@@ -279,9 +263,8 @@ export function ForecastClient({ brand, label }: Props) {
     setInspectionLoading(true);
     setInspectionError(null);
     try {
-      const tenantId = brandKey;
       const res = await fetch(
-        `/api/forecast/inspection?brand=${encodeURIComponent(brandKey)}&tenantId=${encodeURIComponent(tenantId)}&days=${days}`
+        `/api/forecast/inspection?brand=${encodeURIComponent(brandKey)}&days=${days}`
       );
       if (!res.ok) throw new Error(`Pipeline inspection API: ${res.status}`);
       const json = await res.json();
@@ -413,12 +396,7 @@ export function ForecastClient({ brand, label }: Props) {
     // Issue #111: brand was never actually sent, so the server (which
     // hardcoded 'cogmap' regardless) always exported CogMap's data
     // regardless of which brand's page this button was clicked from.
-    // tenantId has always literally equalled brand itself (same as this
-    // file's other fetches above) -- previously a 2-brand ternary that
-    // silently sent 'seyu' for DVSC (found in a 2026-08-02 doc audit,
-    // missed by the #147 DVSC-onboarding sweep that fixed the other three).
-    const tenantId = brand;
-    const url = `/api/forecast/export?format=csv&brand=${encodeURIComponent(brand)}&tenantId=${encodeURIComponent(tenantId)}`;
+    const url = `/api/forecast/export?format=csv&brand=${encodeURIComponent(brand)}`;
     window.open(url, '_blank');
   };
 

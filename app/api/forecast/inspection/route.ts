@@ -2,14 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise from '@/lib/mongodb';
 import { resolveBrand, getBrandConfig } from '@/app/lib/brand';
 import { requireBrandAccessApi } from '@/lib/require-brand-access-api';
-import { tenantFilter } from '@/lib/tenant';
-import {
-  computePipelineInspection,
-  INSPECTION_WINDOWS,
-  type InspectionWindowDays,
-  type InspectionLeadInput,
-  type InspectionOutcomeLog,
-} from '@/lib/pipeline-inspection';
+import { getTenantId } from '@/lib/tenant';
+import { readPipelineInspection } from '@/app/lib/pipeline-inspection-store';
+import { INSPECTION_WINDOWS, type InspectionWindowDays } from '@/lib/pipeline-inspection';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,74 +24,15 @@ export async function GET(request: NextRequest) {
       ? (rawDays as InspectionWindowDays)
       : 30;
 
-    const tenantId = (url.searchParams.get('tenantId') || brand).trim() || brand;
+    const tenantId = getTenantId(request);
     const brandConfig = await getBrandConfig(brand);
     if (!brandConfig) return NextResponse.json({ error: 'Brand config not found' }, { status: 404 });
 
     const client = await clientPromise;
     const db = client.db();
 
-    const now = new Date();
-    const windowStart = new Date(now.getTime() - windowDays * 86_400_000);
-
-    const [leadDocs, logDocs] = await Promise.all([
-      db
-        .collection(brandConfig.dbCollection)
-        .find(tenantFilter(tenantId))
-        .project({
-          _id: 1,
-          entity_name: 1,
-          kanbanColumn: 1,
-          createdAt: 1,
-          updatedAt: 1,
-          deals: 1,
-          ticketSizeEstimate: 1,
-          estimatedTicketSize: 1,
-          actualDealValueUsd: 1,
-          assignedToEmail: 1,
-        })
-        .toArray(),
-      db
-        .collection('outcomelogs')
-        .find({
-          ...tenantFilter(tenantId),
-          createdAt: { $gte: windowStart },
-        })
-        .project({
-          leadId: 1,
-          createdAt: 1,
-          beforeState: 1,
-          afterState: 1,
-        })
-        .toArray(),
-    ]);
-
-    const leads: InspectionLeadInput[] = leadDocs.map((d: any) => ({
-      _id: String(d._id),
-      entity_name: d.entity_name || 'Unnamed Lead',
-      kanbanColumn: d.kanbanColumn || 'DISCOVERED',
-      createdAt: d.createdAt,
-      updatedAt: d.updatedAt,
-      deals: d.deals,
-      ticketSizeEstimate: d.ticketSizeEstimate,
-      estimatedTicketSize: d.estimatedTicketSize,
-      actualDealValueUsd: d.actualDealValueUsd,
-      assignedToEmail: d.assignedToEmail,
-    }));
-
-    const logs: InspectionOutcomeLog[] = logDocs.map((l: any) => ({
-      leadId: String(l.leadId),
-      createdAt: l.createdAt,
-      beforeState: l.beforeState,
-      afterState: l.afterState,
-    }));
-
-    const report = computePipelineInspection(
-      leads,
-      logs,
-      windowDays,
-      now,
-      brandConfig.currency || 'EUR'
+    const report = await readPipelineInspection(
+      db, brandConfig.dbCollection, tenantId, windowDays, new Date(), brandConfig.currency || 'EUR'
     );
 
     return NextResponse.json({ inspection: report });

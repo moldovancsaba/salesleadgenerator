@@ -1,5 +1,5 @@
-import type { Db } from 'mongodb'
-import type { Brand } from './brand'
+import { ObjectId, type Db } from 'mongodb'
+import { getBrandConfig, type Brand } from './brand'
 import { tenantFilter } from '../../lib/tenant'
 import {
   computeWinRatesFromLogs,
@@ -22,22 +22,40 @@ export type WinRateDoc = {
 // Strict tenantId match (not lib/tenant.ts's $or-default fallback) would
 // under-count legacy default-tenant docs, so this reuses the same
 // tenantFilter() every other tenant-scoped query in this repo already uses.
+//
+// The history has no client field (issue #427), so a stage change counts only when its lead is in the
+// client's own collection. Only real stage changes are read, and of them only the two stage names:
+// computeWinRatesFromLogs() skips everything else.
 export async function fetchOutcomeLogs(
   db: Db,
+  brand: Brand,
   tenantId: string,
   windowDays: number | null
 ): Promise<OutcomeLogEntry[]> {
-  const filter: Record<string, any> = { ...tenantFilter(tenantId) }
+  const config = await getBrandConfig(brand)
+  if (!config) return []
+  const filter: Record<string, any> = {
+    ...tenantFilter(tenantId),
+    'beforeState.kanbanColumn': { $exists: true },
+    'afterState.kanbanColumn': { $exists: true },
+    $expr: { $ne: ['$beforeState.kanbanColumn', '$afterState.kanbanColumn'] },
+  }
   if (windowDays && windowDays > 0) {
     filter.createdAt = { $gte: new Date(Date.now() - windowDays * 86_400_000) }
   }
   const docs = await db
     .collection('outcomelogs')
     .find(filter)
-    .project({ leadId: 1, createdAt: 1, beforeState: 1, afterState: 1 })
+    .project({ _id: 0, leadId: 1, createdAt: 1, 'beforeState.kanbanColumn': 1, 'afterState.kanbanColumn': 1 })
     .toArray()
 
-  return docs.map((d: any) => ({
+  const ids = [...new Set(docs.map((d: any) => String(d.leadId)))].filter((id) => ObjectId.isValid(id))
+  const own = new Set(
+    (await db.collection(config.dbCollection).find({ _id: { $in: ids.map((id) => new ObjectId(id)) } }).project({ _id: 1 }).toArray())
+      .map((lead) => String(lead._id))
+  )
+
+  return docs.filter((d: any) => own.has(String(d.leadId))).map((d: any) => ({
     leadId: String(d.leadId),
     createdAt: d.createdAt,
     beforeState: d.beforeState,
@@ -52,13 +70,13 @@ export async function computeAndPersistWinRates(
   minSampleSize: number = DEFAULT_MIN_SAMPLE_SIZE,
   windowDays: number | null = null
 ): Promise<WinRateDoc> {
-  const logs = await fetchOutcomeLogs(db, tenantId, windowDays)
+  const logs = await fetchOutcomeLogs(db, brand, tenantId, windowDays)
   const stages = computeWinRatesFromLogs(logs, minSampleSize, DEFAULT_PIPELINE_WEIGHTS)
   const computedAt = new Date()
 
   await db.collection(WIN_RATE_COLLECTION).updateOne(
     { tenantId, brand },
-    { $set: { stages, computedAt, windowDays, minSampleSize }, $setOnInsert: { tenantId, brand } },
+    { $set: { stages, computedAt, windowDays, minSampleSize, ownLeadsOnly: true }, $setOnInsert: { tenantId, brand } },
     { upsert: true }
   )
 
@@ -72,7 +90,8 @@ export async function getCachedWinRates(
 ): Promise<WinRateDoc | null> {
   try {
     const doc = await db.collection(WIN_RATE_COLLECTION).findOne({ tenantId, brand })
-    if (!doc) return null
+    // Rates stored before issue #427 hold every client's deals: never shown, replaced on the next read.
+    if (!doc || doc.ownLeadsOnly !== true) return null
     return {
       tenantId: doc.tenantId,
       brand: doc.brand,

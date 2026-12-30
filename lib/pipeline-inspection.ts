@@ -7,6 +7,9 @@ import { sumDeals, type Deal } from './deals';
 export type InspectionWindowDays = 7 | 14 | 30 | 90;
 export const INSPECTION_WINDOWS: InspectionWindowDays[] = [7, 14, 30, 90];
 
+/** The panel shows the largest movements, not all of them. */
+export const INSPECTION_MOVEMENTS_LIMIT = 100;
+
 export type InspectionMovementBucket =
   | 'new'
   | 'advanced'
@@ -299,6 +302,30 @@ export function computePipelineInspection(
     }
   }
 
+  return buildReport(windowDays, windowStartIso, now.toISOString(), buckets, movements);
+}
+
+/** Adds leads the database already classified (issue #427) to a report. */
+export function combineInspectionReports(
+  report: PipelineInspectionReport,
+  totals: InspectionBucketSummary[],
+  rows: InspectionLeadRow[]
+): PipelineInspectionReport {
+  const buckets = { ...report.buckets };
+  for (const add of totals) {
+    const have = buckets[add.bucket];
+    buckets[add.bucket] = { ...have, count: have.count + add.count, totalValue: have.totalValue + add.totalValue };
+  }
+  return buildReport(report.windowDays, report.windowStartIso, report.computedAt, buckets, [...report.movements, ...rows]);
+}
+
+function buildReport(
+  windowDays: InspectionWindowDays,
+  windowStartIso: string,
+  computedAt: string,
+  buckets: PipelineInspectionReport['buckets'],
+  movements: InspectionLeadRow[]
+): PipelineInspectionReport {
   movements.sort((a, b) => b.value - a.value || new Date(b.movedAt).getTime() - new Date(a.movedAt).getTime());
 
   const netPipelineDeltaValue =
@@ -312,9 +339,9 @@ export function computePipelineInspection(
   return {
     windowDays,
     windowStartIso,
-    computedAt: now.toISOString(),
+    computedAt,
     buckets,
-    movements: movements.slice(0, 100),
+    movements: movements.slice(0, INSPECTION_MOVEMENTS_LIMIT),
     netPipelineDeltaValue,
     netPipelineDeltaCount,
   };
