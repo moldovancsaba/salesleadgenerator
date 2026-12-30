@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Db } from 'mongodb';
+import { NOT_A_COPY } from './hub-lead-copy';
 import { hubBrands, loadHubs, type Hub } from './hubs';
 
 export const HUB_ORGS_COLLECTION = 'hub_organisations';
@@ -202,7 +203,7 @@ export async function linkLeadToHub(db: Db, hub: Hub, brand: string, lead: Recor
 
 /**
  * Hosts and pages that name many organisations for this hub (issue #414): any host or page on which one client
- * has two or more leads. Such a host is never a whole-site key, and such a page is no key at all.
+ * has two or more leads of its own (hub copies do not count, issue #428). Such a host is never a whole-site key, and such a page is no key at all.
  */
 export async function sharedHostsOfHub(db: Db, hub: Hub, collectionFor: (brand: string) => Promise<string | null>): Promise<Set<string>> {
   const shared = new Set<string>();
@@ -210,7 +211,7 @@ export async function sharedHostsOfHub(db: Db, hub: Hub, collectionFor: (brand: 
     const collName = await collectionFor(brand);
     if (!collName) continue;
     const seen = new Set<string>();
-    const rows = await db.collection(collName).find({ url: { $exists: true } }, { projection: { _id: 0, url: 1 } }).toArray();
+    const rows = await db.collection(collName).find({ url: { $exists: true }, ...NOT_A_COPY }, { projection: { _id: 0, url: 1 } }).toArray();
     for (const row of rows) {
       const site = leadSite(row);
       if (!site) continue;

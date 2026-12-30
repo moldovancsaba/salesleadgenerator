@@ -13,7 +13,7 @@ not a member; a client never sees another member's stages, notes, messages or de
 | Industry words (`sharedTerms`) free for every member's lead text (live, issue #408) | The client's own scores and outreach |
 | One organisation id per organisation across members (issue #409) | Consent answers given to that client's forms |
 | People of the same organisation, their confirmation dates and public sources, from clients that give people to clients that get people (live, issue #413, #416) | Who confirmed a value; buying role, CRM status, contact owner, custom fields |
-| Organisation facts (later issue) | |
+| Organisation facts: a member's organisation becomes a lead of the home client, and of members that chose its sport (issue #428) | The client's sales text, tags and scores |
 
 ## Settings, not code
 
@@ -22,6 +22,8 @@ down the side, the home client first, and what they share across the top.
 
 | Column | Member row | Home client row | Stored as |
 |---|---|---|---|
+| Gives leads | switch: its organisations become leads of the home client | Always | `giveLeads` (absent = on) |
+| Gets leads for | list of sports: the hub's organisations of these sports become its leads; empty = none | All sports, from every client | `getLeadSports` (absent = racket sports for Racket Land, none for others) |
 | Gives people | switch: its contacts go to the hub | Always | `sharePeople` |
 | Gets people | switch: it receives the hub's contacts for the same clubs | Always | `getPeople` (older saved hubs have none and follow `sharePeople`) |
 | New venues for racket.land (shown when Racket Land is in the hub) | switch: offers its clubs; on Racket Land's row: takes them | Always offers its clubs | `sendLeads`; `receiveLeads` on Racket Land's row only |
@@ -167,6 +169,30 @@ refused and why.
   site's staff set, or a detail that was erased.
 - **A wrong confirmation** is put right by confirming the right value, or by staff in the site's listing editor.
 - A refused key, a fenced site or no answer keeps the facts waiting and fails the run, so the health alert names it.
+
+## Leads up and down (issue #428)
+
+Every hour at :58, `hub-leads-tick` (`lib/hub-leads.ts`) copies organisations as leads.
+
+- **Up:** the home client gets one lead for every hub organisation it does not have, from members with **Gives leads** on.
+- **Down:** a member gets the hub's organisations of the sports in **Gets leads for**.
+- **What a copy carries:** name, website, address, country, region, public phone, company LinkedIn, industry, sport, level,
+  organisation type and classification tags. Never stage, notes, deals, scores, sales text, tags, owner or consents, and
+  no client is named. It starts in Discovered with no score, so it stands below the client's own scored leads.
+- **People** follow with the next people pass, under its rules (do-not-contact, "Shared by a hub member").
+- **A copy starts nothing by itself.** While it stands in Discovered it is left out of `GET /api/leads` for a caller with
+  an API key (`hubCopies=include` returns it, and so does `ids=`), of the weekly deal-size job and of stale-lead rules
+  (`WITHOUT_UNTOUCHED_COPIES`, `lib/hub-lead-copy.ts`). Moving it to another stage makes it a normal lead for all of them.
+- **Deleted stays deleted.** The organisation keeps `leadCopies.<client>` (the copy, and the lead it came from), so a
+  copy a client removed is never made again. A copy is never copied on. A hidden racket.land listing is not copied.
+- **Changed facts** reach a copy every 6 hours, only while nobody edited its facts: the database compares marks
+  (`hubCopy.mark`) and returns only the differences.
+- **A listing takes over its copy.** When racket.land publishes a venue Racket Land already has as a copy (same website
+  of its own), that lead becomes the listing's lead and is no copy any more.
+- **Pace:** at most 500 new leads per client and run, until 200 s. No copying while the database holds more than 400 MB
+  (the free size is 512 MB); the run then reports `storageFull: true`.
+- **Log line:** `[hub-leads-tick] {...}` with counts only.
+- **Undo:** turn Gives leads off and empty Gets leads for. Copies nobody has worked on are the leads with `hubCopy` in Discovered.
 
 ## People sharing (issue #413)
 

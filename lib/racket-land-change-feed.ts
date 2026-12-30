@@ -6,6 +6,7 @@
 // `{ id, updatedAt, visible: false }`, which only marks the lead.
 
 import type { Db } from 'mongodb';
+import { copiesForListings, releaseCopies } from './hub-leads';
 import { mapListingToPadelLead, type PadelListing } from './padel-listings-sync';
 
 export const CURSORS_COLLECTION = 'integration_cursors';
@@ -118,6 +119,10 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
     const byListing = new Map(known.map((d: any) => [String(d.externalSource?.listingId), d._id]));
     // A website the venue confirmed and that is not sent yet is newer than the listing's (issue #411).
     const websiteWaits = new Set(known.filter((d: any) => d.venueConfirmation?.website?.state === 'waiting').map((d: any) => String(d.externalSource?.listingId)));
+    // A venue this client already has as a hub copy keeps that lead; the listing takes it over (issue #428).
+    const newRows = rows.filter((r) => r.visible !== false && !byListing.has(r.id));
+    const copies = await copiesForListings(db, options.collection, newRows.map((r) => ({ id: r.id, url: r.website || '' })));
+    const taken: { listingKey: string; copy: any }[] = [];
     const ops: any[] = [];
     let inserted = 0, updated = 0, hidden = 0;
     for (const row of rows) {
@@ -136,6 +141,18 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
         if (websiteWaits.has(row.id)) delete set.url;
         ops.push({ updateOne: { filter: { _id: existingId }, update: { $set: set } } });
         updated += 1;
+      } else if (copies.has(row.id)) {
+        const copy = copies.get(row.id)!;
+        ops.push({ updateOne: { filter: { _id: copy._id }, update: {
+          $set: {
+            ...set,
+            ...(copy.ice ? {} : { ice: lead.ice, iceScore: lead.iceScore, sortOrder: lead.sortOrder, ticketSizeEstimate: lead.ticketSizeEstimate }),
+            ...(copy.value_proposition ? {} : { value_proposition: lead.value_proposition }),
+          },
+          $unset: { hubCopy: '' },
+        } } });
+        taken.push({ listingKey: `listing:padel-africa-directory:${row.id}`, copy });
+        updated += 1;
       } else {
         ops.push({ insertOne: { document: {
           ...lead,
@@ -149,6 +166,7 @@ export async function pullRacketLandChanges(db: Db, options: RacketLandPullOptio
     }
     try {
       if (ops.length > 0) await leads.bulkWrite(ops, { ordered: false });
+      await releaseCopies(db, 'racket-land', taken);
       result.inserted += inserted;
       result.updated += updated;
       result.hidden += hidden;

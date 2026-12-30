@@ -90,6 +90,8 @@ export type Lead = {
   // Issue 424: per hub, the BSON size of `contacts` the database stored after the last people pass;
   // a lead whose contacts size still matches (and whose updatedAt did not move) is not read again.
   hubPeopleSize?: Record<string, number>;
+  /** Set when the hub copied this lead in (issue #428, lib/hub-leads.ts): which hub, and when. Server-written. */
+  hubCopy?: { hub: string; name?: string; copiedAt: string };
   parentOrgName?: string;
   relationshipToParent?: string;
   // Rulebook naming convention (§13): `entity_name` above is the

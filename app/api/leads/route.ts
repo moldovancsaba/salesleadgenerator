@@ -22,6 +22,7 @@ import { computeTicketSizeForLead } from '../../lib/ticket-size-store'
 import { escapeRegExp } from '../../lib/search/tagged-content-filter'
 import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
+import { WITHOUT_UNTOUCHED_COPIES } from '../../../lib/hub-lead-copy'
 import { parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection, parseLeadIds } from '../../../lib/lead-list-fields'
 import {
   detectWorkspaceSelfLead,
@@ -151,6 +152,12 @@ export async function GET(request: NextRequest) {
     if (leadIds) {
       const { ObjectId } = await import('mongodb')
       baseFilter._id = { $in: leadIds.ids.map((id) => new ObjectId(id)) }
+    }
+
+    // Issue 428 — a job reading with an API key does not get hub copies nobody has worked on, so they start no
+    // research. `hubCopies=include` returns them; leads named by id are always returned.
+    if (request.headers.get('x-api-key') && !leadIds && searchParams.get('hubCopies') !== 'include') {
+      Object.assign(baseFilter, WITHOUT_UNTOUCHED_COPIES)
     }
 
     // Lead ownership — 'me' needs the caller's verified ssoUserId, resolved

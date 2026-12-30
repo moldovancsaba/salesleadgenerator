@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.486
+
+### Hub Leads Go Up to the Home Client, and Fitting Ones Come Back (Issue 428)
+
+- **Added (`lib/hub-leads.ts`, `GET /api/admin/hub-leads-tick`, hourly at :58):** an organisation of a hub member becomes a lead of the home client. A member gets the hub's organisations of the sports chosen for it. Only organisation facts are copied; people follow through people sharing.
+- **Added (Admin → Hubs):** the columns Gives leads and Gets leads for.
+- **Added (lead card and details):** a "From the Sport hub" label on a copied lead.
+- **Changed:** copies nobody has worked on are left out of lead lists read with an API key, the weekly deal-size job and stale-lead rules.
+- **Changed (`lib/racket-land-change-feed.ts`):** a published listing takes over the hub copy of the same venue instead of adding a second lead.
+- **Rollback:** turn Gives leads off and empty Gets leads for on the Hubs page, or revert this release. Details: `docs/HUBS.md`, "Leads up and down".
+
 ## 2.4.485
 
 ### The Forecast Reads Its Leads Once (Issue 427)

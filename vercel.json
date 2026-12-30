@@ -40,6 +40,10 @@
       "schedule": "50 * * * *"
     },
     {
+      "path": "/api/admin/hub-leads-tick",
+      "schedule": "58 * * * *"
+    },
+    {
       "path": "/api/admin/health-alert-tick",
       "schedule": "55 * * * *"
     }

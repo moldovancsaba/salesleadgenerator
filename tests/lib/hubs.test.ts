@@ -86,7 +86,7 @@ describe('hub configuration (issue 408)', () => {
     expect('hub' in res && res.hub).toEqual({
       slug: 'sport', name: 'Sport hub', industry: 'sport', homeBrand: 'sport-listing',
       // An older saved member with no getPeople follows sharePeople (issue 416).
-      members: [{ brand: 'seyu', sendLeads: true, receiveLeads: true, sharePeople: false, getPeople: false }],
+      members: [{ brand: 'seyu', sendLeads: true, receiveLeads: true, sharePeople: false, getPeople: false, giveLeads: true, getLeadSports: [] }],
       sharedTerms: ['tennis', 'padel'],
     });
     const split = normalizeHub({ slug: 'sport', name: 'n', industry: 'i', homeBrand: 'h', members: [{ brand: 'seyu', sharePeople: false, getPeople: true }] });

@@ -10,6 +10,7 @@
 // this repo's backfill scripts already carve out from the app/lib/ vs lib/
 // split, rather than re-deriving a second copy of the algorithm.
 
+import { WITHOUT_UNTOUCHED_COPIES } from './hub-lead-copy';
 import { estimateTicketSize, toTicketSizeProductInputs } from './ticket-size';
 import type { DealSizeBands, TicketSizeCurrency, TicketSizeTier } from './ticket-size';
 
@@ -41,7 +42,7 @@ export async function backfillTicketSizeCollection(
   const regionMultipliers: Record<string, number> = settings?.regionMultipliers || {};
 
   const collection = db.collection(collectionName);
-  const cursor = collection.find({});
+  const cursor = collection.find(WITHOUT_UNTOUCHED_COPIES);
 
   const result: BackfillCollectionResult = { scanned: 0, updated: 0, unchanged: 0, methodCounts: {}, docs: [] };
 

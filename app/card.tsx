@@ -351,6 +351,7 @@ export function LeadCard({
             />
           )}
 
+          {lead.hubCopy && <LabelTag tone="info" size="sm" label={`From the ${lead.hubCopy.name || 'hub'}`} />}
           {region && region !== 'NA' && (
             <LabelTag tone="neutral" size="sm" label={region} />
           )}

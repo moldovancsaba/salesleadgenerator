@@ -52,20 +52,20 @@ function createHeartbeatMockDb() {
 }
 
 describe('Wave 2 autonomous operations — crons, heartbeats & schedules (issue 365)', () => {
-  it('vercel.json schedules all 8 hourly crons on staggered minutes and matches CRON_JOB_SPECS (hub-link-tick, racket-land-sync-tick added for hubs)', () => {
+  it('vercel.json schedules all 9 hourly crons on staggered minutes and matches CRON_JOB_SPECS (hub-link-tick, racket-land-sync-tick, hub-leads-tick added for hubs)', () => {
     const raw = fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8');
     const parsed = JSON.parse(raw);
-    expect(parsed.crons).toHaveLength(10);
+    expect(parsed.crons).toHaveLength(11);
 
     const schedules = parsed.crons.map((c: any) => c.schedule);
     const hourlyMinutes = schedules
       .filter((s: string) => s.endsWith(' * * * *'))
       .map((s: string) => s.split(' ')[0]);
 
-    // 8 hourly crons, each on a distinct staggered minute
-    expect(hourlyMinutes).toHaveLength(8);
-    expect(new Set(hourlyMinutes).size).toBe(8);
-    expect(Object.keys(CRON_JOB_SPECS)).toHaveLength(10);
+    // 9 hourly crons, each on a distinct staggered minute
+    expect(hourlyMinutes).toHaveLength(9);
+    expect(new Set(hourlyMinutes).size).toBe(9);
+    expect(Object.keys(CRON_JOB_SPECS)).toHaveLength(11);
   });
 
   it('a run the platform stopped (start written, no outcome) reads as failed once it is older than the time limit', async () => {

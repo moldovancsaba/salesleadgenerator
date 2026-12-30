@@ -141,9 +141,11 @@ export async function runStaleTickForBrand(
   const cutoff = new Date(now.getTime() - minThresholdDays * 24 * 60 * 60 * 1000)
 
   const { tenantFilter } = await import('../../lib/tenant')
+  const { WITHOUT_UNTOUCHED_COPIES } = await import('../../lib/hub-lead-copy')
   const candidateLeads = await db.collection(leadsCollectionName)
     .find({
       ...tenantFilter(tenantId),
+      ...WITHOUT_UNTOUCHED_COPIES,
       kanbanColumn: { $nin: ['WON', 'LOST'] },
       updatedAt: { $lte: cutoff },
     }, { projection: { _id: 1, kanbanColumn: 1, updatedAt: 1 } }) // issue 424: the only fields the rules read

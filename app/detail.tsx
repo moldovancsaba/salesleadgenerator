@@ -1401,6 +1401,7 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
       <Group gap="xs">
         <LabelTag tone="neutral" label={lead.country || '—'} />
         <LabelTag tone="neutral" label={lead.region || '—'} />
+        {lead.hubCopy && <LabelTag tone="info" label={`From the ${lead.hubCopy.name || 'hub'}`} />}
         <Text size="sm" c="dimmed">{lead.industry || lead.sport_or_sector}</Text>
         <StatusBadge
           status={qualityStatus === 'VERIFIED' ? 'success' : qualityStatus === 'CHECKED' ? 'info' : 'neutral'}

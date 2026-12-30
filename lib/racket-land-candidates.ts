@@ -9,9 +9,9 @@
 
 import type { Db } from 'mongodb';
 import { HUB_ORGS_COLLECTION, orgKeysForLead } from './hub-organisations';
-import { loadHubs, type Hub } from './hubs';
+import { NOT_A_COPY } from './hub-lead-copy';
+import { loadHubs, RACKET_SPORTS, type Hub } from './hubs';
 
-const RACKET_SPORTS = ['tennis', 'padel', 'squash', 'badminton', 'pickleball', 'table-tennis'];
 // Kinds of organisation (lib/lead-taxonomy.ts, ORG_TYPE_CODES) that are a place to play. A lead of any other
 // recorded kind (a federation, a tour, a brand, a school) is no venue and is not offered. A lead whose kind is not
 // recorded is offered, and the website's own gates decide.
@@ -96,6 +96,7 @@ export async function offerCandidatesToRacketLand(
       const rows = await db.collection(collName).find(
         {
           [`hubOrgIds.${hub.slug}`]: { $exists: true },
+          ...NOT_A_COPY,
           url: { $type: 'string' },
           $or: [{ sportCode: { $in: RACKET_SPORTS } }, { classificationTags: { $in: RACKET_SPORTS.map((x) => `#sport:${x}`) } }],
         },

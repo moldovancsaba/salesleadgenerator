@@ -14,7 +14,8 @@ export type CronJobId =
   | 'forecast-snapshot'
   | 'ticket-size-recalc'
   | 'hub-link-tick'
-  | 'racket-land-sync-tick';
+  | 'racket-land-sync-tick'
+  | 'hub-leads-tick';
 
 const TWO_POINT_FIVE_HOURS_MS = Math.round(2.5 * 60 * 60 * 1000);
 const NINE_DAYS_MS = 9 * 24 * 60 * 60 * 1000;
@@ -57,6 +58,11 @@ export const CRON_JOB_SPECS: Record<
     schedule: '50 * * * *',
     maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
     description: 'Hourly hub organisation linking of new leads (issue 409)',
+  },
+  'hub-leads-tick': {
+    schedule: '58 * * * *',
+    maxStaleMs: TWO_POINT_FIVE_HOURS_MS,
+    description: 'Hourly hub leads to the home client and back to members (issue 428)',
   },
   'health-alert-tick': {
     schedule: '55 * * * *',

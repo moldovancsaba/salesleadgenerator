@@ -1,12 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Box, Title, Text, Stack, Group, Button, Select, Switch, TagsInput, Paper, ActionIcon, Badge, List } from '@mantine/core'
+import { Box, Title, Text, Stack, Group, Button, Select, MultiSelect, Switch, TagsInput, Paper, ActionIcon, Badge, List } from '@mantine/core'
 import { CountBadge } from '@sovereignsquad/gds-core/client'
 import { AdminDataTable, AdminFormStatus, AdminResourceEmptyState } from '@sovereignsquad/gds-admin/client'
 import { IconTrash, IconDeviceFloppy, IconPlugConnected, IconPlugConnectedX } from '@tabler/icons-react'
+import { SPORT_CODES } from '@/lib/lead-taxonomy'
+import { RACKET_SPORTS } from '@/lib/hubs'
 
-type HubMember = { brand: string; sendLeads: boolean; receiveLeads: boolean; sharePeople: boolean; getPeople: boolean }
+type HubMember = { brand: string; sendLeads: boolean; receiveLeads: boolean; sharePeople: boolean; getPeople: boolean; giveLeads: boolean; getLeadSports: string[] }
 type Hub = {
   slug: string
   name: string
@@ -34,6 +36,10 @@ type SiteStatus = {
 type ShareRow = { brand: string; home: boolean; member: HubMember | null }
 
 const RACKET_LAND = 'racket-land'
+const NO_SPORT = new Set(['unknown', 'not-applicable'])
+const SPORT_OPTIONS = [...new Set([...SPORT_CODES.filter((s) => !NO_SPORT.has(s)), ...RACKET_SPORTS])]
+  .sort()
+  .map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1).replace(/-/g, ' ') }))
 
 // What ?connection= says after Connect or the way back from the site's Allow page (issue #415).
 const CONNECTION_OUTCOMES: Record<string, { ok: boolean; text: string }> = {
@@ -153,7 +159,7 @@ export function AdminHubsClient() {
     }
   }
 
-  const setMember = (hubSlug: string, brand: string, key: keyof Omit<HubMember, 'brand'>, value: boolean) =>
+  const setMember = <K extends keyof Omit<HubMember, 'brand'>>(hubSlug: string, brand: string, key: K, value: HubMember[K]) =>
     update(hubSlug, (h) => ({ ...h, members: h.members.map((m) => (m.brand === brand ? { ...m, [key]: value } : m)) }))
 
   const always = (text = 'Always') => <Text size="sm" c="dimmed">{text}</Text>
@@ -278,7 +284,7 @@ export function AdminHubsClient() {
             ]
             const hasRacketLand = inHub.has(RACKET_LAND)
             const paused = [pauses.people ? 'people sharing' : '', hasRacketLand && pauses.venues ? 'new venues for racket.land' : ''].filter(Boolean)
-            const toggle = (row: ShareRow, key: keyof Omit<HubMember, 'brand'>, text: string) => (
+            const toggle = (row: ShareRow, key: Exclude<keyof HubMember, 'brand' | 'getLeadSports'>, text: string) => (
               <Switch
                 checked={Boolean(row.member?.[key])}
                 onChange={(e) => setMember(hub.slug, row.brand, key, e.currentTarget.checked)}
@@ -327,6 +333,25 @@ export function AdminHubsClient() {
                         ),
                       },
                       {
+                        key: 'givesLeads', header: 'Gives leads', width: 110,
+                        accessor: (row) => (row.home ? always() : toggle(row, 'giveLeads', `gives leads to ${label(hub.homeBrand)}`)),
+                      },
+                      {
+                        key: 'getsLeads', header: 'Gets leads for', width: 240,
+                        accessor: (row) => (row.home ? always('All sports, from every client') : (
+                          <MultiSelect
+                            size="xs"
+                            data={SPORT_OPTIONS}
+                            value={row.member?.getLeadSports ?? []}
+                            onChange={(v) => setMember(hub.slug, row.brand, 'getLeadSports', v)}
+                            placeholder={row.member?.getLeadSports?.length ? undefined : 'No leads'}
+                            searchable
+                            clearable
+                            aria-label={`${label(row.brand)}: sports it gets leads for`}
+                          />
+                        )),
+                      },
+                      {
                         key: 'givesPeople', header: pauses.people ? 'Gives people (paused)' : 'Gives people', width: 130,
                         accessor: (row) => (row.home ? always() : toggle(row, 'sharePeople', 'gives people')),
                       },
@@ -364,7 +389,9 @@ export function AdminHubsClient() {
                     ]}
                   />
                   <Text size="xs" c="dimmed">
-                    Gives people: its contacts go to the hub. Gets people: it receives the hub&apos;s contacts for the same
+                    Gives leads: each club becomes a lead of {label(hub.homeBrand)}, with its name, website, address, phone
+                    and sport. Gets leads for: clubs of these sports found by the others become its leads.
+                    {' '}Gives people: its contacts go to the hub. Gets people: it receives the hub&apos;s contacts for the same
                     clubs, marked as shared by a hub member.{hasRacketLand ? ' Venues to racket.land: clubs racket.land does not list yet are offered to it as cards for its checks.' : ''}
                     {' '}Do-not-contact list: a person who said stop to one client is never contacted by another.
                   </Text>
@@ -377,7 +404,7 @@ export function AdminHubsClient() {
                     value={null}
                     onChange={(v) => v && update(hub.slug, (h) => ({
                       ...h,
-                      members: [...h.members, { brand: v, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true }],
+                      members: [...h.members, { brand: v, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true, giveLeads: true, getLeadSports: [] }],
                     }))}
                     disabled={addable.length === 0}
                     style={{ maxWidth: 320 }}

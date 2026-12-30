@@ -17,6 +17,10 @@ export interface HubMember {
   sharePeople: boolean;
   /** Gets the hub's people (issue 416). Older saved hubs have none: it then follows sharePeople. */
   getPeople: boolean;
+  /** Its leads become leads of the home client (lib/hub-leads.ts, issue 428). */
+  giveLeads: boolean;
+  /** The hub's organisations of these sports become its leads; empty = none. */
+  getLeadSports: string[];
 }
 
 export interface Hub {
@@ -32,6 +36,10 @@ export interface Hub {
   updatedBy?: string;
 }
 
+/** What Racket Land gets from the hub until its row says otherwise. */
+export const RACKET_SPORTS = ['tennis', 'padel', 'squash', 'badminton', 'pickleball', 'table-tennis'];
+const defaultLeadSports = (brand: string) => (brand === 'racket-land' ? RACKET_SPORTS : []);
+
 const SPORT_SHARED_TERMS = [
   'racket', 'rackets', 'tennis', 'padel', 'pickleball', 'squash', 'badminton',
   'court booking', 'court reservation', 'venue listing',
@@ -45,7 +53,7 @@ export const DEFAULT_HUBS: Hub[] = [
     industry: 'sport',
     homeBrand: 'sport-listing',
     members: ['seyu', 'racket-land', 'bozsik'].map((brand) => ({
-      brand, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true,
+      brand, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true, giveLeads: true, getLeadSports: defaultLeadSports(brand),
     })),
     sharedTerms: SPORT_SHARED_TERMS,
   },
@@ -100,6 +108,8 @@ export function normalizeHub(input: unknown): { hub: Hub } | { error: string } {
       receiveLeads: rec.receiveLeads !== false,
       sharePeople: rec.sharePeople !== false,
       getPeople: rec.getPeople === undefined ? rec.sharePeople !== false : rec.getPeople !== false,
+      giveLeads: rec.giveLeads !== false,
+      getLeadSports: rec.getLeadSports === undefined ? defaultLeadSports(brand) : cleanList(rec.getLeadSports, 40),
     });
   }
   return { hub: { slug, name, industry, homeBrand, members, sharedTerms: cleanList(raw.sharedTerms, 200) } };
