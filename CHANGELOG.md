@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.491
+
+### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)
+
+- **Added (`lib/csakegymenet-onboarding.ts`, `POST /api/admin/onboard-csakegymenet`):** idempotent onboarding endpoint provisioning the `csakegymenet` (`Csak egy menet`) workspace (`needsLeadGeneration: false`, `needsEnrichment: false`, `aliases: ['csakegymenet', 'dechertaron']`, `fromEmail: 'csakegymenet@haho.ai'`), admin `sso_user_access`, and two published Hungarian landing pages (`/landing/csakegymenet/feliratkozas` and `/landing/csakegymenet/kapcsolodas`) with automatic Hungarian Resend confirmation emails.
+- **Changed (`POST /api/outreach/broadcast`):** also accepts `Authorization: Bearer $CRON_SECRET` alongside `requireBrandAccessApi` for scheduled or administrative subscriber broadcast runs.
+- **Rollback:** revert this release.
+
 ## 2.4.490
 
 ### External Website CORS, 1-Click Email Unsubscribe, Hungarian Opt-In & Subscriber Broadcast API (Issue 429)

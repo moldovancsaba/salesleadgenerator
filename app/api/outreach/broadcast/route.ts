@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import clientPromise, { isMongoConfigured } from '@/lib/mongodb';
 import { resolveBrand, getBrandConfig } from '@/app/lib/brand';
 import { requireBrandAccessApi } from '@/lib/require-brand-access-api';
+import { isCronRequest } from '@/lib/api-auth';
 import { getTenantId } from '@/lib/tenant';
 import { dispatchSubscriberBroadcast } from '@/lib/subscriber-broadcast';
 
@@ -41,8 +42,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid brand' }, { status: 400 });
     }
 
-    const authError = await requireBrandAccessApi(request, brand);
-    if (authError) return authError;
+    if (!isCronRequest(request)) {
+      const authError = await requireBrandAccessApi(request, brand);
+      if (authError) return authError;
+    }
 
     if (!isMongoConfigured()) {
       return NextResponse.json({ error: 'Database is not configured' }, { status: 503 });
