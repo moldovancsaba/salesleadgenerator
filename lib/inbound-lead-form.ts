@@ -370,18 +370,20 @@ function buildSubmissionSnapshot(submission: ValidatedInboundFormSubmission, sub
   };
 }
 
-const MARKETING_OPT_IN_RE = /\b(marketing|promotional|promotions?|offers?|opt[\s-]?in|newsletter|updates|contact\s+you|communications?)\b/i;
-const NON_MARKETING_GATE_RE = /\b(terms|conditions|privacy\s*policy|rules|aged?\s*18|18\+|over\s*18)\b/i;
+const MARKETING_OPT_IN_RE =
+  /\b(marketing|promotional|promotions?|offers?|opt[\s-]?in|newsletter|updates|contact\s+you|communications?)\b|(?:^|[^\p{L}\p{N}])(hírlevél|hirlevel|értesítés\p{L}*|ertesites\p{L}*|új\s+írás\p{L}*|uj\s+iras\p{L}*|feliratkoz\p{L}*)(?=$|[^\p{L}\p{N}])/iu;
+const NON_MARKETING_GATE_RE =
+  /\b(terms|conditions|privacy\s*policy|rules|aged?\s*18|18\+|over\s*18)\b|(?:^|[^\p{L}\p{N}])(adatkezelés\p{L}*|adatvédelm\p{L}*|felhasználási\s+feltétel\p{L}*|ászf|aszf)(?=$|[^\p{L}\p{N}])/iu;
 
 /** Returns true when a page-defined consent entry represents an affirmative opt-in for marketing/promotional offers. */
 export function isMarketingPromoConsent(consent: InboundConsentEntry): boolean {
   const affirmative =
     consent.value === true ||
-    (typeof consent.value === 'string' && /^(yes|true|1)$/i.test(consent.value.trim()));
+    (typeof consent.value === 'string' && /^(yes|true|1|igen)$/i.test(consent.value.trim()));
   if (!affirmative) return false;
   const label = consent.label.trim();
   if (MARKETING_OPT_IN_RE.test(label)) return true;
-  return !NON_MARKETING_GATE_RE.test(label) && /\b(promo|email|sms|partner|sponsor|news)\b/i.test(label);
+  return !NON_MARKETING_GATE_RE.test(label) && /\b(promo|email|e-mail|sms|partner|sponsor|news)\b/i.test(label);
 }
 
 /** Returns true when a submission explicitly opted in ("Yes" / checked) for marketing or promotional offers. */

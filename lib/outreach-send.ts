@@ -24,6 +24,7 @@ import { buildPersonalizationContext, interpolateTemplate, validatePersonalizati
 import { getBrandConfig } from '../app/lib/brand';
 import { ACTIVITY_LOG_COLLECTION, ensureActivityLogIndexes, truncateBody } from '../app/lib/activity-log-store';
 import { isRecipientSuppressed } from './suppression';
+import { buildUnsubscribeLinks } from './unsubscribe-token';
 import { deduplicateDocumentIds, resolveDocumentAttachmentRefs, type DocumentRecord } from './documents';
 import { loadStoredDocumentBuffer } from './blob-storage';
 import { getUserConnection, getValidCredential } from '../app/lib/integration-store';
@@ -659,6 +660,20 @@ export async function dispatchOutreachEmail(
         const resendHeaders: Record<string, string> = {
           'Idempotency-Key': idempotencyKey,
         };
+        const unsubBaseUrl = (
+          process.env.NEXT_PUBLIC_SITE_URL ||
+          process.env.APP_URL ||
+          process.env.NEXTAUTH_URL ||
+          'https://sales.haho.ai'
+        ).replace(/\/$/, '');
+        const unsubLinks = buildUnsubscribeLinks(unsubBaseUrl, {
+          brand: context.brand,
+          email: to,
+          tenantId: context.tenantId,
+        });
+        if (unsubLinks) {
+          Object.assign(resendHeaders, unsubLinks.headers);
+        }
         if (inReplyTo) resendHeaders['In-Reply-To'] = inReplyTo;
         if (references) resendHeaders['References'] = references;
         const resendAttachments =

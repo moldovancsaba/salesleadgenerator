@@ -14,12 +14,21 @@ export function proxy(request: NextRequest) {
 
   const origin = request.headers.get('origin') || '';
 
+  const extraOrigins = (process.env.INBOUND_FORM_CORS_ORIGINS || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
   const allowedOrigins = [
     'https://sales.haho.ai',
     'https://salesleadgenerator.vercel.app',
     'https://cog-map-ten.vercel.app',
+    'https://csakegymenet.hu',
+    'https://www.csakegymenet.hu',
+    'https://prototype.doneisbetter.com',
     'http://localhost:3000',
     'http://localhost:3001',
+    ...extraOrigins,
   ];
 
   if (origin && allowedOrigins.includes(origin)) {

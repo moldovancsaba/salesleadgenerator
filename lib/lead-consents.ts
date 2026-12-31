@@ -10,8 +10,8 @@ export function formatConsentValue(value: boolean | string | undefined | null): 
     const trimmed = value.trim();
     if (/^true$/i.test(trimmed)) return 'Yes';
     if (/^false$/i.test(trimmed)) return 'No';
-    if (/^yes$/i.test(trimmed)) return 'Yes';
-    if (/^no$/i.test(trimmed)) return 'No';
+    if (/^(yes|igen)$/i.test(trimmed)) return 'Yes';
+    if (/^(no|nem)$/i.test(trimmed)) return 'No';
     return trimmed;
   }
   return '';

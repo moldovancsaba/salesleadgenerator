@@ -1,7 +1,10 @@
 import { EVENT_PASS_COLORS } from '@/lib/theme/event-pass-colors';
 import { Resend } from 'resend';
+import clientPromise, { isMongoConfigured } from './mongodb';
 import { createGoogleWalletSaveUrl } from './google-wallet';
 import { LandingPageConfirmationEmailConfig } from './landing-page-schema';
+import { isRecipientSuppressed } from './suppression';
+import { buildUnsubscribeLinks } from './unsubscribe-token';
 
 export function resolveLandingFromAddress(brand: string, fromEmail?: string): string {
   // Vegas confirmations use our no-reply sender, including stored brand overrides.
@@ -108,6 +111,25 @@ function buildCustomConfirmationEmail(
       )}" style="display: block; width: 100%; max-width: 600px; height: auto; border: 0; border-radius: 6px;" /></div>`
     : '';
 
+  const isHu =
+    options.brand === 'csakegymenet' || /^(szia|kedves|üdv)/i.test(greetingPrefix);
+  const unsubLinks = options.recipientEmail
+    ? buildUnsubscribeLinks(baseUrl, {
+        brand: options.brand,
+        email: options.recipientEmail,
+        lang: isHu ? 'hu' : 'en',
+      })
+    : null;
+  const unsubFooterHtml = unsubLinks
+    ? `<tr>
+            <td style="padding: 16px 28px; border-top: 1px solid ${EVENT_PASS_COLORS.scannerLabel}; text-align: center; font-size: 12px; color: ${EVENT_PASS_COLORS.textEmailMuted};">
+              <a href="${escapeHtml(unsubLinks.pageUrl)}" style="color: ${EVENT_PASS_COLORS.textEmailMuted}; text-decoration: underline;">${
+                isHu ? 'Leiratkozás az értesítésekről' : 'Unsubscribe'
+              }</a>
+            </td>
+          </tr>`
+    : '';
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -131,6 +153,7 @@ function buildCustomConfirmationEmail(
               ${signatureBlockHtml}
             </td>
           </tr>
+          ${unsubFooterHtml}
         </table>
       </td>
     </tr>
@@ -340,6 +363,34 @@ export async function sendLandingConfirmationEmail(
     return { sent: false, error: 'Invalid recipient email' };
   }
 
+  if (isMongoConfigured()) {
+    try {
+      const client = await clientPromise;
+      const suppression = await isRecipientSuppressed(
+        client.db(),
+        options.brand,
+        'default',
+        options.recipientEmail
+      );
+      if (suppression.suppressed) {
+        return { sent: false, error: `Recipient suppressed (${suppression.reason || 'unsubscribed'})` };
+      }
+    } catch {
+      // Non-fatal fallback if DB check is unreachable
+    }
+  }
+
+  const baseUrl = resolveLandingBaseUrl();
+  const isHu =
+    options.brand === 'csakegymenet' ||
+    /^(szia|kedves|üdv)/i.test(options.confirmationEmail?.greetingPrefix?.trim() || '');
+  const unsubLinks = buildUnsubscribeLinks(baseUrl, {
+    brand: options.brand,
+    email: options.recipientEmail,
+    lang: isHu ? 'hu' : 'en',
+  });
+  const resendHeaders = unsubLinks ? { ...unsubLinks.headers } : undefined;
+
   const primaryFrom = resolveLandingFromAddress(options.brand, options.fromEmail);
   const fallbackFrom = resolveLandingFromAddress(options.brand);
   const { subject, html } = buildLandingConfirmationEmailContent(options);
@@ -351,6 +402,7 @@ export async function sendLandingConfirmationEmail(
       to: options.recipientEmail,
       subject,
       html,
+      ...(resendHeaders ? { headers: resendHeaders } : {}),
     });
 
     if (!firstAttempt.error) {
@@ -368,6 +420,7 @@ export async function sendLandingConfirmationEmail(
         to: options.recipientEmail,
         subject,
         html,
+        ...(resendHeaders ? { headers: resendHeaders } : {}),
         ...(replyTo ? { replyTo } : {}),
       });
 

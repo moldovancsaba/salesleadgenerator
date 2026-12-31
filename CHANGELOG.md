@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.490
+
+### External Website CORS, 1-Click Email Unsubscribe, Hungarian Opt-In & Subscriber Broadcast API (Issue 429)
+
+- **Added (`proxy.ts`):** allowed cross-origin inbound form submissions from `https://csakegymenet.hu`, `https://www.csakegymenet.hu`, `https://prototype.doneisbetter.com`, and optional comma-separated `INBOUND_FORM_CORS_ORIGINS` (without credentials).
+- **Added (`lib/unsubscribe-token.ts`, `app/api/unsubscribe/route.ts`, `app/unsubscribe/page.tsx`):** stateless HMAC-SHA256 unsubscribe tokens (`crypto.timingSafeEqual`), scanner-safe `GET` inspection, RFC 8058 `List-Unsubscribe=One-Click` and browser `POST` opt-out recording `reason: 'unsubscribed'` in `suppressed_recipients` and halting active cadences, plus a bilingual EN/HU `/unsubscribe` confirmation page.
+- **Changed (`lib/landing-confirmation-email.ts`, `lib/outreach-send.ts`):** outbound Resend emails attach `List-Unsubscribe` and `List-Unsubscribe-Post` headers; custom confirmation emails include a localized unsubscribe footer link and skip recipients already in `suppressed_recipients`.
+- **Changed (`lib/inbound-lead-form.ts`, `lib/lead-consents.ts`):** `isMarketingPromoConsent` and `formatConsentValue` recognize Hungarian opt-in labels (`hírlevél`, `értesítés`, `új írások`, `feliratkozás`, `Igen`/`Nem`) while keeping privacy/terms-only checkboxes (`adatkezelési`, `felhasználási feltételek`) out of marketing opt-in promotion.
+- **Added (`lib/subscriber-broadcast.ts`, `POST /api/outreach/broadcast`):** idempotent opted-in subscriber broadcast endpoint (`subscriber_broadcast_sends` ledger, `dryRun` preview, per-person `buildConsentLedger` opt-in check, suppression check, and localized unsubscribe footer).
+- **Rollback:** revert this release; all collections and headers are additive.
+
 ## 2.4.489
 
 ### 51 More Seyu Leads With a Wrong Country Corrected (Issue 428)
