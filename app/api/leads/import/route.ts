@@ -9,6 +9,7 @@ import { buildFingerprint } from '@/lib/fingerprint';
 import { computeIceScore, buildScoreProfile } from '@/lib/score-profile';
 import { computeTicketSizeForLead } from '@/app/lib/ticket-size-store';
 import { normalizeCountryToIso } from '@/lib/crm-lead-exchange';
+import { BUSINESS2027_PRESET, OpportunityTally, importPresetTags, importSourceFor } from '@/lib/import-presets';
 import type { Lead, KanbanColumn } from '@/app/types';
 
 export const dynamic = 'force-dynamic';
@@ -62,6 +63,9 @@ export async function POST(request: NextRequest) {
     let updated = 0;
     let skipped = 0;
     const errors: Array<{ index: number; name?: string; error: string }> = [];
+    // Issue #434 — the business2027 preset also tallies outcomes per
+    // `b2027-opp:` tag so the sender can reconcile the run.
+    const tally = preset === BUSINESS2027_PRESET ? new OpportunityTally() : null;
 
     const now = new Date().toISOString();
 
@@ -71,6 +75,7 @@ export async function POST(request: NextRequest) {
 
       if (!entityName) {
         errors.push({ index: i, error: 'Missing organization or company name' });
+        tally?.add(input.tags, 'errors');
         continue;
       }
 
@@ -96,6 +101,7 @@ export async function POST(request: NextRequest) {
       if (existing) {
         if (deduplicationPolicy === 'skip') {
           skipped++;
+          tally?.add(input.tags, 'skipped');
           continue;
         }
 
@@ -116,8 +122,12 @@ export async function POST(request: NextRequest) {
           // Merge tags
           const existingTags: string[] = Array.isArray(existing.tags) ? existing.tags : [];
           const newTags: string[] = Array.isArray(input.tags) ? input.tags : [];
-          const mergedTags = Array.from(new Set([...existingTags, ...newTags, 'crm-import', `source:${preset}`]));
+          const mergedTags = Array.from(new Set([...existingTags, ...newTags, ...importPresetTags(preset)]));
           updateFields.tags = mergedTags;
+
+          // Issue #434 — a lead an import with the business2027 preset
+          // touches carries that preset's source, not an earlier run's.
+          if (tally) updateFields.source = importSourceFor(preset);
 
           // Merge contacts without duplicating existing people (#359)
           if (contacts.length > 0) {
@@ -128,6 +138,7 @@ export async function POST(request: NextRequest) {
 
           await collection.updateOne({ _id: existing._id }, { $set: updateFields });
           updated++;
+          tally?.add(input.tags, 'updated');
           continue;
         }
       }
@@ -149,7 +160,7 @@ export async function POST(request: NextRequest) {
         region,
       });
 
-      const tags = Array.from(new Set([...(input.tags || []), 'crm-import', `source:${preset}`]));
+      const tags = Array.from(new Set([...(input.tags || []), ...importPresetTags(preset)]));
 
       const doc = {
         id: Date.now() + i,
@@ -178,7 +189,7 @@ export async function POST(request: NextRequest) {
         tags,
         deals: [],
         checklist: [],
-        source: preset === 'apollo' ? 'apollo' : `crm_import_${preset}`,
+        source: importSourceFor(preset),
         kanbanColumn,
         sortOrder: count * 100,
         fingerprint,
@@ -192,6 +203,7 @@ export async function POST(request: NextRequest) {
 
       await collection.insertOne(doc);
       created++;
+      tally?.add(input.tags, 'created');
     }
 
     return NextResponse.json({
@@ -201,6 +213,7 @@ export async function POST(request: NextRequest) {
       updated,
       skipped,
       errors,
+      ...(tally ? { byOpportunity: tally.summary() } : {}),
     });
   } catch (error: any) {
     console.error('[leads/import POST] Error:', error);
