@@ -30,6 +30,7 @@ export const LIST_FIELDS = [
   'ice',
   'contactCount',
   'revision',
+  'externalRefs',
 ] as const;
 
 // Issue 425: `revision`, a mark of the stored document computed by the database

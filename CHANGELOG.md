@@ -1,5 +1,16 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.493
+
+### First-Class `externalRefs` on Leads (Issue 431)
+
+- **Added (`lib/external-refs.ts`):** `ExternalRef { system, externalId }` with payload normalization (malformed entries dropped, duplicates collapsed), a union merge for re-imports, the `?externalRef=<system>:<id>` parameter parser, and a guarded lazy index `(tenantId, externalRefs.system, externalRefs.externalId)` per brand collection.
+- **Added (write paths):** the Lead type carries `externalRefs`; `normalizeLead()` normalizes it on POST and every read; the POST insert document carries it; the import route persists it on create and union-merges it on the update policy; `PUT /api/leads/[id]` and the PATCH edit path (`PATCH /api/leads` with `action: 'MODIFY'`, `app/lib/lead-actions.ts`) set it through the same normalization.
+- **Fixed (review round):** three gaps the first cut missed — the POST insert document dropped the normalized refs, the MODIFY allow-list in `lead-actions.ts` did not persist them, and an `externalRef` lookup folded same-fingerprint duplicates into one record, hiding exactly the ref collision it exists to surface; lookups now return every carrier, like explicit-id lookups. Regression coverage for all three is in `tests/integration/leads-external-refs.integration.test.ts`.
+- **Added (`GET /api/leads`):** `externalRef=<system>:<externalId>` returns exactly the leads carrying that ref (400 on a malformed parameter); `externalRefs` joins the light-list `fields=` allow-list.
+- **Added (tests):** unit coverage for the helpers (`tests/lib/external-refs.test.ts`) and an integration round trip — import with refs, find by one exact ref, light-list projection (`tests/integration/leads-external-refs.integration.test.ts`).
+- **Rollback:** revert this release; the field is optional and additive, stored documents without it are unaffected.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)

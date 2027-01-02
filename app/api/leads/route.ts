@@ -24,6 +24,7 @@ import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
 import { WITHOUT_UNTOUCHED_COPIES } from '../../../lib/hub-lead-copy'
 import { parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection, parseLeadIds } from '../../../lib/lead-list-fields'
+import { parseExternalRefParam, ensureExternalRefIndex } from '../../../lib/external-refs'
 import {
   detectWorkspaceSelfLead,
   escapeRegexLiteral,
@@ -128,6 +129,12 @@ export async function GET(request: NextRequest) {
     if (leadIds && cursor !== undefined) {
       return NextResponse.json({ error: 'ids and cursor cannot be combined' }, { status: 400 })
     }
+    // Issue #431 — look leads up by an identifier they carry in another
+    // system: ?externalRef=<system>:<externalId> (lib/external-refs.ts).
+    const externalRef = parseExternalRefParam(searchParams.get('externalRef'))
+    if (externalRef && 'error' in externalRef) {
+      return NextResponse.json({ error: externalRef.error }, { status: 400 })
+    }
     const findOptions = fields
       ? { projection: listProjection(fields) }
       : listOmit ? { projection: omitProjection(listOmit.omit) } : {}
@@ -152,6 +159,9 @@ export async function GET(request: NextRequest) {
     if (leadIds) {
       const { ObjectId } = await import('mongodb')
       baseFilter._id = { $in: leadIds.ids.map((id) => new ObjectId(id)) }
+    }
+    if (externalRef) {
+      baseFilter.externalRefs = { $elemMatch: { system: externalRef.system, externalId: externalRef.externalId } }
     }
 
     // Issue 428 — a job reading with an API key does not get hub copies nobody has worked on, so they start no
@@ -196,6 +206,7 @@ export async function GET(request: NextRequest) {
     // so they're combined via $and instead whenever assignedToClause exists.
     const filter: any = combineFilterWithAssignedTo(baseFilter, assignedToClause)
 
+    await ensureExternalRefIndex(db.collection(config.dbCollection))
     const totalCount = await db.collection(config.dbCollection).countDocuments(filter)
 
     let rawLeads: any[]
@@ -258,7 +269,11 @@ export async function GET(request: NextRequest) {
         byFingerprint.set(fp, lead)
       }
     }
-    const dedupedLeads = leadIds ? rawLeads : Array.from(byFingerprint.values())
+    // Issue #431 — an external-ref lookup, like an explicit-id lookup, is
+    // exempt from the folding: two leads carrying the same ref under one
+    // fingerprint are exactly the collision the caller must see, so every
+    // matching record is returned (total already counts them all).
+    const dedupedLeads = (leadIds || externalRef) ? rawLeads : Array.from(byFingerprint.values())
       .sort((a, b) => {
         const ac = a.createdAt ? new Date(a.createdAt).getTime() : 0
         const bc = b.createdAt ? new Date(b.createdAt).getTime() : 0
@@ -536,6 +551,10 @@ export async function POST(request: NextRequest) {
       notes: normalizedBody.notes || '',
       tags: normalizedBody.tags || [],
       deals: [],
+      // Identifiers in other systems (issue #431) — normalizeLead() already
+      // normalized them; the insert document must carry them or a POSTed
+      // lead silently loses the ids an external-ref lookup needs.
+      externalRefs: normalizedBody.externalRefs || [],
       checklist: [],
       // Issue #123 & #359 — defaults to 'manual' for browser sessions and
       // 'discovery-cron' when created via machine API key with no explicit source.

@@ -479,6 +479,14 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
     if (Array.isArray(normalizedBody.checklist)) {
       updateData.checklist = sanitizeChecklist(normalizedBody.checklist, existing.checklist, new Date())
     }
+    // External refs (issue #431) — same whole-array-replace convention.
+    // normalizedBody was built by merging the stored lead under the
+    // payload before normalizeLead() ran, so a MODIFY that never mentions
+    // externalRefs rewrites the stored refs unchanged, and one that sends
+    // them persists the normalized set (lib/external-refs.ts).
+    if (Array.isArray(normalizedBody.externalRefs)) {
+      updateData.externalRefs = normalizedBody.externalRefs
+    }
     // Follow-up reminder (issue #121) — explicit null clears it; omission
     // leaves the existing value untouched, matching this MODIFY branch's
     // established partial-update convention for every other field above.

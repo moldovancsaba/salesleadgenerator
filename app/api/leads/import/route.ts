@@ -9,6 +9,7 @@ import { buildFingerprint } from '@/lib/fingerprint';
 import { computeIceScore, buildScoreProfile } from '@/lib/score-profile';
 import { computeTicketSizeForLead } from '@/app/lib/ticket-size-store';
 import { normalizeCountryToIso } from '@/lib/crm-lead-exchange';
+import { normalizeExternalRefs, mergeExternalRefs } from '@/lib/external-refs';
 import type { Lead, KanbanColumn } from '@/app/types';
 
 export const dynamic = 'force-dynamic';
@@ -113,6 +114,12 @@ export async function POST(request: NextRequest) {
           if (!existing.notes && input.notes) updateFields.notes = input.notes;
           if (!existing.value_proposition && input.value_proposition) updateFields.value_proposition = input.value_proposition;
 
+          // Merge external refs (issue #431): a re-import under the update
+          // policy adds refs the stored lead does not carry yet, never
+          // drops ones it does.
+          const mergedRefs = mergeExternalRefs(existing.externalRefs, (input as any).externalRefs);
+          if (mergedRefs.length > 0) updateFields.externalRefs = mergedRefs;
+
           // Merge tags
           const existingTags: string[] = Array.isArray(existing.tags) ? existing.tags : [];
           const newTags: string[] = Array.isArray(input.tags) ? input.tags : [];
@@ -177,6 +184,7 @@ export async function POST(request: NextRequest) {
         notes: input.notes || '',
         tags,
         deals: [],
+        externalRefs: normalizeExternalRefs((input as any).externalRefs),
         checklist: [],
         source: preset === 'apollo' ? 'apollo' : `crm_import_${preset}`,
         kanbanColumn,
