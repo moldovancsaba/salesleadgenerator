@@ -3,7 +3,7 @@ import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { NextRequest } from 'next/server';
 import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 
-// Issue #432 — the admin hubs API refuses a hub that names a hub-excluded
+// Issue 432 — the admin hubs API refuses a hub that names a hub-excluded
 // client (its own config carries hubExcluded) as home or member, and
 // accepts the same hub without it. requireSuperAdminSession is mocked at
 // the same dependency boundary as admin-clients.integration.test.ts.
@@ -56,7 +56,7 @@ const hubBody = (homeBrand: string, members: string[]) => ({
   members: members.map((brand) => ({ brand })), sharedTerms: [],
 });
 
-describe('admin hubs hub-exclusion (issue #432)', () => {
+describe('admin hubs hub-exclusion (issue 432)', () => {
   it('rejects a hub with the excluded client as a member', async () => {
     const res = await putHub(hubBody('home-one', ['member-one', 'zmb']));
     expect(res.status).toBe(400);
