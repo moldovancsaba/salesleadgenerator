@@ -63,7 +63,15 @@ export async function POST(request: NextRequest) {
     let skipped = 0;
     const errors: Array<{ index: number; name?: string; error: string }> = [];
 
-    const now = new Date().toISOString();
+    // Stored as a BSON Date, matching every other lead writer (POST
+    // /api/leads, the inbound form builder, capture, forms submit, inbox
+    // convert). The read sides compare createdAt against BSON Dates —
+    // the cursor branches in GET /api/leads and /api/search build
+    // `new Date(cursorMs)` filters — and MongoDB's type-bracketed
+    // comparisons never match an ISO string against a Date, so an
+    // imported lead stored with a string timestamp is invisible to
+    // cursor pagination.
+    const now = new Date();
 
     for (let i = 0; i < leadsInput.length; i++) {
       const input = leadsInput[i];
