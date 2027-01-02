@@ -14,6 +14,7 @@ import { getTenantId, tenantFilter as buildTenantFilter } from '../../../../lib/
 import { generateClassificationTags, buildMergeKey } from '../../../../lib/lead-classification'
 import { decodeHtmlEntities, decodeHtmlEntitiesInArray } from '../../../../lib/text-sanitize'
 import { normalizeFieldVerifications } from '../../../../lib/field-verifications'
+import { normalizeExternalRefs } from '../../../../lib/external-refs'
 
 async function getBrand(request: Request): Promise<Brand | null> {
   const url = new URL(request.url);
@@ -227,6 +228,15 @@ export async function PUT(
     // re-verification loop can never grow the document without bound.
     if (updateData.fieldVerifications !== undefined) {
       updateData.fieldVerifications = normalizeFieldVerifications(updateData.fieldVerifications);
+    }
+
+    // Identifiers in other systems (issue #431) — normalized at the storage
+    // boundary like the other structured fields on this route, so this PUT
+    // can set or replace the lead's external refs with clean values only.
+    // (The PATCH edit path is PATCH /api/leads with action MODIFY, handled
+    // in app/lib/lead-actions.ts.)
+    if (body.externalRefs !== undefined) {
+      updateData.externalRefs = normalizeExternalRefs(body.externalRefs);
     }
 
     if (body.contacts && Array.isArray(body.contacts)) {

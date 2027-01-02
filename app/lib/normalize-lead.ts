@@ -1,6 +1,7 @@
 import { PRO_FIELD, CON_FIELD } from './brand-constants';
 import { decodeHtmlEntities } from '../../lib/text-sanitize';
 import { resolveLeadConsents } from '../../lib/lead-consents';
+import { normalizeExternalRefs } from '../../lib/external-refs';
 
 export type LeadRaw = Record<string, any>;
 
@@ -135,6 +136,10 @@ export function normalizeLead(raw: LeadRaw, options?: { allowedColumns?: string[
     // array, never undefined, for a document scanned before this field
     // existed or not yet scanned at all.
     techSignals: Array.isArray(raw.techSignals) ? raw.techSignals : [],
+    // Identifiers in other systems (issue #431) — normalized on every write
+    // path that runs through here, and always a real array in responses,
+    // matching techSignals' pattern above.
+    externalRefs: normalizeExternalRefs(raw.externalRefs),
     // Server-computed by app/lib/ticket-size-store.ts (issue #79) — passed
     // through unchanged, same pattern as techSignals/emailVerificationStatus.
     // A create/update payload never legitimately sets this directly.

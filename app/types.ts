@@ -165,6 +165,11 @@ export type Lead = {
   consents?: LeadConsentEntry[];
   campaign?: string;
   extraFields?: Record<string, any>;
+  // Identifiers this lead carries in other systems (issue #431) — e.g. the
+  // Business2027 store's opportunity id — so a sync can look the lead up by
+  // exact external id. See lib/external-refs.ts. Optional: leads written
+  // before this field existed simply have none.
+  externalRefs?: Array<{ system: string; externalId: string }>;
   submissionHistory?: Array<Record<string, any>>;
   // Lowercased index of every contacts[] email, kept in sync on every
   // contact write path by lib/contacts.ts's deriveContactEmails() — issue
