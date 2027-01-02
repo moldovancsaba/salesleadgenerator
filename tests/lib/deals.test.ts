@@ -34,7 +34,7 @@ describe('sanitizeDeal', () => {
     expect(sanitizeDeal({ value: 1000, currency: 'EUR' }, { now: NOW })?.currency).toBe('EUR');
   });
 
-  it('keeps the stored denomination of an import-carried deal whose currency is outside the set (issue #436)', () => {
+  it('keeps the stored denomination of an import-carried deal whose currency is outside the set (issue 436)', () => {
     // A deal stored by the import carry-through in HUF: saving it must not
     // silently re-denominate the same value as USD.
     const existing = sanitizeDeal(

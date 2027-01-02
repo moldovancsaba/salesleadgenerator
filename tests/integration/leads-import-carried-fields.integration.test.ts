@@ -3,7 +3,7 @@ import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 import { buildApiRequest } from './helpers/api-request';
 
-// Issue #436 — the lead import persists the input's deals[] and
+// Issue 436 — the lead import persists the input's deals[] and
 // extraFields bag on the created lead, verbatim: a deal value in HUF
 // with the sender's own note must read back exactly as sent (the in-app
 // deal sanitizer would coerce the currency and drop the note), and a
@@ -39,7 +39,7 @@ async function getLead(entityName: string) {
   return leads.find((l: any) => l.entity_name === entityName);
 }
 
-describe('leads import carried fields (issue #436)', () => {
+describe('leads import carried fields (issue 436)', () => {
   it('deals and extraFields arrive on the created lead and in the GET response, unchanged', async () => {
     const deals = [{ value: 4500000, currency: 'HUF', label: 'Webshop rebuild', note: 'per signed quote' }];
     const extraFields = { sourceSystem: 'business2027', opportunityId: 'DRV-01' };
