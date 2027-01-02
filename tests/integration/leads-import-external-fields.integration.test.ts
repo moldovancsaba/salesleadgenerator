@@ -4,7 +4,7 @@ import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 import { buildApiRequest } from './helpers/api-request';
 import type { NextRequest } from 'next/server';
 
-// Issue #433 — lastContactAt and externalPriority travel as Lead fields:
+// Issue 433 — lastContactAt and externalPriority travel as Lead fields:
 // the import writes the same values its notes provenance block states,
 // PATCH can replace them through the same validators, and the lead list
 // can be ordered by last contact without a missing date breaking the sort.
@@ -54,7 +54,7 @@ async function seedLead(entityName: string, overrides: Record<string, unknown> =
   return result.insertedId.toString();
 }
 
-describe('POST /api/leads/import — carried external fields (issue #433)', () => {
+describe('POST /api/leads/import — carried external fields (issue 433)', () => {
   it('stores fields that match the notes provenance block', async () => {
     const notes = [
       'Business2027 provenance',
@@ -115,7 +115,7 @@ describe('POST /api/leads/import — carried external fields (issue #433)', () =
   });
 });
 
-describe('PATCH /api/leads — carried external fields (issue #433)', () => {
+describe('PATCH /api/leads — carried external fields (issue 433)', () => {
   it('replaces valid values and leaves stored values untouched for malformed ones', async () => {
     const id = await seedLead('Patch Fields Kft', {
       lastContactAt: '2026-12-01T00:00:00.000Z',
@@ -154,7 +154,7 @@ describe('PATCH /api/leads — carried external fields (issue #433)', () => {
   });
 });
 
-describe('GET /api/leads?sortBy=lastContactAt (issue #433)', () => {
+describe('GET /api/leads?sortBy=lastContactAt (issue 433)', () => {
   it('orders dated leads in both directions and keeps a dateless lead last', async () => {
     await seedLead('Sort Older Kft', { lastContactAt: '2026-12-01T00:00:00.000Z' });
     await seedLead('Sort Newer Kft', { lastContactAt: '2026-12-22T00:00:00.000Z' });
