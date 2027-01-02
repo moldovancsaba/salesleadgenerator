@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.496
+
+### `business2027` Import Preset (Issue 434)
+
+- **Added (`POST /api/leads/import`, `preset: "business2027"`):** imports run under the preset arrive with their own provenance (helpers in `lib/import-presets.ts`). Created leads are stamped `source: "business2027_import"` instead of the generic `crm_import_google_sheets`, and every lead the run touches — created or merged by the `update` policy — gains the automatic `business2027` tag (an update-policy touch also restamps the source). The response gains a `byOpportunity` tally: created/updated/skipped/errors counted per `b2027-opp:` tag value, with leads carrying no such tag counted on a separate `(none)` row, so the sender can reconcile the run against its own package.
+- **Unchanged for every other preset:** `apollo` still stamps `apollo`, the rest still stamp `crm_import_<preset>`; their tags gain nothing and their responses carry no tally. No quality gate is added to the import route (the issue's stated non-goal).
+- **Added (tests):** unit coverage for the preset helpers (`tests/lib/import-presets.test.ts`) and an integration separation test (`tests/integration/leads-import-presets.integration.test.ts`): default preset vs business2027 preset labels, the per-opportunity tally including the untagged row and an error row, and the update-policy restamp. The integration suite needs mongodb-memory-server and is excluded from the default gate by the repo's own config.
+- **Rollback:** revert this release; leads already stamped keep the source and tag, which are inert data for every other reader.
+- **Fixed (review round):** the per-opportunity tally now keeps its rows in a `Map` and builds the summary with `Object.fromEntries`, so an opportunity key named like an `Object.prototype` member (`__proto__`, `constructor`, `toString`) gets a counter row of its own in the serialized summary instead of reading inherited properties — and a `__proto__` key can no longer write a counter onto `Object.prototype` itself.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)
