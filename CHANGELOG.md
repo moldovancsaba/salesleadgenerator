@@ -1,5 +1,14 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.492
+
+### Import Route No Longer Fabricates Website URLs (Issue 430)
+
+- **Fixed (`app/api/leads/import/route.ts`):** a lead imported without a `url` is now stored with `url: ""` instead of a fabricated `https://<entityname>.com` address that did not exist. The fingerprint was already computed from the caller-supplied value, so dedupe behaviour is unchanged and url-less re-imports still skip cleanly.
+- **Added (`tests/api/leads-import-url.test.ts`):** covers the url-less branch (empty stored url), the supplied-url branch (stored unchanged), and fingerprint stability across a re-import.
+- **Fixed (review round):** three gate defects found in review. The regression test moved from `tests/integration` (which the normal gate leaves out) to `tests/api`, in the database-free form taken over from the duplicate PR — it now actually runs in the gate; its wording also avoids the `#430` token the CI style audit reads as a forbidden colour, which had failed the run before the smoke, unit and build steps. And `package-lock.json`'s two version fields are aligned with this release (2.4.492).
+- **Rollback:** revert this release.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)
