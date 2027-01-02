@@ -4,7 +4,7 @@ import type { NextRequest } from 'next/server';
 import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 import { buildApiRequest } from './helpers/api-request';
 
-// Issue #431 — externalRefs round trip: an imported lead carries its
+// Issue 431 — externalRefs round trip: an imported lead carries its
 // Business2027 identifiers as structured data and can be found again by
 // exactly one of them via GET /api/leads?externalRef=<system>:<id>.
 
@@ -37,7 +37,7 @@ const jsonPost = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
-describe('externalRefs (issue #431)', () => {
+describe('externalRefs (issue 431)', () => {
   it('import persists externalRefs and the lead is findable by one exact ref', async () => {
     const res = await importPOST(req('/api/leads/import', jsonPost({
       brand: 'seyu',
