@@ -217,8 +217,12 @@ function techSignalsSection(lead: Lead, onCopyPitch?: (text: string) => void) {
 }
 
 function formatTicketSizeCurrency(value: number, currency: CurrencyCode): string {
-  const symbol = currency === 'USD' ? '$' : '€';
-  return `${symbol}${Math.round(value).toLocaleString()}`;
+  if (currency === 'USD') return `$${Math.round(value).toLocaleString()}`;
+  if (currency === 'EUR') return `€${Math.round(value).toLocaleString()}`;
+  // A denomination outside the app's currency set (issue #436: a deal an
+  // import carried in its original currency) is shown by its code — never
+  // as euros, which would misstate the amount.
+  return `${currency} ${Math.round(value).toLocaleString()}`;
 }
 
 const TICKET_SIZE_METHOD_LABELS: Record<'tier_band' | 'per_unit', string> = {

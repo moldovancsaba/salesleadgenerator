@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.495
+
+### Import Carries `deals[]` and `extraFields` (Issue 436)
+
+- **Changed (`POST /api/leads/import`):** the created lead now carries the input's `deals[]` and `extraFields` verbatim (new helpers in `lib/import-carried-fields.ts`). Before this change the route wrote `deals: []` unconditionally and never wrote `extraFields`, so a migration payload's deal values (in their original currency, with the sender's value note) and its machine-readable provenance survived only as notes text. The carry-through is deliberately not routed through `lib/deals.ts`'s `sanitizeDeals`: that rewrite generates ids and timestamps and coerces an unknown currency code to USD, which would corrupt exactly the data being preserved (a HUF deal would be stored as USD). Only plain-object deal entries are carried; a lead imported without either field keeps the previous document shape (`deals: []`, no `extraFields` key).
+- **Unchanged by design:** the `update` deduplication policy does not touch `deals`/`extraFields` on an existing lead, so a partial re-import can never overwrite stored deals with an empty list (the issue's stated non-goal and edge case).
+- **Fixed (review round):** three hazards of carrying deals in an unsupported currency, closed without widening the currency set (full HUF support stays issue #435's deferred scope). A carried deal that arrives without an `id` gains a stable, content-derived one (`deal_import_…`), because deal actions such as quote generation address a deal by id and refuse to run without one. The lead detail formatter no longer renders a denomination outside the app's currency set as euros — it shows the currency code, so an amount is never misstated. And `sanitizeDeal` no longer re-denominates such a deal on save: when the stored deal's currency is outside the set, the save keeps that denomination instead of coercing the unchanged value to USD (an unknown currency with no such stored deal still defaults to USD, as before).
+- **Added (tests):** unit coverage for the carry helpers (`tests/lib/import-carried-fields.test.ts`) and an integration round trip (`tests/integration/leads-import-carried-fields.integration.test.ts`): import with both fields → GET returns them unchanged; import without → previous shape; update-policy re-import leaves stored deals intact. The integration suite needs mongodb-memory-server and is excluded from the default gate by the repo's own config.
+- **Rollback:** revert this release; documents created by it keep the two fields, which every reader already tolerates as optional.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)
