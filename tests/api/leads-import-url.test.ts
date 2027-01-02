@@ -39,7 +39,7 @@ async function importLead(lead: Record<string, unknown>) {
 
 beforeEach(() => { stored = []; });
 
-describe('POST /api/leads/import website address (#430)', () => {
+describe('POST /api/leads/import website address (issue 430)', () => {
   it.each([
     ['missing', {}],
     ['empty', { url: '' }],
