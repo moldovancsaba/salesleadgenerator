@@ -156,7 +156,7 @@ export async function POST(request: NextRequest) {
         region,
         country,
         entity_name: entityName,
-        url: url || `https://${entityName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`,
+        url,
         companyLinkedin: input.companyLinkedin ? input.companyLinkedin.trim() : '',
         companyPhone: input.companyPhone ? normalizePhone(input.companyPhone) : '',
         contacts,

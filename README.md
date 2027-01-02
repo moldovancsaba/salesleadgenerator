@@ -1,6 +1,6 @@
 # Sales Lead Generator
 
-**Version:** 2.4.491  
+**Version:** 2.4.492  
 **Production:** https://sales.haho.ai (Legacy alias: salesleadgenerator.vercel.app)
 
 Sales Lead Generator is a Next.js sales intelligence app for managing sports organization leads across multiple brands on a kanban board. It supports lead discovery, enrichment, ICE scoring, outreach, and operator feedback learning.
@@ -191,7 +191,7 @@ Key endpoints:
 - `PUT /api/leads/[id]?brand=<brand>` — update lead fields (enrichment; shared or scoped `x-api-key`, never a session)
 - `PATCH /api/leads?brand=<brand>&id=<id>` — action lead
 - `GET /api/leads/export?brand=<brand>&preset=<crm>` — multi-CRM lead exports (HubSpot, Salesforce, Pipedrive, Google Sheets / CSV / TSV)
-- `POST /api/leads/import` — batch lead import with SHA-256 fingerprint deduplication and stage normalization
+- `POST /api/leads/import` — batch lead import with SHA-256 fingerprint deduplication and stage normalization; a missing `url` stays empty
 - `GET /api/inbox/[brand]` — list aggregated conversation threads and stream metrics
 - `POST /api/inbox/[brand]/bulk` — batch thread state actions (mark read/unread, star/unstar, archive/unarchive)
 - `GET /api/inbox/[brand]/attachments` — authenticated download proxy for Gmail message attachments and workspace Document Library files

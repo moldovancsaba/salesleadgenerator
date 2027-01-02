@@ -1,5 +1,13 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.492
+
+### Lead Import Keeps a Missing Website Address Empty (Issue 430)
+
+- **Fixed (`POST /api/leads/import`):** a lead imported without `url` is stored with an empty `url`. Before, the route stored an address made from the organization name (`https://<name>.com`) that nobody had checked. Imports with a `url` are unchanged, and so is the fingerprint, which was already built from the address as sent.
+- **Not changed:** leads imported before this release keep the address they have.
+- **Rollback:** revert this release.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)
