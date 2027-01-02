@@ -9,6 +9,7 @@ import { buildFingerprint } from '@/lib/fingerprint';
 import { computeIceScore, buildScoreProfile } from '@/lib/score-profile';
 import { computeTicketSizeForLead } from '@/app/lib/ticket-size-store';
 import { normalizeCountryToIso } from '@/lib/crm-lead-exchange';
+import { carriedExternalPriority, carriedLastContactAt } from '@/lib/lead-external-fields';
 import type { Lead, KanbanColumn } from '@/app/types';
 
 export const dynamic = 'force-dynamic';
@@ -83,6 +84,8 @@ export async function POST(request: NextRequest) {
       const contactEmails = deriveContactEmails(contacts);
 
       const fingerprint = buildFingerprint(entityName, url, region);
+      const lastContactAt = carriedLastContactAt(input.lastContactAt);
+      const externalPriority = carriedExternalPriority(input.externalPriority);
 
       // Check if lead exists
       const existing = await collection.findOne({
@@ -112,6 +115,8 @@ export async function POST(request: NextRequest) {
           if (!existing.sport_or_sector && input.sport_or_sector) updateFields.sport_or_sector = input.sport_or_sector;
           if (!existing.notes && input.notes) updateFields.notes = input.notes;
           if (!existing.value_proposition && input.value_proposition) updateFields.value_proposition = input.value_proposition;
+          if (!existing.lastContactAt && lastContactAt) updateFields.lastContactAt = lastContactAt;
+          if (!existing.externalPriority && externalPriority) updateFields.externalPriority = externalPriority;
 
           // Merge tags
           const existingTags: string[] = Array.isArray(existing.tags) ? existing.tags : [];
@@ -175,6 +180,8 @@ export async function POST(request: NextRequest) {
         ticketSizeEstimate,
         status: 'new',
         notes: input.notes || '',
+        ...(lastContactAt ? { lastContactAt } : {}),
+        ...(externalPriority ? { externalPriority } : {}),
         tags,
         deals: [],
         checklist: [],

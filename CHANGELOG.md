@@ -1,5 +1,15 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.497
+
+### D3 — Utolsó kapcsolat + saját priority hordozása mezőszinten (Issue #433)
+
+- **Added (`lib/lead-external-fields.ts`, Lead fields):** `lastContactAt` and `externalPriority { score, model, coverage }` carry a source system's own last-contact date and priority as structured Lead fields. Shared validators normalize a valid date to an ISO timestamp and accept an external priority only when score, model and coverage are all present and well-formed; malformed values are not stored.
+- **Changed (lead import and PATCH):** the import route writes the validated fields on created leads and fills them on an update-policy match when the stored lead lacks them; the lead PATCH `MODIFY` action replaces them when the payload carries valid values and leaves the stored values untouched for absent or malformed ones.
+- **Added (lead list and display):** `GET /api/leads` accepts `sortBy=lastContactAt` with `sortDir=asc|desc` (not combined with cursor pagination); dated leads sort in the requested direction and leads without a date stay last. The lead card shows the last-contact date, and the detail drawer adds a separately labelled “Source-system history & priority” section next to the app's own ICE/ticket-size figures — the external priority is displayed as external and never replaces or recomputes ICE.
+- **Tests:** unit coverage for the validators, the missing-date ordering and the display date format; integration coverage for import values matching the notes provenance block, PATCH replacement/malformed-input behaviour, and list sorting in both directions.
+- **Fixed (review round):** two ordering defects in the `sortBy=lastContactAt` list path. Pagination no longer runs in the database ahead of the ordering: the sort path reads the full matching set and slices the requested page from the fully ordered list, so a dateless lead can no longer surface on an early ascending page (MongoDB orders missing values first). And a light list (`fields=`) now includes `lastContactAt` in its internal projection when the sort is requested — the comparator no longer sees every lead as dateless — while `pickListed` still emits only the requested fields, so the sort field is not exposed unless requested.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)

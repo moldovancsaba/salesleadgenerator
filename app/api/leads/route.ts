@@ -23,6 +23,7 @@ import { escapeRegExp } from '../../lib/search/tagged-content-filter'
 import { computeIceScore, buildScoreProfile } from '../../../lib/score-profile'
 import { normalizeFieldVerifications } from '../../../lib/field-verifications'
 import { WITHOUT_UNTOUCHED_COPIES } from '../../../lib/hub-lead-copy'
+import { compareLeadsByLastContactAt } from '../../../lib/lead-external-fields'
 import { parseLeadListFields, listProjection, pickListed, parseLeadListOmit, omitProjection, parseLeadIds } from '../../../lib/lead-list-fields'
 import {
   detectWorkspaceSelfLead,
@@ -105,6 +106,18 @@ export async function GET(request: NextRequest) {
     const page = Math.max(1, parseInt(searchParams.get('page') || '1') || 1)
     const skip = (page - 1) * limit
     const cursor = searchParams.get('cursor') || undefined
+    const sortBy = searchParams.get('sortBy') || undefined
+    const sortDir = searchParams.get('sortDir') || undefined
+    if (sortBy !== undefined && sortBy !== 'lastContactAt') {
+      return NextResponse.json({ error: 'sortBy must be lastContactAt' }, { status: 400 })
+    }
+    if (sortDir !== undefined && sortDir !== 'asc' && sortDir !== 'desc') {
+      return NextResponse.json({ error: 'sortDir must be asc or desc' }, { status: 400 })
+    }
+    if (sortBy && cursor !== undefined) {
+      return NextResponse.json({ error: 'sortBy and cursor cannot be combined' }, { status: 400 })
+    }
+    const lastContactDirection: 'asc' | 'desc' = sortDir === 'asc' ? 'asc' : 'desc'
     // Issue #418 — optional light list: only the named fields plus _id.
     const listFields = parseLeadListFields(searchParams.get('fields'))
     if (listFields && 'error' in listFields) {
@@ -129,7 +142,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'ids and cursor cannot be combined' }, { status: 400 })
     }
     const findOptions = fields
-      ? { projection: listProjection(fields) }
+      ? { projection: sortBy === 'lastContactAt'
+          // Issue #433 — a light list still needs the sort field internally,
+          // or the ordering below would see every lead as dateless.
+          // pickListed() emits only the requested fields, so it is not
+          // exposed in the response unless requested.
+          ? { ...listProjection(fields), lastContactAt: 1 }
+          : listProjection(fields) }
       : listOmit ? { projection: omitProjection(listOmit.omit) } : {}
 
     if (!isMongoConfigured()) {
@@ -237,7 +256,20 @@ export async function GET(request: NextRequest) {
     } else if (leadIds) {
       rawLeads = await db.collection(config.dbCollection)
         .find(filter, findOptions)
-        .sort({ kanbanColumn: 1, sortOrder: 1, createdAt: -1 })
+        .sort(sortBy === 'lastContactAt'
+          ? { lastContactAt: lastContactDirection === 'asc' ? 1 : -1, createdAt: -1 }
+          : { kanbanColumn: 1, sortOrder: 1, createdAt: -1 })
+        .toArray()
+    } else if (sortBy === 'lastContactAt') {
+      // Issue #433 — the last-contact ordering (dated first, dateless last)
+      // is only decided by the comparator after dedup below, so this path
+      // reads the full matching set and the page is sliced from the fully
+      // ordered list further down. Paginating in the database first would
+      // strand dateless leads on the wrong page: MongoDB orders missing
+      // values first in an ascending sort.
+      rawLeads = await db.collection(config.dbCollection)
+        .find(filter, findOptions)
+        .sort({ lastContactAt: lastContactDirection === 'asc' ? 1 : -1, createdAt: -1 })
         .toArray()
     } else {
       rawLeads = await db.collection(config.dbCollection)
@@ -258,19 +290,30 @@ export async function GET(request: NextRequest) {
         byFingerprint.set(fp, lead)
       }
     }
-    const dedupedLeads = leadIds ? rawLeads : Array.from(byFingerprint.values())
-      .sort((a, b) => {
-        const ac = a.createdAt ? new Date(a.createdAt).getTime() : 0
-        const bc = b.createdAt ? new Date(b.createdAt).getTime() : 0
-        return bc - ac
-      })
+    const dedupedLeads = leadIds
+      ? (sortBy === 'lastContactAt'
+          ? [...rawLeads].sort((a, b) => compareLeadsByLastContactAt(a, b, lastContactDirection))
+          : rawLeads)
+      : Array.from(byFingerprint.values())
+          .sort((a, b) => sortBy === 'lastContactAt'
+            ? compareLeadsByLastContactAt(a, b, lastContactDirection)
+            : (b.createdAt ? new Date(b.createdAt).getTime() : 0) - (a.createdAt ? new Date(a.createdAt).getTime() : 0))
+
+    // Issue #433 — the sortBy path read the full matching set above; its
+    // page is sliced here, from the fully ordered list.
+    const pagedLeads = !leadIds && sortBy === 'lastContactAt'
+      ? dedupedLeads.slice(skip, skip + limit)
+      : dedupedLeads
+    if (!leadIds && sortBy === 'lastContactAt') {
+      hasMore = skip + pagedLeads.length < dedupedLeads.length
+    }
 
     return NextResponse.json({
       // contacts[] is the single source of truth for contact data — no more
       // top-level decision-maker fields to reconcile/blank (see lib/contacts.ts,
       // issue #45). A legacy stored document that still has the old fields
       // (pre-migration) simply has them ignored here, not read into the response.
-      leads: dedupedLeads.map((l) => {
+      leads: pagedLeads.map((l) => {
         // A light list is returned as stored: normalizeLead() would fill the
         // fields not asked for with defaults (an empty contacts list reads as
         // "no contacts").
@@ -285,7 +328,7 @@ export async function GET(request: NextRequest) {
       }),
       brand,
       tenantId,
-      returned: dedupedLeads.length,
+      returned: pagedLeads.length,
       total: totalCount,
       page,
       limit,

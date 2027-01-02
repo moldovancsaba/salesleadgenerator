@@ -17,6 +17,7 @@ import { sanitizeChecklist } from '../../lib/checklist'
 import { generateClassificationTags, buildMergeKey } from '../../lib/lead-classification'
 import { isForecastCategory } from '../../lib/forecast-category'
 import { nextVenueConfirmation } from '../../lib/venue-confirmation'
+import { carriedExternalPriority, carriedLastContactAt } from '../../lib/lead-external-fields'
 
 export type LeadActionInput = {
   brand: string
@@ -361,6 +362,13 @@ export async function executeLeadAction(input: LeadActionInput): Promise<LeadAct
       const coerced = Number(updateData.actualDealValueUsd)
       updateData.actualDealValueUsd = Number.isFinite(coerced) ? coerced : undefined
     }
+    // Carried provenance fields (issue #433) use the import route's
+    // validators: a valid value in the payload replaces the stored one;
+    // an absent or malformed one leaves the stored value untouched.
+    const patchedLastContactAt = carriedLastContactAt(payload.lastContactAt)
+    if (patchedLastContactAt !== undefined) updateData.lastContactAt = patchedLastContactAt
+    const patchedExternalPriority = carriedExternalPriority(payload.externalPriority)
+    if (patchedExternalPriority !== undefined) updateData.externalPriority = patchedExternalPriority
     // Manual ticket-size override (issue #86) — a rep's direct knowledge of a
     // specific deal takes precedence over the firmographic model. Requires a
     // non-empty reason (mirrors DECLINE's own required declineReason) so

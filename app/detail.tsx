@@ -59,6 +59,7 @@ import { resolveLeadLastResearchedAt } from '@/lib/research-telemetry-shared';
 import { racketLandListingId, type ConfirmedHow, type VenueField } from '@/lib/venue-confirmation';
 import { VenueConfirmationControl, VenueConfirmationStatus } from './components/VenueConfirmation';
 import { buildConsentLedger, resolveConsentsByPerson, resolveContactConsents } from '@/lib/lead-consents';
+import { formatLastContactDate } from '@/lib/lead-external-fields';
 import { ConsentAnswers } from './components/ConsentAnswers';
 
 type KanbanColumn = Lead['kanbanColumn'];
@@ -295,6 +296,36 @@ function ticketSizeDetailSection(lead: Lead) {
           ? "Smallest configured deal size — this lead's size isn't set, using the lowest tier as a conservative placeholder"
           : `Modelled estimate from ${TICKET_SIZE_METHOD_LABELS[ticketSize.method as 'tier_band' | 'per_unit']} · ${ticketSize.confidence} confidence`}
       </Text>
+    </Box>
+  );
+}
+
+// Carried provenance (issue #433) — the source system's own last-contact
+// date and priority, labelled as external so they are never read as this
+// app's ICE score or ticket-size model. Omitted entirely when neither
+// field was carried onto the lead.
+function externalFieldsDetailSection(lead: Lead) {
+  if (!lead.lastContactAt && !lead.externalPriority) return null;
+  return (
+    <Box>
+      <Text fw={600}>Source-system history &amp; priority</Text>
+      {lead.lastContactAt && (
+        <Group justify="space-between" align="baseline">
+          <Text size="sm" c="dimmed">Last contact</Text>
+          <Text size="sm" fw={600}>{formatLastContactDate(lead.lastContactAt)}</Text>
+        </Group>
+      )}
+      {lead.externalPriority && (
+        <>
+          <Group justify="space-between" align="baseline">
+            <Text size="sm" c="dimmed">External priority</Text>
+            <Text size="sm" fw={600}>{lead.externalPriority.score}</Text>
+          </Group>
+          <Text size="xs" c="dimmed" fs="italic">
+            {lead.externalPriority.model} · coverage {lead.externalPriority.coverage}
+          </Text>
+        </>
+      )}
     </Box>
   );
 }
@@ -1549,6 +1580,8 @@ export function LeadDetailModal({ lead, brand = 'slg', currency, pipelineStages,
       </Box>
 
       {ticketSizeDetailSection(lead)}
+
+      {externalFieldsDetailSection(lead)}
 
       {lead.kanbanColumn === 'WON' && (
         <Box>
