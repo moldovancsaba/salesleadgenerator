@@ -3,7 +3,7 @@ import type { MongoMemoryServer } from 'mongodb-memory-server';
 import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 import { buildApiRequest } from './helpers/api-request';
 
-// Issue #434 — the business2027 import preset: leads imported with it
+// Issue 434 — the business2027 import preset: leads imported with it
 // carry source `business2027_import` and the automatic `business2027`
 // tag, and the response tallies outcomes per `b2027-opp:` tag. Imports
 // with any other preset behave exactly as before: generic
@@ -39,7 +39,7 @@ async function findLead(entityName: string) {
   return database.collection('seyu_leads').findOne({ entity_name: entityName });
 }
 
-describe('leads import presets (issue #434)', () => {
+describe('leads import presets (issue 434)', () => {
   it('the default preset keeps its generic source and tags, and the response has no tally', async () => {
     const res = await importPOST(importReq({
       brand: 'seyu',
