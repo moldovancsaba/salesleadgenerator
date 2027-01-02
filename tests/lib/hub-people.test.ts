@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { HUB_ORGS_COLLECTION } from '../../lib/hub-organisations';
-import { runHubPeopleTick, toHubPerson, peopleHash, sharingBrands } from '../../lib/hub-people';
+import { quarantinedByExclusion, runHubPeopleTick, toHubPerson, peopleHash, sharingBrands } from '../../lib/hub-people';
 import { DEFAULT_HUBS } from '../../lib/hubs';
 
 // In-memory stand-in for the few driver calls the hub people job makes.
@@ -240,5 +240,90 @@ describe('hub people sharing (issue 413)', () => {
     });
     const summary = await runHubPeopleTick(db, collectionFor, { collectUntil: Date.now() - 1, distributeUntil: Date.now() - 1 });
     expect(summary).toMatchObject({ scanned: 0, stoppedEarly: true });
+  });
+});
+
+describe('hub exclusion reaches stored people (issue 432, review round)', () => {
+  const memberRow = (brand: string) => ({
+    brand, sendLeads: true, receiveLeads: true, sharePeople: true, getPeople: true, giveLeads: true, getLeadSports: [] as string[],
+  });
+  const hubWithZmb = {
+    slug: 'sport', name: 'Sport hub', industry: 'sport', homeBrand: 'sport-listing',
+    members: [memberRow('seyu'), memberRow('zmb')], sharedTerms: [] as string[],
+  };
+  const orgWithMembers = (people: any[]) => ({
+    hubOrgId: 'org_1', hub: 'sport', keys: ['domain:club.example'],
+    members: [{ brand: 'seyu', leadId: 's1' }, { brand: 'zmb', leadId: 'z1' }],
+    people, peoplePending: true, peopleChangedAt: '2026-12-20T00:00:00.000Z',
+  });
+  const collectionForZmb = async (brand: string) => (
+    { seyu: 'seyu_leads', zmb: 'zmb_leads', 'sport-listing': 'leads' } as Record<string, string>
+  )[brand] ?? null;
+
+  it('quarantinedByExclusion holds back only people whose every source is excluded', () => {
+    const people = [
+      { name: 'A', collectedFrom: ['zmb'] },
+      { name: 'B', collectedFrom: ['zmb', 'seyu'] },
+      { name: 'C', collectedFrom: ['seyu'] },
+      { name: 'D' },
+      { name: 'E', collectedFrom: [] },
+    ] as any[];
+    expect([...quarantinedByExclusion(people, new Set(['zmb']))]).toEqual([0]);
+    expect(quarantinedByExclusion(people, new Set()).size).toBe(0);
+    expect(quarantinedByExclusion(people, new Set(['other'])).size).toBe(0);
+  });
+
+  it('collect stamps the source brand on the stored person', async () => {
+    const db = makeDb({
+      hubs: [hubWithZmb],
+      seyu_leads: [{ _id: 's1', hubOrgIds: { sport: 'org_1' }, contacts: [] }],
+      zmb_leads: [{ _id: 'z1', hubOrgIds: { sport: 'org_1' }, contacts: [{ name: 'Zed Zmb', email: 'zed@zmb.example' }] }],
+      [HUB_ORGS_COLLECTION]: [orgWithMembers([])],
+    });
+    await runHubPeopleTick(db, collectionForZmb, FAR);
+    const stored = db.store[HUB_ORGS_COLLECTION][0].people;
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({ email: 'zed@zmb.example', collectedFrom: ['zmb'] });
+    expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email)).toEqual(['zed@zmb.example']);
+  });
+
+  it('a person collected from a since-excluded client is not distributed; the others still are', async () => {
+    const db = makeDb({
+      brands: [{ slug: 'zmb', hubExcluded: true }],
+      hubs: [hubWithZmb],
+      seyu_leads: [{ _id: 's1', hubOrgIds: { sport: 'org_1' }, contacts: [] }],
+      zmb_leads: [{ _id: 'z1', hubOrgIds: { sport: 'org_1' }, contacts: [] }],
+      [HUB_ORGS_COLLECTION]: [orgWithMembers([
+        { name: 'Zed Zmb', email: 'zed@zmb.example', collectedFrom: ['zmb'], sentTo: ['zmb:z1'] },
+        { name: 'Ann Court', email: 'ann@club.example', collectedFrom: ['seyu'], sentTo: ['seyu:s9'] },
+        { name: 'Old Timer', email: 'old@club.example' },
+      ])],
+    });
+    const summary = await runHubPeopleTick(db, collectionForZmb, FAR);
+    expect(db.store.seyu_leads[0].contacts.map((c: any) => c.email).sort())
+      .toEqual(['ann@club.example', 'old@club.example']);
+    expect(summary.peopleAdded).toBe(2);
+    // The quarantined person stays on the list: clearing the exclusion makes them shareable again.
+    expect(db.store[HUB_ORGS_COLLECTION][0].people.map((p: any) => p.email).sort())
+      .toEqual(['ann@club.example', 'old@club.example', 'zed@zmb.example']);
+  });
+
+  it('the people tick shares nothing when the exclusion settings cannot be read', async () => {
+    const db = makeDb({
+      hubs: [hubWithZmb],
+      seyu_leads: [{ _id: 's1', hubOrgIds: { sport: 'org_1' }, contacts: [] }],
+      [HUB_ORGS_COLLECTION]: [orgWithMembers([
+        { name: 'Ann Court', email: 'ann@club.example', collectedFrom: ['seyu'], sentTo: ['seyu:s9'] },
+      ])],
+    });
+    const realCollection = db.collection.bind(db);
+    db.collection = (name: string) => (name === 'brands'
+      ? { find: () => { throw new Error('brand store unreadable'); } }
+      : realCollection(name));
+    const summary = await runHubPeopleTick(db, collectionForZmb, FAR);
+    expect(summary.stoppedEarly).toBe(true);
+    expect(summary.collected).toBe(0);
+    expect(summary.leadsUpdated).toBe(0);
+    expect(db.store.seyu_leads[0].contacts).toEqual([]);
   });
 });

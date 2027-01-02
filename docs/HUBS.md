@@ -38,6 +38,14 @@ persists it. If the collection cannot be read, the built-in hubs are used so blo
 
 ## Protections (owner-only rules)
 
+- A client whose own setting excludes it from hubs (`hubExcluded` in its client configuration, issue #432) can
+  never be a hub's home or member: the admin API rejects it, the admin page does not offer it, and the hub copy
+  ticks (leads, people, organisation linking, venue offers) skip it in both directions — even if a saved hub
+  document predates the exclusion. The flag is set on the `zmb` client; its leads and people never mix with
+  another client's through a hub. Two edges are covered as well: if the exclusion settings cannot be read,
+  every copy path stops for that run instead of sharing on a guess; and people collected into a hub list
+  before the exclusion was set carry their source client (`collectedFrom` on the stored person), so a person
+  whose every source is excluded is quarantined at distribution time and is not delivered either.
 - No personal data reaches a public site (racket.land or any other); only organisation facts cross.
 - A do-not-contact entry of one member is honoured by every member at send time.
 - Every person keeps the page it came from, so each client can give the GDPR Article 14 notice.

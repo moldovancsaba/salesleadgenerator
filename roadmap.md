@@ -18,6 +18,9 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
+| [#432](https://github.com/moldovancsaba/salesleadgenerator/issues/432) | D2 — Hub-kizárás a `zmb` brandre + regressziós teszt | priority: p1 | Business2027 költözés; a megvalósítás PR alatt, 2.4.494. |
+| [#431](https://github.com/moldovancsaba/salesleadgenerator/issues/431) | D1 — Első osztályú `externalRefs` a Lead-en | priority: p1 | Business2027 költözés; a megvalósítás PR alatt, 2.4.493. |
+| [#430](https://github.com/moldovancsaba/salesleadgenerator/issues/430) | D6 — Az import route ne gyártson URL-t | priority: p1 | Business2027 költözés előfeltétele; a javítás PR alatt, 2.4.492. |
 | [#408](https://github.com/moldovancsaba/salesleadgenerator/issues/408) | feat(hubs): industry hubs with member switches, shared do-not-contact and shared industry words | priority: p1 | Shipped in 2.4.450 (`docs/HUBS.md`); closes once the live admin page and a shared block are seen in production. |
 | [#409](https://github.com/moldovancsaba/salesleadgenerator/issues/409) | feat(hubs): one organisation id per hub and automatic lead linking | priority: p1 | Shipped in 2.4.451; closes once the hourly job has linked the member clients' leads in production. |
 | [#411](https://github.com/moldovancsaba/salesleadgenerator/issues/411) | feat(hubs): sales finds offered to racket.land as new venue candidates | priority: p1 | Shipped in 2.4.453 in the same hourly job; racket.land connected 2026-12-28 (#415). Offers paused by #414, on again in 2.4.467 (owner, 2026-12-28). Since 2.4.468 a lead whose recorded kind is not a place to play is not offered (the first 8 offers were governing bodies and tours, all held by racket.land). Venue-confirmed website and phone corrections shipped in 2.4.483 (management 0.220.0); they start after Connect again and Allow on Admin → Hubs. |
@@ -30,7 +33,12 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
-*(None currently open)*
+| # | Title | Priority | Notes |
+|---|---|---|---|
+| [#433](https://github.com/moldovancsaba/salesleadgenerator/issues/433) | D3 — Utolsó kapcsolat + saját priority hordozása mezőszinten | priority: p2 | |
+| [#434](https://github.com/moldovancsaba/salesleadgenerator/issues/434) | D4 — `business2027` import-profil az import route-on | priority: p2 | |
+| [#436](https://github.com/moldovancsaba/salesleadgenerator/issues/436) | D7 — Az import route hordozza a `deals[]` és `extraFields` mezőket | priority: p2 | |
+| [#438](https://github.com/moldovancsaba/salesleadgenerator/issues/438) | D9 — Tenant-felbontás konzisztencia-ellenőrzése | priority: p2 | |
 
 ## Blocked
 
@@ -43,6 +51,8 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 | # | Title | Priority | Notes |
 |---|---|---|---|
 | [#398](https://github.com/moldovancsaba/salesleadgenerator/issues/398) | feat(contacts): contact lists as a source - update existing contacts and find new fitting leads | priority: p2 | All phases (#399-#407) shipped in 2.4.441-2.4.447. |
+| [#435](https://github.com/moldovancsaba/salesleadgenerator/issues/435) | D5 — HUF pénznem támogatása | priority: p3 | HALASZTVA — csak tulajdonosi igényre indul. |
+| [#437](https://github.com/moldovancsaba/salesleadgenerator/issues/437) | D8 — Önálló Company és Contact identitás | priority: p3 | STRATÉGIAI, halasztva — tervezési körrel indul. |
 | [#345](https://github.com/moldovancsaba/salesleadgenerator/issues/345) | feat(wallet): provision Google Wallet issuer credentials and verify live Android save flow | priority: p3 | JWT signer built and tested (`lib/google-wallet.ts`); waiting on owner `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, and `GOOGLE_WALLET_PRIVATE_KEY` in Vercel Production + Android test. Manual Project #56 board placement logged in `docs/PROJECT_BOARD_MOVEMENT_LOG.md`. |
 
 ## Recently closed (context)

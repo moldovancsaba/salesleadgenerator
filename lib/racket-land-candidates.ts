@@ -10,7 +10,7 @@
 import type { Db } from 'mongodb';
 import { HUB_ORGS_COLLECTION, orgKeysForLead } from './hub-organisations';
 import { NOT_A_COPY } from './hub-lead-copy';
-import { loadHubs, RACKET_SPORTS, type Hub } from './hubs';
+import { loadHubExcludedBrands, loadHubs, pruneHubExcluded, RACKET_SPORTS, type Hub } from './hubs';
 
 // Kinds of organisation (lib/lead-taxonomy.ts, ORG_TYPE_CODES) that are a place to play. A lead of any other
 // recorded kind (a federation, a tour, a brand, a school) is no venue and is not offered. A lead whose kind is not
@@ -86,8 +86,17 @@ export async function offerCandidatesToRacketLand(
     return result;
   }
   const orgs = db.collection(HUB_ORGS_COLLECTION);
+  // Issue #432 — an excluded brand's clubs are never offered to the hub.
+  // Unreadable exclusion settings fail closed: nothing is offered this run.
   const { hubs } = await loadHubs(db);
-  for (const hub of hubs) {
+  const excluded = await loadHubExcludedBrands(db);
+  if (excluded === null) {
+    result.ok = false;
+    result.errors.push('Hub exclusion settings could not be read; nothing was offered this run.');
+    return result;
+  }
+  const activeHubs = pruneHubExcluded(hubs, excluded);
+  for (const hub of activeHubs) {
     const racketLand = hub.members.find((m) => m.brand === RACKET_LAND);
     if (!racketLand?.receiveLeads) continue;
     for (const brand of senders(hub)) {

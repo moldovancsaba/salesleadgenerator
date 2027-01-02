@@ -7,7 +7,7 @@
 import { randomUUID } from 'crypto';
 import type { Db } from 'mongodb';
 import { NOT_A_COPY } from './hub-lead-copy';
-import { hubBrands, loadHubs, type Hub } from './hubs';
+import { hubBrands, loadHubExcludedBrands, loadHubs, pruneHubExcluded, type Hub } from './hubs';
 
 export const HUB_ORGS_COLLECTION = 'hub_organisations';
 
@@ -245,10 +245,18 @@ export async function runHubLinkTick(
 ): Promise<HubLinkSummary> {
   const deadline = Date.now() + budgetMs;
   const summary: HubLinkSummary = { linked: 0, created: 0, possibleSame: 0, byBrand: {}, stoppedEarly: false };
+  // Issue #432 — hub-excluded brands take no part in linking, either way.
+  // Unreadable exclusion settings fail closed: no linking this run.
   const { hubs } = await loadHubs(db);
+  const excluded = await loadHubExcludedBrands(db);
+  if (excluded === null) {
+    summary.stoppedEarly = true;
+    return summary;
+  }
+  const activeHubs = pruneHubExcluded(hubs, excluded);
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hubOrgId: 1 }, { unique: true });
   await db.collection(HUB_ORGS_COLLECTION).createIndex({ hub: 1, keys: 1 });
-  for (const hub of hubs) {
+  for (const hub of activeHubs) {
     const ambiguous = await sharedHostsOfHub(db, hub, collectionFor);
     for (const brand of hubBrands(hub)) {
       const collName = await collectionFor(brand);

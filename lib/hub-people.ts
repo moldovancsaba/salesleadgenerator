@@ -19,7 +19,7 @@ import { ObjectId, type Db } from 'mongodb';
 import { dedupeContacts, deriveContactEmails, findContactMatchIndex, normalizeContact, type NormalizedContact } from './contacts';
 import { normalizeFieldVerifications, type FieldVerification } from './field-verifications';
 import { HUB_ORGS_COLLECTION } from './hub-organisations';
-import { hubBrands, loadHubs, type Hub } from './hubs';
+import { hubBrands, loadHubExcludedBrands, loadHubs, pruneHubExcluded, type Hub } from './hubs';
 import { normalizeSuppressionTarget, SUPPRESSION_COLLECTION } from './suppression';
 
 const CURSORS = 'integration_cursors';
@@ -40,6 +40,13 @@ export type HubPerson = Partial<Record<SharedField, string>> & {
   addedAt?: string;
   /** `<brand>:<leadId>` of every lead that has had this person (own or shared). */
   sentTo?: string[];
+  /**
+   * Brand slugs this person's data was collected from (issue #432). Distribution quarantines a
+   * person whose every source brand is hub-excluded, so exclusion also reaches contributions
+   * stored before it was set. Absent on lists stored before provenance was kept; a collect pass
+   * stamps it the next time the person's lead is read.
+   */
+  collectedFrom?: string[];
 };
 
 export type HubPeopleSummary = {
@@ -287,6 +294,23 @@ async function suppressedPeople(db: Db, brandValues: string[], people: HubPerson
   return out;
 }
 
+/**
+ * Indexes of people distribution must not share because every client their data was collected
+ * from is hub-excluded now (issue #432): exclusion reaches contributions already stored on the
+ * list, not only future collection. The person stays on the list — clearing the exclusion makes
+ * them shareable again. A person with no recorded source (lists stored before provenance was
+ * kept) is not quarantined: nothing proves they came from an excluded client.
+ */
+export function quarantinedByExclusion(people: HubPerson[], excluded: Set<string>): Set<number> {
+  const out = new Set<number>();
+  if (excluded.size === 0) return out;
+  people.forEach((p, i) => {
+    const from = p.collectedFrom || [];
+    if (from.length > 0 && from.every((b) => excluded.has(b))) out.add(i);
+  });
+  return out;
+}
+
 export type HubPeopleOptions = { collectUntil: number; distributeUntil: number; chunk?: number };
 
 /** Issue 424: how often a collect pass reads every linked lead instead of only the changed ones. */
@@ -323,8 +347,16 @@ export async function runHubPeopleTick(
   const chunk = options.chunk ?? 500;
   const orgs = db.collection(HUB_ORGS_COLLECTION);
   await orgs.createIndex({ hub: 1, peoplePending: 1 }, { sparse: true });
+  // Issue #432 — hub-excluded brands take no part in sharing, either way.
+  // Unreadable exclusion settings fail closed: nothing is shared this run.
   const { hubs } = await loadHubs(db);
-  for (const hub of hubs) {
+  const excluded = await loadHubExcludedBrands(db);
+  if (excluded === null) {
+    summary.stoppedEarly = true;
+    return summary;
+  }
+  const activeHubs = pruneHubExcluded(hubs, excluded);
+  for (const hub of activeHubs) {
     const sharing = sharingBrands(hub);
     const receiving = new Set(receivingBrands(hub));
     const brandValues = await hubBrandValues(db, hub);
@@ -397,11 +429,12 @@ export async function runHubPeopleTick(
                 summary.collected += 1;
                 const at = findContactMatchIndex(people.map(asPerson), asPerson(person));
                 if (at === -1) {
-                  people.push({ ...person, addedAt: nowIso, sentTo: [leadKey] });
+                  people.push({ ...person, addedAt: nowIso, sentTo: [leadKey], collectedFrom: [brand] });
                   continue;
                 }
                 const merged = mergeIntoListPerson(people[at], person);
                 merged.sentTo = [...new Set([...(people[at].sentTo || []), leadKey])];
+                merged.collectedFrom = [...new Set([...(people[at].collectedFrom || []), brand])];
                 people[at] = merged;
               }
             }
@@ -453,6 +486,8 @@ export async function runHubPeopleTick(
       const nowIso = new Date().toISOString();
       const allPeople = pending.flatMap((o: any) => (Array.isArray(o.people) ? o.people : []) as HubPerson[]);
       const blockedFlat = await suppressedPeople(db, brandValues, allPeople, nowIso);
+      // Issue #432 — people collected from a since-excluded client are quarantined by source.
+      const quarantinedFlat = quarantinedByExclusion(allPeople, excluded);
       // Leads to load, per client.
       const wanted = new Map<string, Set<string>>();
       for (const o of pending) for (const m of Array.isArray(o.members) ? o.members : []) {
@@ -471,7 +506,7 @@ export async function runHubPeopleTick(
       let offset = 0;
       for (const o of pending) {
         const people: HubPerson[] = (Array.isArray(o.people) ? o.people : []).map((p: HubPerson) => ({ ...p }));
-        const visible = people.map((p, i) => ({ p, i })).filter(({ i }) => !blockedFlat.has(offset + i));
+        const visible = people.map((p, i) => ({ p, i })).filter(({ i }) => !blockedFlat.has(offset + i) && !quarantinedFlat.has(offset + i));
         offset += people.length;
         for (const m of Array.isArray(o.members) ? o.members : []) {
           const key = `${m.brand}:${String(m.leadId)}`;
