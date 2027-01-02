@@ -136,7 +136,16 @@ export function sanitizeDeal(input: DealInput, options?: SanitizeDealOptions): D
   // (app/lib/brand.ts's single source of truth) instead of a hardcoded
   // 'EUR'-or-else-'USD' ternary, which silently mis-stored any other valid
   // currency code as USD.
-  const currency: DealCurrency = CURRENCY_CODES.includes(input.currency) ? input.currency : 'USD';
+  // Issue #436 — one exception: a deal an import carried in a currency
+  // outside this set (its stored denomination is not one this app writes)
+  // keeps that denomination on save. Coercing it to USD without converting
+  // the value would corrupt what the stored amount means; supporting the
+  // currency properly is issue #435's scope, not this coercion's.
+  const currency: DealCurrency = CURRENCY_CODES.includes(input.currency)
+    ? input.currency
+    : existing && !CURRENCY_CODES.includes(existing.currency)
+      ? existing.currency
+      : 'USD';
   const label = typeof input.label === 'string' ? input.label.trim().slice(0, 200) : undefined;
 
   const id = typeof input.id === 'string' && input.id ? input.id : (existing?.id ?? makeId());

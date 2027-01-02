@@ -18,6 +18,7 @@ Last synced: 2026-11-06. Delivered and closed in v2.4.368: #327 ([Rebranding]: R
 
 | # | Title | Priority | Notes |
 |---|---|---|---|
+| [#436](https://github.com/moldovancsaba/salesleadgenerator/issues/436) | D7 — Az import route hordozza a `deals[]` és `extraFields` mezőket | priority: p2 | Business2027 költözés; a megvalósítás PR alatt, 2.4.495. |
 | [#408](https://github.com/moldovancsaba/salesleadgenerator/issues/408) | feat(hubs): industry hubs with member switches, shared do-not-contact and shared industry words | priority: p1 | Shipped in 2.4.450 (`docs/HUBS.md`); closes once the live admin page and a shared block are seen in production. |
 | [#409](https://github.com/moldovancsaba/salesleadgenerator/issues/409) | feat(hubs): one organisation id per hub and automatic lead linking | priority: p1 | Shipped in 2.4.451; closes once the hourly job has linked the member clients' leads in production. |
 | [#411](https://github.com/moldovancsaba/salesleadgenerator/issues/411) | feat(hubs): sales finds offered to racket.land as new venue candidates | priority: p1 | Shipped in 2.4.453 in the same hourly job; racket.land connected 2026-12-28 (#415). Offers paused by #414, on again in 2.4.467 (owner, 2026-12-28). Since 2.4.468 a lead whose recorded kind is not a place to play is not offered (the first 8 offers were governing bodies and tours, all held by racket.land). Venue-confirmed website and phone corrections shipped in 2.4.483 (management 0.220.0); they start after Connect again and Allow on Admin → Hubs. |

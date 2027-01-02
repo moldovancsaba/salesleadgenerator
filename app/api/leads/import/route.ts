@@ -9,6 +9,7 @@ import { buildFingerprint } from '@/lib/fingerprint';
 import { computeIceScore, buildScoreProfile } from '@/lib/score-profile';
 import { computeTicketSizeForLead } from '@/app/lib/ticket-size-store';
 import { normalizeCountryToIso } from '@/lib/crm-lead-exchange';
+import { carriedDeals, carriedExtraFields } from '@/lib/import-carried-fields';
 import type { Lead, KanbanColumn } from '@/app/types';
 
 export const dynamic = 'force-dynamic';
@@ -151,6 +152,11 @@ export async function POST(request: NextRequest) {
 
       const tags = Array.from(new Set([...(input.tags || []), 'crm-import', `source:${preset}`]));
 
+      // Issue #436 — the input's deals and extraFields are carried onto the
+      // created lead verbatim; without them the document keeps today's shape.
+      const deals = carriedDeals(input.deals);
+      const extraFields = carriedExtraFields(input.extraFields);
+
       const doc = {
         id: Date.now() + i,
         region,
@@ -176,7 +182,8 @@ export async function POST(request: NextRequest) {
         status: 'new',
         notes: input.notes || '',
         tags,
-        deals: [],
+        deals,
+        ...(extraFields ? { extraFields } : {}),
         checklist: [],
         source: preset === 'apollo' ? 'apollo' : `crm_import_${preset}`,
         kanbanColumn,

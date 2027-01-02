@@ -34,6 +34,19 @@ describe('sanitizeDeal', () => {
     expect(sanitizeDeal({ value: 1000, currency: 'EUR' }, { now: NOW })?.currency).toBe('EUR');
   });
 
+  it('keeps the stored denomination of an import-carried deal whose currency is outside the set (issue 436)', () => {
+    // A deal stored by the import carry-through in HUF: saving it must not
+    // silently re-denominate the same value as USD.
+    const existing = sanitizeDeal(
+      { id: 'deal_import_1', value: 4500000, currency: 'HUF' } as any,
+      { now: NOW, existing: { id: 'deal_import_1', value: 4500000, currency: 'HUF', createdAt: '2026-11-13T00:00:00.000Z', updatedAt: '2026-11-13T00:00:00.000Z', source: 'manual' } as any }
+    );
+    expect(existing?.currency).toBe('HUF');
+    expect(existing?.value).toBe(4500000);
+    // Without such a stored deal, an unknown currency still defaults to USD.
+    expect(sanitizeDeal({ value: 1000, currency: 'HUF' } as any, { now: NOW })?.currency).toBe('USD');
+  });
+
   it('defaults source to manual', () => {
     expect(sanitizeDeal({ value: 1000 }, { now: NOW })?.source).toBe('manual');
   });
