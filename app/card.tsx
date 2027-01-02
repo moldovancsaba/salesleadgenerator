@@ -28,6 +28,7 @@ import { computeRottenLevel } from '@/lib/rotten-indicator';
 import { computeDealHealth } from '@/lib/deal-health';
 import { shouldShowWinProbability } from '@/lib/card-tiering';
 import { TOUR_SELECTOR } from './lib/tour/selectors';
+import { formatLastContactDate } from '@/lib/lead-external-fields';
 
 type LeadCardProps = {
   lead: Lead;
@@ -466,6 +467,12 @@ export function LeadCard({
                 : (updatedLabel || createdLabel || '')}
             </Text>
           </Group>
+
+          {lead.lastContactAt && (
+            <Text size="xs" c="dimmed" style={{ fontSize: '11px', paddingLeft: 24, marginTop: -2 }}>
+              Last contact {formatLastContactDate(lead.lastContactAt)}
+            </Text>
+          )}
 
           {/* Action Task Preview snippet if next action is set */}
           {lead.nextActionNote && (

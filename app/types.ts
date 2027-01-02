@@ -165,6 +165,13 @@ export type Lead = {
   consents?: LeadConsentEntry[];
   campaign?: string;
   extraFields?: Record<string, any>;
+  // Carried provenance fields (issue #433, lib/lead-external-fields.ts):
+  // the source system's own last-contact date and priority score, kept
+  // next to — never merged into — this app's own ICE score. Written by
+  // the import route and the PATCH path; absent on leads that never
+  // carried them.
+  lastContactAt?: string;
+  externalPriority?: { score: number; model: string; coverage: number };
   submissionHistory?: Array<Record<string, any>>;
   // Lowercased index of every contacts[] email, kept in sync on every
   // contact write path by lib/contacts.ts's deriveContactEmails() — issue
