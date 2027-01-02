@@ -11,7 +11,7 @@
 import { ObjectId, type Db, type Document, type Filter } from 'mongodb';
 import { buildFingerprint } from './fingerprint';
 import { HUB_ORGS_COLLECTION, orgKeysForLead } from './hub-organisations';
-import { hubBrands, loadHubs, type Hub } from './hubs';
+import { hubBrands, loadHubExcludedBrands, loadHubs, pruneHubExcluded, type Hub } from './hubs';
 
 /** The facts a copy carries, and nothing else. */
 export const COPIED_FACTS = [
@@ -187,8 +187,16 @@ export async function runHubLeadsTick(
     storageFull: stored > (options.storageLimitBytes ?? COPY_STORAGE_LIMIT_BYTES), stoppedEarly: false,
   };
   const late = () => Date.now() > options.until && (summary.stoppedEarly = true);
+  // Issue #432 — hub-excluded brands take no part in copying, either way.
+  // Unreadable exclusion settings fail closed: no copying this run.
   const { hubs } = await loadHubs(db);
-  for (const hub of hubs) {
+  const excluded = await loadHubExcludedBrands(db);
+  if (excluded === null) {
+    summary.stoppedEarly = true;
+    return summary;
+  }
+  const activeHubs = pruneHubExcluded(hubs, excluded);
+  for (const hub of activeHubs) {
     const givers = leadGivers(hub);
     for (const target of leadTargets(hub)) {
       const targetLeads = await collectionFor(target.brand);

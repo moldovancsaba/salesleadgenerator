@@ -19,7 +19,7 @@ type Hub = {
   updatedAt?: string
   updatedBy?: string
 }
-type ClientOption = { slug: string; label: string }
+type ClientOption = { slug: string; label: string; hubExcluded?: boolean }
 type Pauses = { people: boolean; venues: boolean; reason: string }
 type SiteStatus = {
   site: string
@@ -179,6 +179,12 @@ export function AdminHubsClient() {
             A hub joins clients of one industry. The table says what each client shares. Talks, stages, notes, deals and
             consents are never shared.
           </Text>
+          {clients.some((c) => c.hubExcluded) && (
+            <Text size="xs" c="dimmed" mt={2}>
+              Excluded from hubs by their own client setting, so they cannot be added as a home or member client:{' '}
+              {clients.filter((c) => c.hubExcluded).map((c) => c.label).join(', ')}.
+            </Text>
+          )}
         </div>
 
         {note && <AdminFormStatus state={note.ok ? 'success' : 'error'} title={note.ok ? 'Connection' : 'Connection not made'} description={note.text} />}
@@ -277,7 +283,7 @@ export function AdminHubsClient() {
         ) : (
           hubs.map((hub) => {
             const inHub = new Set([hub.homeBrand, ...hub.members.map((m) => m.brand)])
-            const addable = clients.filter((c) => !inHub.has(c.slug)).map((c) => ({ value: c.slug, label: c.label }))
+            const addable = clients.filter((c) => !c.hubExcluded && !inHub.has(c.slug)).map((c) => ({ value: c.slug, label: c.label }))
             const rows: ShareRow[] = [
               { brand: hub.homeBrand, home: true, member: null },
               ...hub.members.map((m) => ({ brand: m.brand, home: false, member: m })),
@@ -305,7 +311,7 @@ export function AdminHubsClient() {
                     <Select
                       label="Home client"
                       size="xs"
-                      data={clients.map((c) => ({ value: c.slug, label: c.label }))}
+                      data={clients.filter((c) => !c.hubExcluded || c.slug === hub.homeBrand).map((c) => ({ value: c.slug, label: c.label }))}
                       value={hub.homeBrand}
                       onChange={(v) => v && update(hub.slug, (h) => ({ ...h, homeBrand: v, members: h.members.filter((m) => m.brand !== v) }))}
                       style={{ width: 240 }}

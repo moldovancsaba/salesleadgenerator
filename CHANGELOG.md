@@ -1,5 +1,18 @@
 # Changelog — Sales Lead Generator
 
+## 2.4.494
+
+### Hub Exclusion per Client (Issue 432)
+
+- **Added (`hubExcluded` client setting):** a brand whose own configuration carries `hubExcluded: true` can never be a hub's home or member client. The flag is read from the brand config (not hardcoded); it is set on the `zmb` client, whose leads and people never mix with another client's through a hub.
+- **Added (admin API):** `PUT /api/admin/hubs` rejects a hub naming an excluded client as home or member (400, naming the client); `GET /api/admin/hubs` marks excluded clients so the surface can show why they are missing.
+- **Added (admin page):** excluded clients are not offered as a home or member client, and a note names them and the reason.
+- **Added (copy paths):** the hub ticks prune excluded brands before copying — leads (`lib/hub-leads.ts`), people (`lib/hub-people.ts`), organisation linking (`lib/hub-organisations.ts`) and venue offers (`lib/racket-land-candidates.ts`) skip an excluded brand in both directions, even if a saved hub document predates the exclusion. The pruning helpers live in `lib/hubs.ts` (`loadHubExcludedBrands`, `pruneHubExcluded`, `hubExclusionError`).
+- **Added (tests):** unit coverage for the validation and pruning helpers (`tests/lib/hubs-exclusion.test.ts`) and an API regression test (`tests/integration/admin-hubs-exclusion.integration.test.ts`): excluded-as-member rejected, excluded-as-home rejected, the same hub without it accepted.
+- **Fixed (review round):** two gaps the first cut missed. `loadHubExcludedBrands` treated an unreadable brand store as "no exclusions", so a transient read failure silently re-enabled an excluded client on every copy path — it now reports the settings as unknown (`null`) and each path (leads, people, organisation linking, venue offers) skips the run instead of sharing. And the people distribution only honoured exclusion for future collection: a person already stored on a hub list from a since-excluded client could still be delivered to the other members. Collected people now record their source client(s) (`collectedFrom`), and distribution quarantines a person whose every source is excluded (the person stays on the list, so clearing the flag restores sharing). Regression coverage in `tests/lib/hubs-exclusion.test.ts` (loader + fail-closed ticks) and `tests/lib/hub-people.test.ts` (provenance stamping, quarantine, fail-closed tick).
+- **Docs:** `docs/HUBS.md` records the rule under Protections.
+- **Rollback:** revert this release; clearing the flag on the client restores hub eligibility, and no stored hub document is changed by this release.
+
 ## 2.4.491
 
 ### Csak egy menet Workspace & Hungarian Landing Pages Onboarding Endpoint (Issue 429)

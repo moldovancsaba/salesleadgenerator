@@ -78,6 +78,12 @@ export interface BrandConfig {
   // Replaces the RESEND_FROM_<BRAND> env var — omitted brands fall back to
   // lib/outreach-send.ts's own domain-based default, same as today.
   fromEmail?: string;
+  // Hub exclusion (issue #432): a brand flagged this way can never be a hub
+  // home or member — the admin hubs API rejects it, the admin page does not
+  // offer it, and the hub copy ticks skip it in both directions — so its
+  // leads and people never mix with another client's through a hub. Read
+  // from the brand's own config; set on the `zmb` brand only.
+  hubExcluded?: boolean;
   // OpenClaw automation flags (issue #374)
   needsLeadGeneration?: boolean;
   needsEnrichment?: boolean;

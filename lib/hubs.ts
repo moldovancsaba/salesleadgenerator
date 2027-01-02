@@ -157,6 +157,53 @@ export async function loadHubs(db: Db): Promise<{ hubs: Hub[]; persisted: boolea
 }
 
 /**
+ * Brands whose own config flags them hub-excluded (issue #432,
+ * `hubExcluded` in app/lib/brand-constants.ts). Read from the persisted
+ * brand documents — the same source getAllBrandConfigs() serves — so the
+ * copy ticks enforce exactly what the admin surface shows.
+ *
+ * Returns null when the brand store cannot be read: the exclusions are
+ * then unknown, and every caller must fail closed (skip sharing for that
+ * run). An empty set would silently re-enable an excluded client on a
+ * transient read failure — and a hub document saved before the exclusion
+ * is exactly the case the admin write check cannot protect (review
+ * round, issue #432).
+ */
+export async function loadHubExcludedBrands(db: Db): Promise<Set<string> | null> {
+  const excluded = new Set<string>();
+  try {
+    const docs = await db.collection('brands').find({ hubExcluded: true }).toArray();
+    for (const doc of docs) {
+      if (typeof doc.slug === 'string' && doc.slug) excluded.add(doc.slug);
+    }
+  } catch {
+    return null;
+  }
+  return excluded;
+}
+
+/** Why this hub may not be saved, or null when every brand in it may join a hub (issue #432). */
+export function hubExclusionError(hub: Hub, excluded: Set<string>): string | null {
+  const involved = [hub.homeBrand, ...hub.members.map((m) => m.brand)];
+  const blocked = involved.filter((b) => excluded.has(b));
+  if (blocked.length === 0) return null;
+  return `Client(s) excluded from hubs: ${blocked.join(', ')}`;
+}
+
+/**
+ * Hub membership with excluded brands removed (issue #432): a hub whose
+ * home is excluded disappears entirely, and an excluded member is dropped
+ * from every hub — so the copy ticks never read from or write to an
+ * excluded brand even if a hub document predates the exclusion.
+ */
+export function pruneHubExcluded(hubs: Hub[], excluded: Set<string>): Hub[] {
+  if (excluded.size === 0) return hubs;
+  return hubs
+    .filter((h) => !excluded.has(h.homeBrand))
+    .map((h) => ({ ...h, members: h.members.filter((m) => !excluded.has(m.brand)) }));
+}
+
+/**
  * Brand values a suppression entry of a hub peer may be stored under: each
  * peer's slug plus its aliases (e.g. `padel-africa` for `racket-land`).
  */
