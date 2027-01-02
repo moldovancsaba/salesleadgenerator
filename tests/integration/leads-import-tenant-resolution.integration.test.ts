@@ -4,7 +4,7 @@ import { startTestMongo, stopTestMongo } from './helpers/mongo-test-server';
 import { buildApiRequest } from './helpers/api-request';
 import type { NextRequest } from 'next/server';
 
-// Issue #438 (D9) — tenant-resolution consistency between the lead
+// Issue 438 (D9) — tenant-resolution consistency between the lead
 // import's write side and every read side, checked end to end.
 //
 // The write side (app/api/leads/import/route.ts) stamps each lead with
@@ -17,7 +17,7 @@ import type { NextRequest } from 'next/server';
 // resolve the tenant identically; only the credential differs.
 //
 // The zmb brand does not exist yet, so the check runs on the cogmap
-// fallback brand, exactly as issue #438's dependency note allows. The
+// fallback brand, exactly as issue 438's dependency note allows. The
 // brand does not participate in tenant resolution (the collection is
 // per-brand, the tenant filter is applied inside it), so the result
 // carries over to zmb unchanged.
@@ -74,7 +74,7 @@ async function listNames(query: string) {
   return body.leads.map((lead: any) => lead.entity_name) as string[];
 }
 
-describe('import write / read tenant consistency (issue #438)', () => {
+describe('import write / read tenant consistency (issue 438)', () => {
   it('the move-in shape (explicit tenantId default) is stored as default and read back on every default read path', async () => {
     // The prepared Business2027 move-in package sends exactly this shape:
     // brand + tenantId 'default' + the google_sheets preset.
